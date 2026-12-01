@@ -1,4 +1,11 @@
 const PDFDocument = require("pdfkit");
+const fs = require("node:fs");
+const path = require("node:path");
+
+// The company's logo, drawn at the top right of every report (448 × 110 px).
+const LOGO = path.resolve(__dirname, "../assets/indo-logo.png");
+const LOGO_H = 38;
+const LOGO_W = Math.round((LOGO_H * 448) / 110);
 
 /**
  * utils/oeeReportPdf.js
@@ -46,13 +53,18 @@ const buildOeeReportPdf = (summary, scope = {}) =>
     };
 
     // ── header ──
-    // The company's name sits at the right of the title line (no extra height).
-    if (scope.company) {
-      const ty = doc.y;
+    // The company's logo (assets/indo-logo.png) sits at the right of the
+    // title line; without the file the company's name is written there
+    // instead. Neither adds height to the header.
+    const ty = doc.y;
+    if (fs.existsSync(LOGO)) {
+      doc.image(LOGO, left + width - LOGO_W, ty - 2, { width: LOGO_W, height: LOGO_H });
+      doc.y = ty;
+    } else if (scope.company) {
       doc.font("Helvetica-Bold").fontSize(10).fillColor(ACCENT).text(String(scope.company).toUpperCase(), left, ty + 4, { width, align: "right", characterSpacing: 0.5, lineBreak: false });
       doc.y = ty;
     }
-    doc.font("Helvetica-Bold").fontSize(16).fillColor(INK).text(scope.title || "Efficiency Report (OEE)", left, doc.y);
+    doc.font("Helvetica-Bold").fontSize(16).fillColor(INK).text(scope.title || "Efficiency Report (OEE)", left, doc.y, { width: width - LOGO_W - 12, lineBreak: false });
     doc.moveDown(0.2);
     doc.font("Helvetica").fontSize(10).fillColor(MUTED);
     doc.text(`Period: ${periodLabel(summary)}`);
@@ -317,4 +329,4 @@ const buildOeeReportPdf = (summary, scope = {}) =>
     doc.end();
   });
 
-module.exports = { buildOeeReportPdf, periodLabel };
+module.exports = { buildOeeReportPdf, LOGO, periodLabel };

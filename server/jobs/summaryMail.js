@@ -2,7 +2,8 @@ const logger = require("../config/logger");
 const { getOrCreateSummaryMail } = require("../models/SummaryMailSetting");
 const { summarizeRange } = require("../utils/dashboardSummary");
 const { isConfigured, sendMail } = require("../services/mailer");
-const { buildOeeReportPdf } = require("../utils/oeeReportPdf");
+const fs = require("node:fs");
+const { buildOeeReportPdf, LOGO } = require("../utils/oeeReportPdf");
 const { recordAudit } = require("../utils/auditTrail");
 
 // Who the audit trail names for a scheduled send (nobody is signed in).
@@ -112,7 +113,13 @@ const oeeColor = (r) => (!Number.isFinite(r) ? "#6b7280" : r > 1 ? "#7c3aed" : r
  * headline figures, the process-wise table and, when the period is longer
  * than a day, a day-by-day table; the attached PDF has every machine.
  */
-const buildMessage = (kind, summary, { company = "" } = {}) => {
+// The logo at the top of the mail body, embedded in the mail itself (a cid
+// attachment, so it shows without the mail client fetching anything).
+const LOGO_CID = "indo-logo";
+const hasLogo = () => fs.existsSync(LOGO);
+const logoAttachment = () => ({ filename: "indo-logo.png", path: LOGO, cid: LOGO_CID, contentDisposition: "inline" });
+
+const buildMessage = (kind, summary, { company = "", logo = hasLogo() } = {}) => {
   const label = periodDays(summary);
   const empty = !summary.processes.length;
   const title = `${kind === "weekly" ? "Weekly" : "Daily"} production summary — ${label}${empty ? " (no entries)" : ""}`;
@@ -140,7 +147,7 @@ const buildMessage = (kind, summary, { company = "" } = {}) => {
   const all = { name: "All processes", ...summary };
   const html = `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
   <div style="max-width:760px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:24px">
-    ${company ? `<div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2563eb;margin-bottom:4px">${esc(company)}</div>` : ""}
+    ${logo ? `<div style="margin-bottom:10px"><img src="cid:${LOGO_CID}" alt="${esc(company || "Indo Electricals")}" height="40" style="height:40px;display:block"></div>` : company ? `<div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2563eb;margin-bottom:4px">${esc(company)}</div>` : ""}
     <h2 style="margin:0 0 4px;font-size:19px">${title}</h2>
     <div style="color:#6b7280;font-size:13px;margin-bottom:18px">OEE and OK Qty from the production data entries, all processes (${covers}). The full Efficiency Report, with every machine, is attached as a PDF.</div>
     <table width="100%" cellspacing="0" cellpadding="0" style="margin:0 -4px 20px;table-layout:fixed"><tr>
@@ -195,7 +202,9 @@ const sendSummary = async (kind, period, recipients) => {
   const pdf = await buildOeeReportPdf(summary, { title: `${kind === "weekly" ? "Weekly" : "Daily"} Efficiency Report (OEE)`, company });
   const filename = `OEE-report-${period.from}${period.to !== period.from ? `_to_${period.to}` : ""}.pdf`;
   // Bcc, so no recipient sees who else gets the report.
-  await sendMail({ bcc: recipients.join(", "), ...message, attachments: [{ filename, content: pdf, contentType: "application/pdf" }] });
+  const attachments = [{ filename, content: pdf, contentType: "application/pdf" }];
+  if (hasLogo()) attachments.push(logoAttachment());
+  await sendMail({ bcc: recipients.join(", "), ...message, attachments });
   return { sent: true, recipients, period, subject: message.subject };
 };
 
