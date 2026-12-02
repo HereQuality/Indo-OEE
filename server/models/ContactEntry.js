@@ -58,7 +58,7 @@ const ContactEntrySchema = new mongoose.Schema(
 
     item: { type: mongoose.Schema.Types.ObjectId, ref: "Item", default: null },
     itemName: { type: String, trim: true, maxlength: 120, default: "" },
-    drawingNo: { type: String, trim: true, maxlength: 40, default: "" },
+    drawingNo: { type: String, trim: true, maxlength: 70, default: "" },
 
     // The cycle time every formula uses — prefilled from the item's own Total
     // Cycle Time when picked, but this entry's own figure: the same part

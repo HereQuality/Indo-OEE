@@ -60,7 +60,7 @@ const ProductionEntrySchema = new mongoose.Schema(
 
     item: { type: mongoose.Schema.Types.ObjectId, ref: "Item", default: null },
     itemName: { type: String, trim: true, maxlength: 120, default: "" },
-    drawingNo: { type: String, trim: true, maxlength: 40, default: "" },
+    drawingNo: { type: String, trim: true, maxlength: 70, default: "" },
     setupNo: { type: String, trim: true, maxlength: 40, default: "" },
     // Drilling…Clamp/Declamp, copied from the item when picked (display
     // only — informational breakdown, not summed into Total Cycle Time).

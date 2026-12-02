@@ -48,7 +48,7 @@ const RivetEntrySchema = new mongoose.Schema(
 
     item: { type: mongoose.Schema.Types.ObjectId, ref: "Item", default: null },
     itemName: { type: String, trim: true, maxlength: 120, default: "" },
-    drawingNo: { type: String, trim: true, maxlength: 40, default: "" },
+    drawingNo: { type: String, trim: true, maxlength: 70, default: "" },
 
     // Reference figure only — not part of any formula yet.
     noOfHoles: { type: Number, min: [0, "No. of Holes cannot be negative"] },

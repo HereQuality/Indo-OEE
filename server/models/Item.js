@@ -100,7 +100,7 @@ const ItemSchema = new mongoose.Schema(
     drawingNo: {
       type: String,
       trim: true,
-      maxlength: [40, "Drawing No. must be 40 characters or fewer"],
+      maxlength: [70, "Drawing No. must be 70 characters or fewer"],
       default: "",
     },
     setupNo: {

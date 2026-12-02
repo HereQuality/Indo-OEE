@@ -897,7 +897,7 @@ const ItemMaster = () => {
                   </div>
                 )}
                 <div className="form-floating mb-3">
-                  <Input type="text" name="drawingNo" value={values.drawingNo} onChange={handleChange} placeholder=" " maxLength={40} />
+                  <Input type="text" name="drawingNo" value={values.drawingNo} onChange={handleChange} placeholder=" " maxLength={70} />
                   <Label>
                     Drawing No. <span className="text-danger">*</span>
                   </Label>

@@ -56,7 +56,7 @@ const MfdEntrySchema = new mongoose.Schema(
     item: { type: mongoose.Schema.Types.ObjectId, ref: "Item", default: null },
     itemName: { type: String, trim: true, maxlength: 120, default: "" },
     // Copied from the Part when picked — see the file comment.
-    drawingNo: { type: String, trim: true, maxlength: 40, default: "" },
+    drawingNo: { type: String, trim: true, maxlength: 70, default: "" },
     // The sheet's "Process" column (DRILLING, TAPPING, …) — the Part's own.
     operation: { type: String, trim: true, maxlength: 40, default: "" },
     noOfHoles: { type: Number, min: [0, "No. of Holes cannot be negative"] },

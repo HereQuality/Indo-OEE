@@ -51,7 +51,7 @@ const EmbossingEntrySchema = new mongoose.Schema(
     itemName: { type: String, trim: true, maxlength: 120, default: "" },
     // Copied from the Part when picked — the sheet has no column for it, but the
     // page's search looks through it.
-    drawingNo: { type: String, trim: true, maxlength: 40, default: "" },
+    drawingNo: { type: String, trim: true, maxlength: 70, default: "" },
 
     // Standard Time per Piece (in Sec) — prefilled from the Part, editable here.
     totalCycleSec: { type: Number, min: [0, "Standard Time per Piece cannot be negative"] },

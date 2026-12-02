@@ -45,7 +45,7 @@ const PressEntrySchema = new mongoose.Schema(
     // The sheet's own "Operation" column — a short note of what was done
     // (e.g. "Piercing", "Blanking"), not tied to any formula.
     operation: { type: String, trim: true, maxlength: 120, default: "" },
-    drawingNo: { type: String, trim: true, maxlength: 40, default: "" },
+    drawingNo: { type: String, trim: true, maxlength: 70, default: "" },
     setupNo: { type: String, trim: true, maxlength: 40, default: "" },
 
     // Product Cycle Time (sec) = (standardTimeMin ÷ pcsPerStandardTime) × 60 —
