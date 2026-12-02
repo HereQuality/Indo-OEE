@@ -3,6 +3,7 @@
 // paper sheet:  node --test controllers/
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { DEFAULT_MAX_SLOTS } = require("../models/entryCommon");
 
 const InjectionEntry = require("../models/InjectionEntry");
 const Machine = require("../models/Machine");
@@ -227,12 +228,14 @@ test("a locked process saves its own 12 h (counted once a day), whatever was typ
   });
 });
 
-test("no overlapping times on one machine, and at most three entries a machine a day", async () => {
+test("no overlapping times on one machine, and at most DEFAULT_MAX_SLOTS entries a machine a day", async () => {
   await refused(row1(), /This machine already has an entry from 09:00 – 10:00 on 13\/05\/2026/, {
     rows: [{ _id: "e1", slot: 1, machineOnTime: "09:00", machineOffTime: "10:00" }],
   });
-  const full = [1, 2, 3].map((slot) => ({ _id: `e${slot}`, slot, machineOnTime: `0${slot}:00`, machineOffTime: `0${slot}:30` }));
-  await refused(row1({ machineOnTime: "19:00", machineOffTime: "20:00", actualQty: 100, okQty: 100, plannedOperatorShiftHours: 1, lunchMin: 0 }), /already has 3 entries on 13\/05\/2026/, { rows: full });
+  // Short non-overlapping runs before 04:00, one per slot, filling the day.
+  const hm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  const full = Array.from({ length: DEFAULT_MAX_SLOTS }, (_, i) => ({ _id: `e${i + 1}`, slot: i + 1, machineOnTime: hm(i * 20), machineOffTime: hm(i * 20 + 10) }));
+  await refused(row1({ machineOnTime: "19:00", machineOffTime: "20:00", actualQty: 100, okQty: 100, plannedOperatorShiftHours: 1, lunchMin: 0 }), new RegExp(`already has ${DEFAULT_MAX_SLOTS} entries on 13\\/05\\/2026`), { rows: full });
 });
 
 test("a Non Working day saves just its reason — nothing else is asked for", async () => {

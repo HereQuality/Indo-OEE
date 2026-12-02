@@ -14,7 +14,7 @@ const { reviewFor, siblingsOf, reflagSiblings, logEntrySave, logEntryDelete, log
 const { vendorFields, machineProcess } = require("../utils/entryVendor");
 const { enforcePlannedShift } = require("../utils/plannedShift");
 const { WORKING_MODES, isNonWorking, nonWorkingBody } = require("../utils/workingMode");
-const { MACHINE_STATUSES } = require("../models/entryCommon");
+const { MACHINE_STATUSES, DEFAULT_MAX_SLOTS } = require("../models/entryCommon");
 
 // An existing entry can only be edited/deleted for LOCK_HOURS (24 hours)
 // after it was actually SAVED (its own createdAt) — not its own Date field.
@@ -52,8 +52,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_RANGE_DAYS = 366 * 5;
 // How many distinct dates' worth of entries one page of the sheet returns.
 const PAGE_SIZE_DAYS = 10;
-// Entries a machine can have on one date — the sheet's three rows per machine.
-const MAX_SLOTS = 3;
+// Entries a machine can have on one date — DEFAULT_MAX_SLOTS (models/entryCommon.js).
+const MAX_SLOTS = DEFAULT_MAX_SLOTS;
 const SLOT_NUMBERS = Array.from({ length: MAX_SLOTS }, (_, i) => i + 1);
 
 const TEXT_KEYS = [

@@ -47,7 +47,7 @@
  * not this formula.
  */
 
-export const SLOTS_PER_DAY = 3;
+export const SLOTS_PER_DAY = 12;
 export const CYCLE_OPS = 5;
 
 // The named operation-time boxes, in sheet order — Total Cycle Time is their
@@ -389,7 +389,7 @@ export function dayFiguresFor(dayCalcFn, values, saved = []) {
 // Rows of one machine's one date, in the order "next row" means in every
 // formula below — by actual Machine ON Time, not Entry No. A supervisor can
 // save entries in any order (edit one later, add a missed shift after the
-// fact, …), and Entry No. is just which of a machine's (up to three) slots a
+// fact, …), and Entry No. is just which of a machine's (up to SLOTS_PER_DAY) slots a
 // record happened to land in; it does not have to match the order shifts
 // actually ran in. A row with no valid time (rare — usually only a status
 // row like ABSENT) sorts last, by Entry No. among itself. Exported so a

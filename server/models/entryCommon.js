@@ -14,6 +14,13 @@ const MACHINE_STATUSES = ["Machine Breakdown", "No Manpower", "No Planning"];
 
 const REVIEW_STATUSES = ["pending", "approved", "rejected"];
 
+// Entries one machine (or worker) can have on one date, on every sheet that
+// doesn't set its own (MFA, MFD, BPC, RAW CASTING, PRINTING, FINAL ASSEMBLY
+// do). Each entry takes a numbered slot 1..DEFAULT_MAX_SLOTS. Kept in step with
+// MAX_ENTRIES_PER_DAY in client/src/utils/entryValidation.js. Was 3 until
+// 2026-12-02; raised for all machines until per-machine limits exist.
+const DEFAULT_MAX_SLOTS = 12;
+
 const reviewerSchema = new mongoose.Schema(
   {
     id: { type: mongoose.Schema.Types.ObjectId },
@@ -77,4 +84,4 @@ const entryCommonFields = {
   },
 };
 
-module.exports = { MACHINE_STATUSES, REVIEW_STATUSES, entryCommonFields };
+module.exports = { MACHINE_STATUSES, REVIEW_STATUSES, DEFAULT_MAX_SLOTS, entryCommonFields };

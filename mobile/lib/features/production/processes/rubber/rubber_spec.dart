@@ -84,7 +84,7 @@ class RubberSpec extends ProcessSpec {
   // refusal, said on the box ("This worker" when unnamed), like the web page's
   // `slotsFullErrors`.
   @override
-  int? get maxEntriesPerDay => 3;
+  int? get maxEntriesPerDay => 12; // server DEFAULT_MAX_SLOTS (entryCommon.js)
 
   // The Filters panel: Worker Name / Part only; search item, worker, vendor.
   @override

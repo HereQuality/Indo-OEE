@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { entryCommonFields } = require("./entryCommon");
+const { DEFAULT_MAX_SLOTS, entryCommonFields } = require("./entryCommon");
 const { STOPPAGE_KEYS } = require("./ProductionEntry");
 const { WORKING_STATUSES, NON_WORKING_STATUSES } = require("./SpringEntry");
 
@@ -37,7 +37,7 @@ const InjectionEntrySchema = new mongoose.Schema(
     // UTC midnight of the sheet date.
     date: { type: Date, required: [true, "Date is required"] },
     machine: { type: mongoose.Schema.Types.ObjectId, ref: "Machine", required: [true, "Machine is required"] },
-    slot: { type: Number, required: true, min: 1, max: 3 },
+    slot: { type: Number, required: true, min: 1, max: DEFAULT_MAX_SLOTS },
 
     operator: { type: String, trim: true, maxlength: 60, default: "" },
     // Kept with SPRING FOR PINS's choices (ABSENT, SUNDAY, …): any but PRESENT

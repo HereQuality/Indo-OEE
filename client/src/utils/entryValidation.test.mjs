@@ -199,7 +199,7 @@ test("one operator can't be on two machines at overlapping times on a date", () 
 });
 
 // ── Edit: moving a row to another date (or machine) ─────────────────────────
-import { isEndBeforeStartMessage, isLiveMessage, slotsFullErrors, timesUnchanged } from "./entryValidation";
+import { MAX_ENTRIES_PER_DAY, isEndBeforeStartMessage, isLiveMessage, slotsFullErrors, timesUnchanged } from "./entryValidation";
 
 test("timesUnchanged also compares the date and the machine", () => {
   const saved = { date: "2026-09-25", machine: "m1", machineOnTime: "08:00", machineOffTime: "12:00" };
@@ -285,38 +285,39 @@ test("the overlap message uses the worker sheet's own wording", () => {
   assert.match(p.machineOffTime, /^Inspection End Time overlaps another entry for this worker/);
 });
 
-// ── A 4th entry for a machine/worker on a date ─────────────────────────────
+// ── One entry past MAX_ENTRIES_PER_DAY for a machine/worker on a date ──────
+const MAX = MAX_ENTRIES_PER_DAY;
 const full = {
   "m1|2026-09-25": [
     { slot: 1, machineOnTime: "06:00", machineOffTime: "08:00" },
     { slot: 2, machineOnTime: "08:00", machineOffTime: "10:00" },
-    { slot: 3, machineOnTime: "", machineOffTime: "" },
+    ...Array.from({ length: MAX - 2 }, (_, i) => ({ slot: i + 3, machineOnTime: "", machineOffTime: "" })),
   ],
 };
 
-test("a machine with 3 saved entries that date is flagged on the Machine box, in the server's words", () => {
+test(`a machine with ${MAX} saved entries that date is flagged on the Machine box, in the server's words`, () => {
   const [e] = slotsFullErrors([entry()], full);
-  assert.equal(e.machine, "This machine already has 3 entries on 25/09/2026 — edit one of them instead");
+  assert.equal(e.machine, `This machine already has ${MAX} entries on 25/09/2026 — edit one of them instead`);
   assert.ok(isLiveMessage(e.machine));
   assert.ok(!isTimeRuleMessage(e.machine), "said on the box, not toasted");
   assert.deepEqual(slotsFullErrors([entry({ date: "2026-09-26" })], full), [{}]);
   assert.deepEqual(slotsFullErrors([entry({ machine: "" })], full), [{}]);
   // A worker sheet names the worker.
-  assert.match(slotsFullErrors([entry()], full, { who: () => "Asha" })[0].machine, /^Asha already has 3 entries/);
+  assert.match(slotsFullErrors([entry()], full, { who: () => "Asha" })[0].machine, new RegExp(`^Asha already has ${MAX} entries`));
 });
 
-test("earlier blocks of the same form count toward the 3", () => {
-  const two = { "m1|2026-09-25": full["m1|2026-09-25"].slice(0, 2) };
+test("earlier blocks of the same form count toward the limit", () => {
+  const two = { "m1|2026-09-25": full["m1|2026-09-25"].slice(0, MAX - 1) };
   const errs = slotsFullErrors([entry(), entry({ machineOnTime: "13:00", machineOffTime: "14:00" })], two);
   assert.deepEqual(errs[0], {});
   assert.ok(errs[1].machine);
 });
 
-test("editing: a row on its own date is one of the 3; moved onto a full date it can't go", () => {
+test("editing: a row on its own date is one of the limit; moved onto a full date it can't go", () => {
   const home = { date: "2026-09-25", machine: "m1", machineOnTime: "08:00", machineOffTime: "10:00" };
   assert.deepEqual(slotsFullErrors([entry()], full, { editSlot: 2, saved: home }), [{}]);
   const [moved] = slotsFullErrors([entry()], full, { editSlot: 1, saved: { ...home, date: "2026-09-24" } });
-  assert.equal(moved.date, "This machine already has 3 entries on 25/09/2026 — can't move this entry there");
+  assert.equal(moved.date, `This machine already has ${MAX} entries on 25/09/2026 — can't move this entry there`);
 });
 
 test("a typed time that isn't one is said under the box before Save", () => {

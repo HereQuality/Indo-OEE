@@ -152,15 +152,16 @@ export const overlapErrors = (entries, occupied = {}, { editSlot = null, saved =
   });
 
 // One machine (or worker) takes at most this many entries on a date; the
-// server refuses one more on Save (saveRow's MAX_SLOTS).
-export const MAX_ENTRIES_PER_DAY = 3;
+// server refuses one more on Save (saveRow's MAX_SLOTS = DEFAULT_MAX_SLOTS in
+// server/models/entryCommon.js — keep the two in step).
+export const MAX_ENTRIES_PER_DAY = 12;
 
 const dayText = (iso) => {
   const [y, m, d] = String(iso).split("-");
   return `${d}/${m}/${y}`;
 };
 
-// The server's "already has 3 entries" refusal, said on the box as soon as the
+// The server's "already has N entries" refusal, said on the box as soon as the
 // machine and date are picked instead of only after Save. A block still on
 // its own saved date and machine (edit) is one of those entries, not a new
 // one. Earlier blocks of the same form count too: they're saved first.

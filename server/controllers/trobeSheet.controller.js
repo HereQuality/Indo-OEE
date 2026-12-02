@@ -11,7 +11,7 @@ const { reviewFor, siblingsOf, reflagSiblings, logEntrySave, logEntryDelete, log
 const { vendorFields, machineProcess } = require("../utils/entryVendor");
 const { enforcePlannedShift } = require("../utils/plannedShift");
 const { WORKING_MODES, isNonWorking, nonWorkingBody } = require("../utils/workingMode");
-const { MACHINE_STATUSES } = require("../models/entryCommon");
+const { MACHINE_STATUSES, DEFAULT_MAX_SLOTS } = require("../models/entryCommon");
 const { applyQuantities, rejectOtherError, hasSplit } = require("../utils/rejectSplit");
 const { checkNotLocked, parseDay, parseList } = require("./productionSheet.controller");
 const { pageDatesFor } = require("../utils/sheetDates");
@@ -20,7 +20,7 @@ const { pageDatesFor } = require("../utils/sheetDates");
  * controllers/trobeSheet.controller.js
  * ─────────────────────────────────────────
  * The Trobe Data Entry sheet's API — the same shape as the CNC/VMC/SPM/RIVET
- * sheets' (productionSheet.controller.js: paged by date, three slots per
+ * sheets' (productionSheet.controller.js: paged by date, up to DEFAULT_MAX_SLOTS slots per
  * machine per date, no overlapping times for a machine or an operator, a
  * 24-hour lock with a Super Admin unlock) over its own collection and
  * its own columns: the plain CNC column set (Working Status, Setting ON/OFF
@@ -32,8 +32,8 @@ const { pageDatesFor } = require("../utils/sheetDates");
  * status-only (see saveRow).
  */
 
-// A date's slots per machine — the sheet's three rows per machine.
-const MAX_SLOTS = 3;
+// A date's slots per machine — DEFAULT_MAX_SLOTS (models/entryCommon.js).
+const MAX_SLOTS = DEFAULT_MAX_SLOTS;
 const SLOT_NUMBERS = Array.from({ length: MAX_SLOTS }, (_, i) => i + 1);
 // Distinct dates per page, and the widest date window a request may ask for.
 const PAGE_SIZE_DAYS = 10;

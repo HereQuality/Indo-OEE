@@ -52,7 +52,7 @@ class InjectionSpec extends ProcessSpec {
   // Three entries per machine per date (the server's MAX_SLOTS): a full date is
   // said on the box as soon as it is picked, like the web page's `slotsFullErrors`.
   @override
-  int? get maxEntriesPerDay => 3;
+  int? get maxEntriesPerDay => 12; // server DEFAULT_MAX_SLOTS (entryCommon.js)
 
   // ── web-parity extras: Vendor Name, Process Master's Planned Operator Shift,
   // and the limit popups (typing past a limit, and on Save) ──

@@ -2,6 +2,7 @@
 // (no database is touched):  node --test controllers/
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { DEFAULT_MAX_SLOTS } = require("../models/entryCommon");
 
 const VmcEntry = require("../models/VmcEntry");
 const Machine = require("../models/Machine");
@@ -196,13 +197,11 @@ test("an entry that overlaps another of the same machine and date is refused wit
   );
 });
 
-test("a fourth entry on one machine and date is refused", async () => {
-  const rows = [
-    { slot: 1, machineOnTime: "01:00", machineOffTime: "02:00" },
-    { slot: 2, machineOnTime: "03:00", machineOffTime: "04:00" },
-    { slot: 3, machineOnTime: "05:00", machineOffTime: "06:00" },
-  ];
-  await refused({}, /already has 3 entries/, rows);
+test("one entry past DEFAULT_MAX_SLOTS on one machine and date is refused", async () => {
+  // Short non-overlapping runs before 04:00, one per slot, filling the day.
+  const hm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  const rows = Array.from({ length: DEFAULT_MAX_SLOTS }, (_, i) => ({ slot: i + 1, machineOnTime: hm(i * 20), machineOffTime: hm(i * 20 + 10) }));
+  await refused({}, new RegExp(`already has ${DEFAULT_MAX_SLOTS} entries`), rows);
 });
 
 test("an operator can't be on two machines at overlapping times", async () => {
@@ -320,13 +319,13 @@ test("racing for the last free slot: the loser gets the same full-day message", 
   await withDb([], async (db) => {
     const create = VmcEntry.create;
     VmcEntry.create = async (payload) => {
-      for (const slot of [1, 2, 3]) db.table.push({ _id: OTHER_ID, date: payload.date, machine: payload.machine, slot, createdAt: new Date() });
+      for (let slot = 1; slot <= DEFAULT_MAX_SLOTS; slot++) db.table.push({ _id: OTHER_ID, date: payload.date, machine: payload.machine, slot, createdAt: new Date() });
       throw dupKey();
     };
     try {
       const res = await call(saveRow, { body: body() });
       assert.equal(res.statusCode, 400);
-      assert.match(res.payload.message, /already has 3 entries on/);
+      assert.match(res.payload.message, new RegExp(`already has ${DEFAULT_MAX_SLOTS} entries on`));
       assert.equal(db.saved.length, 0);
     } finally {
       VmcEntry.create = create;

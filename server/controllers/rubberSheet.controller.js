@@ -11,7 +11,7 @@ const { reviewFor, siblingsOf, reflagSiblings, logEntrySave, logEntryDelete, log
 const { vendorFields } = require("../utils/entryVendor");
 const { enforcePlannedShiftForProcess } = require("../utils/plannedShift");
 const { WORKING_MODES, isNonWorking, nonWorkingBody } = require("../utils/workingMode");
-const { MACHINE_STATUSES } = require("../models/entryCommon");
+const { MACHINE_STATUSES, DEFAULT_MAX_SLOTS } = require("../models/entryCommon");
 const { applyQuantities, rejectOtherError } = require("../utils/rejectSplit");
 const { checkNotLocked, parseDay, parseList } = require("./productionSheet.controller");
 const { pageDatesFor } = require("../utils/sheetDates");
@@ -20,7 +20,7 @@ const { pageDatesFor } = require("../utils/sheetDates");
  * controllers/rubberSheet.controller.js
  * ────────────────────────────────────────
  * The RUBBER sheet's API — Rubber's shape
- * (powderCoatingSheet.controller.js: paged by date, three slots per worker per
+ * (powderCoatingSheet.controller.js: paged by date, up to DEFAULT_MAX_SLOTS slots per worker per
  * date, a 24-hour lock with a Super Admin unlock), kept per WORKER
  * instead of per machine: there is no machine on this sheet. A worker does one
  * thing at a time, so their entries on a date can't overlap. The Operator
@@ -34,7 +34,7 @@ const { pageDatesFor } = require("../utils/sheetDates");
  */
 
 // A date's slots per worker.
-const MAX_SLOTS = 3;
+const MAX_SLOTS = DEFAULT_MAX_SLOTS;
 const SLOT_NUMBERS = Array.from({ length: MAX_SLOTS }, (_, i) => i + 1);
 // Distinct dates per page, and the widest date window a request may ask for.
 const PAGE_SIZE_DAYS = 10;

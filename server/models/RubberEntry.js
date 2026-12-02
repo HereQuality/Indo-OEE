@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { entryCommonFields } = require("./entryCommon");
+const { DEFAULT_MAX_SLOTS, entryCommonFields } = require("./entryCommon");
 const { WORKING_STATUSES, NON_WORKING_STATUSES } = require("./SpringEntry");
 const { rejectFields } = require("./rejectFields");
 
@@ -47,7 +47,7 @@ const RubberEntrySchema = new mongoose.Schema(
     date: { type: Date, required: [true, "Date is required"] },
     worker: { type: mongoose.Schema.Types.ObjectId, ref: "MachineOperator", required: [true, "Worker is required"] },
     process: { type: mongoose.Schema.Types.ObjectId, ref: "Process", required: [true, "Process is required"] },
-    slot: { type: Number, required: true, min: 1, max: 3 },
+    slot: { type: Number, required: true, min: 1, max: DEFAULT_MAX_SLOTS },
 
     // The worker's name as saved — what the shared Operator filters and charts read.
     operator: { type: String, trim: true, maxlength: 100, default: "" },

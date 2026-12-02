@@ -11,7 +11,7 @@ const { reviewFor, siblingsOf, reflagSiblings, logEntrySave, logEntryDelete, log
 const { vendorFields } = require("../utils/entryVendor");
 const { enforcePlannedShiftForProcess } = require("../utils/plannedShift");
 const { WORKING_MODES, isNonWorking, nonWorkingBody } = require("../utils/workingMode");
-const { MACHINE_STATUSES } = require("../models/entryCommon");
+const { MACHINE_STATUSES, DEFAULT_MAX_SLOTS } = require("../models/entryCommon");
 const { checkNotLocked, parseDay, parseList } = require("./productionSheet.controller");
 const { pageDatesFor } = require("../utils/sheetDates");
 
@@ -19,7 +19,7 @@ const { pageDatesFor } = require("../utils/sheetDates");
  * controllers/powderCoatingSheet.controller.js
  * ───────────────────────────────────────────────
  * The After Powder Coating inspection sheet's API — the same shape as the
- * Spring sheet's (springSheet.controller.js: paged by date, three slots per
+ * Spring sheet's (springSheet.controller.js: paged by date, up to DEFAULT_MAX_SLOTS slots per
  * date, no overlapping times, a 24-hour lock with a Super Admin unlock),
  * but kept per WORKER instead of per machine: there is no machine on this
  * sheet. A worker inspects one thing at a time, so their entries on a date
@@ -34,7 +34,7 @@ const { pageDatesFor } = require("../utils/sheetDates");
  */
 
 // A date's slots per worker.
-const MAX_SLOTS = 3;
+const MAX_SLOTS = DEFAULT_MAX_SLOTS;
 const SLOT_NUMBERS = Array.from({ length: MAX_SLOTS }, (_, i) => i + 1);
 // Distinct dates per page, and the widest date window a request may ask for.
 const PAGE_SIZE_DAYS = 10;

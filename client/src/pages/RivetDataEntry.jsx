@@ -596,7 +596,7 @@ const RivetDataEntry = () => {
   const errorsList = useMemo(() => {
     const saved = editing?.saved || null;
     const overlap = overlapErrors(entries, occupied, { editSlot: editing?.slot ?? null, saved });
-    // A machine that already has three entries that date — the server's own refusal, said on the box.
+    // A machine that already has MAX_ENTRIES_PER_DAY (12) entries that date — the server's own refusal, said on the box.
     const full = slotsFullErrors(entries, occupied, { editSlot: editing?.slot ?? null, saved });
     const operatorClash = operatorOverlapErrors(entries, operatorOccupied, {
       editing: editing ? { machine: editing.machine, slot: editing.slot } : null,

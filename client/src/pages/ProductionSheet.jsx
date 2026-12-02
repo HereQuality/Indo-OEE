@@ -69,8 +69,8 @@ import { shiftSettingForMachine } from "../utils/plannedShift";
  * A record is still keyed by (date, machine, entry no.) the way the Indo
  * "Section Wise Eff. (CNC)" sheet is, but the entry no. is no longer typed:
  * a new entry is sent with slot "auto" and the server gives it the machine's
- * next free slot for that date (1–3), reporting a machine that already has
- * three entries that day rather than overwriting one. Machine stays locked
+ * next free slot for that date (1–12), reporting a machine that already has
+ * 12 entries that day rather than overwriting one. Machine stays locked
  * while editing,
  * because changing it would move the record to a different key rather than
  * edit it — delete and re-add instead.
@@ -614,7 +614,7 @@ const ProductionSheet = () => {
   const errorsList = useMemo(() => {
     const saved = editing?.saved || null;
     const overlap = overlapErrors(entries, occupied, { editSlot: editing?.slot ?? null, saved });
-    // A machine that already has three entries that date — the server's own refusal, said on the box.
+    // A machine that already has MAX_ENTRIES_PER_DAY (12) entries that date — the server's own refusal, said on the box.
     const full = slotsFullErrors(entries, occupied, { editSlot: editing?.slot ?? null, saved });
     const operatorClash = operatorOverlapErrors(entries, operatorOccupied, {
       editing: editing ? { machine: editing.machine, slot: editing.slot } : null,

@@ -137,7 +137,8 @@ test(`up to ${BPC_MAX_ENTRIES_PER_DAY} entries a day per operator (the paper has
   const occupied = { "op1|2026-05-13": Array.from({ length: 5 }, (_, i) => ({ slot: i + 1, machineOnTime: "", machineOffTime: "" })) };
   const block = { date: "2026-05-13", machine: "op1" };
   assert.deepEqual(slotsFullErrors([block], occupied, { max: BPC_MAX_ENTRIES_PER_DAY })[0], {}, "a sixth is fine");
-  assert.match(slotsFullErrors([block], occupied)[0].machine, /already has 3 entries/, "the default is unchanged");
+  const atDefault = { "op1|2026-05-13": Array.from({ length: MAX_ENTRIES_PER_DAY }, (_, i) => ({ slot: i + 1 })) };
+  assert.match(slotsFullErrors([block], atDefault)[0].machine, new RegExp(`already has ${MAX_ENTRIES_PER_DAY} entries`), "the default is the shared limit");
   const full = { "op1|2026-05-13": Array.from({ length: BPC_MAX_ENTRIES_PER_DAY }, (_, i) => ({ slot: i + 1 })) };
   assert.match(slotsFullErrors([block], full, { max: BPC_MAX_ENTRIES_PER_DAY, who: () => "SUREKHA" })[0].machine, new RegExp(`SUREKHA already has ${BPC_MAX_ENTRIES_PER_DAY} entries`));
 });
