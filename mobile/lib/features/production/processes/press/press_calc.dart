@@ -14,7 +14,7 @@ import '../../shared/production_sheet_calc.dart' show isNum, jsNumber, jsRound, 
 
 /// A PRESS part's Operation choices (PRESS_OPERATIONS; also OPERATIONS in
 /// server/models/PressEntry.js).
-const List<String> pressOperations = ['Bending', 'Tapping', 'Blank'];
+const List<String> pressOperations = ['Bending', 'Tapping', 'Blank', 'Punching', 'Radius Bending', 'C-Bending'];
 
 /// The entry form's Setup No. choices (SETUP_NUMBERS in PressEntryForm.jsx).
 const List<String> pressSetupNumbers = ['1', '2', '3', '4', '5'];

@@ -50,7 +50,7 @@ const labelClass = "form-label small text-muted mb-1";
 
 // The sheet's own Operation choices. Keep in step with OPERATIONS in
 // server/models/PressEntry.js.
-const OPERATIONS = ["Bending", "Tapping", "Blank"];
+const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
 // The sheet's own Setup No. choices. Keep in step with SETUP_NUMBERS in
 // server/models/PressEntry.js.
 const SETUP_NUMBERS = ["1", "2", "3", "4", "5"];

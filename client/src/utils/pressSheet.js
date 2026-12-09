@@ -27,7 +27,7 @@ export const isPressProcess = (process) => {
 // Parts, required there), independent of the entry's own Operation box (same
 // choices, same dropdown look). Kept in step with PRESS_OPERATIONS in
 // server/models/Item.js and OPERATIONS in server/models/PressEntry.js.
-export const PRESS_OPERATIONS = ["Bending", "Tapping", "Blank"];
+export const PRESS_OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
 
 const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
 const isNum = (v) => v !== null && Number.isFinite(v);

@@ -213,7 +213,7 @@ void main() {
       expect(spec.draftKey, 'rubberEntryDraft');
       expect(spec.machineLabel, 'Worker Name');
       expect(spec.checksOperatorClash, isFalse);
-      expect(spec.maxEntriesPerDay, 3);
+      expect(spec.maxEntriesPerDay, 12);
       expect(spec.usesPlannedShiftSetting, isTrue);
       expect(spec.showLimitPopups, isTrue);
     });
@@ -547,19 +547,20 @@ void main() {
       expect(find.textContaining('Already booked for this worker on this date: 06:00 – 08:00'), findsOneWidget);
     });
 
-    editorTest('a worker with three entries that date is said at once', (tester) async {
+    editorTest('a worker with twelve entries that date is said at once', (tester) async {
+      String hh(int h) => '${h.toString().padLeft(2, '0')}:00';
       await open(
         tester,
         workerId: 'w1',
         size: const Size(390, 2600),
+        // The full day: DEFAULT_MAX_SLOTS (12) one-hour entries, 06:00 – 18:00.
         booked: [
-          {'slot': 1, 'machineOnTime': '06:00', 'machineOffTime': '08:00'},
-          {'slot': 2, 'machineOnTime': '08:00', 'machineOffTime': '10:00'},
-          {'slot': 3, 'machineOnTime': '10:00', 'machineOffTime': '12:00'},
+          for (var i = 0; i < 12; i++)
+            {'slot': i + 1, 'machineOnTime': hh(6 + i), 'machineOffTime': hh(7 + i)},
         ],
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Asha already has 3 entries on'), findsOneWidget);
+      expect(find.textContaining('Asha already has 12 entries on'), findsOneWidget);
     });
 
     editorTest('Process Master\'s locked shift fills and locks the box, and says why', (tester) async {

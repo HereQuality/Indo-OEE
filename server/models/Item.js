@@ -68,7 +68,7 @@ const RIVET_PROCESS_TYPES = ["Rivet", "Clamp"];
 // same shape as RIVET_PROCESS_TYPES above. Kept in step with OPERATIONS in
 // server/models/PressEntry.js and PRESS_OPERATIONS in
 // client/src/utils/pressSheet.js.
-const PRESS_OPERATIONS = ["Bending", "Tapping", "Blank"];
+const PRESS_OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
 
 // A MODULAR FRAME DRILLING part's Process — the sheet's own "Process" column,
 // in its own words (DRILL/CHAM = drilling and chamfering), the same shape as

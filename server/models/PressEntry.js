@@ -26,7 +26,7 @@ const minutes = { type: Number, min: [0, "Minutes cannot be negative"], max: [14
 // The sheet's own Operation choices. Add to this list to offer a new one —
 // nothing else needs changing. Keep in step with OPERATIONS in
 // client/src/Components/Production/PressEntryForm.jsx.
-const OPERATIONS = ["Bending", "Tapping", "Blank"];
+const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
 // The sheet's own Setup No. choices. Keep in step with SETUP_NUMBERS in
 // client/src/Components/Production/PressEntryForm.jsx.
 const SETUP_NUMBERS = ["1", "2", "3", "4", "5"];
