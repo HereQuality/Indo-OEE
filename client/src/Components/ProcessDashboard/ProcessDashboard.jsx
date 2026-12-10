@@ -167,7 +167,20 @@ const ProcessDashboard = ({ process, machines, onBack }) => {
   // The Efficiency Report (OEE) PDF for what's on screen: this period, this
   // process (or all), the ticked machines (or all of them combined).
   const [reporting, setReporting] = useState("");
-  const reportParams = () => ({ from: range[0], to: range[1], ...(processId ? { process: processId } : {}), ...(filters.machine.length ? { machine: filters.machine.join(",") } : {}) });
+  // The Operator / Part picks and a date or month clicked on a chart go too,
+  // as JSON lists (a part name can hold a comma), so the PDF covers exactly
+  // the entries on screen.
+  const pickParam = (key, values) => (values.length ? { [key]: JSON.stringify(values) } : {});
+  const reportParams = () => ({
+    from: range[0],
+    to: range[1],
+    ...(processId ? { process: processId } : {}),
+    ...(filters.machine.length ? { machine: filters.machine.join(",") } : {}),
+    ...pickParam("operator", filters.operator),
+    ...pickParam("item", filters.item),
+    ...pickParam("date", filters.date),
+    ...pickParam("month", filters.month),
+  });
   const downloadReport = async () => {
     setReporting("pdf");
     try {

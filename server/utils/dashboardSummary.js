@@ -130,8 +130,14 @@ const summarizeRows = (rows, { from, to } = {}) => {
  * inclusive), names each one's process and machine / worker, and narrows to
  * `processIds` (a Set; null = every process) and `machineIds` (machine or
  * worker ids; empty = all).
+ *
+ * `operators` / `items` / `dates` / `months` narrow it the way the
+ * dashboard's own Filters do (client utils/processDashboard.js DIMENSIONS +
+ * applyFilters): an entry stays when its Operator / Part Name / date
+ * (YYYY-MM-DD) / month (YYYY-MM) is one of the picked values; "" is the
+ * "(no operator)" / "(no part)" bucket. Empty = no filter on that one.
  */
-const summarizeRange = async (from, to, { processIds = null, machineIds = [] } = {}) => {
+const summarizeRange = async (from, to, { processIds = null, machineIds = [], operators = [], items = [], dates = [], months = [] } = {}) => {
   const { DASHBOARD_SHEETS } = require("../controllers/process.controller");
   const Machine = require("../models/Machine");
   const MachineOperator = require("../models/MachineOperator");
@@ -145,6 +151,11 @@ const summarizeRange = async (from, to, { processIds = null, machineIds = [] } =
   const machineProcess = Object.fromEntries(machines.map((m) => [String(m._id), m.process ? String(m.process) : null]));
   const ownerName = Object.fromEntries([...machines.map((m) => [String(m._id), m.machineName]), ...workers.map((w) => [String(w._id), w.name])]);
   const wanted = new Set(machineIds.map(String));
+  const pick = (values) => (values.length ? new Set(values.map(String)) : null);
+  const wantedOperators = pick(operators);
+  const wantedItems = pick(items);
+  const wantedDates = pick(dates);
+  const wantedMonths = pick(months);
   const fromDate = new Date(`${from}T00:00:00.000Z`);
   const toDate = new Date(`${to}T00:00:00.000Z`);
   const rows = (
@@ -157,11 +168,16 @@ const summarizeRange = async (from, to, { processIds = null, machineIds = [] } =
           if (processIds && (!processId || !processIds.has(processId))) continue;
           const owner = String(e[ownerFieldOf(sheet)] ?? e.machine ?? e.worker ?? "");
           if (wanted.size && !wanted.has(owner)) continue;
+          if (wantedOperators && !wantedOperators.has(String(e.operator || ""))) continue;
+          if (wantedItems && !wantedItems.has(String(e.itemName || ""))) continue;
+          const date = e.date.toISOString().slice(0, 10);
+          if (wantedDates && !wantedDates.has(date)) continue;
+          if (wantedMonths && !wantedMonths.has(date.slice(0, 7))) continue;
           out.push({
             ...e,
             ...extra,
             sheet,
-            date: e.date.toISOString().slice(0, 10),
+            date,
             processId,
             processName: processId ? processName[processId] || "Deleted process" : "Not in any process",
             ownerName: ownerName[owner] || "—",

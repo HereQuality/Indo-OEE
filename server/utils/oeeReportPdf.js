@@ -35,7 +35,9 @@ const periodLabel = ({ from, to }) => (from === to ? dmy(from) : `${dmy(from)} t
 
 /**
  * @param {object} summary   summarizeRange's result
- * @param {object} scope     { title, company, processLabel, machineLabel, generatedBy }
+ * @param {object} scope     { title, company, processLabel, machineLabel, filterLabels, generatedBy }
+ *                            filterLabels: the dashboard's other filters in words
+ *                            ("Operators: A, B", "Parts: …"), a line each
  */
 const buildOeeReportPdf = (summary, scope = {}) =>
   new Promise((resolve, reject) => {
@@ -69,6 +71,7 @@ const buildOeeReportPdf = (summary, scope = {}) =>
     doc.font("Helvetica").fontSize(10).fillColor(MUTED);
     doc.text(`Period: ${periodLabel(summary)}`);
     doc.text(`Process: ${scope.processLabel || "All processes"}   ·   Machines: ${scope.machineLabel || "All machines"}`);
+    for (const line of scope.filterLabels || []) doc.text(line);
     doc.text(`Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}${scope.generatedBy ? ` by ${scope.generatedBy}` : ""}`);
     doc.moveDown(0.6);
     doc.moveTo(left, doc.y).lineTo(left + width, doc.y).strokeColor(LINE).lineWidth(1).stroke();

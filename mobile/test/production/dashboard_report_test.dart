@@ -33,6 +33,25 @@ void main() {
       DashboardReport.params(range: ['2026-09-01', '2026-09-30'], processId: processVmc, machineIds: ['m1', 'm2']),
       {'from': '2026-09-01', 'to': '2026-09-30', 'process': processVmc, 'machine': 'm1,m2'},
     );
+    // Operator / Part / Date / Month go as JSON lists; "" (no operator) and a
+    // comma inside a part name survive as they are.
+    expect(
+      DashboardReport.params(
+        range: ['2026-09-01', '2026-09-30'],
+        operators: ['ANJU', ''],
+        items: ['BRACKET, LEFT'],
+        dates: ['2026-09-05'],
+        months: ['2026-09'],
+      ),
+      {
+        'from': '2026-09-01',
+        'to': '2026-09-30',
+        'operator': '["ANJU",""]',
+        'item': '["BRACKET, LEFT"]',
+        'date': '["2026-09-05"]',
+        'month': '["2026-09"]',
+      },
+    );
   });
 
   testWidgets('phone: the report menu downloads the PDF for this period and process and hands it to the share sheet', (tester) async {

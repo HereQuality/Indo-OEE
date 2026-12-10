@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
@@ -13,22 +14,33 @@ import '../../../../core/api/endpoints.dart';
 /// The Production Dashboard's Efficiency Report (OEE) — the same PDF the web
 /// dashboard's "PDF" / "Email" buttons make (server
 /// controllers/dashboardReport.controller.js), for the dashboard's own scope:
-/// the period, the open process (none = all processes) and the ticked
-/// machines (none = every machine of the process combined).
+/// the period, the open process (none = all processes), the ticked
+/// machines (none = every machine of the process combined) and the other
+/// filters — Operator, Part, a clicked Date / Month — so the PDF covers
+/// exactly the entries on screen.
 class DashboardReport {
   DashboardReport._();
 
-  /// The query / body both endpoints take.
+  /// The query / body both endpoints take. Operator / Part / Date / Month go
+  /// as JSON lists, like the web's (a part name can hold a comma).
   static Map<String, String> params({
     required List<String> range,
     String? processId,
     List<String> machineIds = const [],
+    List<String> operators = const [],
+    List<String> items = const [],
+    List<String> dates = const [],
+    List<String> months = const [],
   }) =>
       {
         'from': range[0],
         'to': range[1],
         'process': ?processId,
         if (machineIds.isNotEmpty) 'machine': machineIds.join(','),
+        if (operators.isNotEmpty) 'operator': jsonEncode(operators),
+        if (items.isNotEmpty) 'item': jsonEncode(items),
+        if (dates.isNotEmpty) 'date': jsonEncode(dates),
+        if (months.isNotEmpty) 'month': jsonEncode(months),
       };
 
   /// Downloads the PDF. Returns its bytes and the server's file name.

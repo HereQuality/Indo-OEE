@@ -17,15 +17,41 @@ const { getOrCreateSummaryMail, EMAIL_RE } = require("../models/SummaryMailSetti
  * dashboard's own period / process / machine scope:
  *
  *   GET  /processes/entries/report.pdf?from&to[&process][&machine=id1,id2]
- *   POST /processes/entries/report/email  { from, to, process?, machine?, recipients? }
+ *        [&operator=["A","B"]][&item=["Part 1"]][&date=["2026-12-01"]][&month=["2026-12"]]
+ *   POST /processes/entries/report/email  { from, to, process?, machine?, operator?, item?, date?, month?, recipients? }
  *
  * Scope follows the dashboard: a process the user can't view is refused;
  * "All processes" covers just theirs. One machine ticked = that machine's
  * figures; none = the process's machines combined (and every process's).
+ * Operator / Part (item) / Date / Month are the dashboard's other filters,
+ * applied the same way (see utils/dashboardSummary.js summarizeRange); each
+ * comes as a JSON list (or an array in the POST body), since a part name can
+ * hold a comma.
  */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^\d{4}-\d{2}$/;
 const MAX_RANGE_DAYS = 366 * 5;
+const MAX_PICKS = 1000;
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 const parseList = (raw) => String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+// A filter's picked values: a JSON list or an array of strings; missing = [].
+// Returns null when it isn't a list of short strings.
+const parseValues = (raw) => {
+  if (raw === undefined || raw === null || raw === "") return [];
+  let list = raw;
+  if (!Array.isArray(list)) {
+    try {
+      list = JSON.parse(String(raw));
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(list) || list.length > MAX_PICKS) return null;
+  if (list.some((v) => typeof v !== "string" || v.length > 200)) return null;
+  return [...new Set(list)];
+};
+// "A, B" for the PDF header; "" stands for the blank bucket.
+const pickedLabel = (values, blank) => values.map((v) => v || blank).join(", ");
 
 // Works out the scope and the summary, or { error, status }.
 const reportFor = async (req, q) => {
@@ -52,11 +78,26 @@ const reportFor = async (req, q) => {
     ]);
     machineLabel = [...ms.map((m) => m.machineName), ...ws.map((w) => w.name)].join(", ") || "Selected machines";
   }
-  const summary = await summarizeRange(from, to, { processIds, machineIds });
+  const operators = parseValues(q.operator);
+  const items = parseValues(q.item);
+  const dates = parseValues(q.date);
+  const months = parseValues(q.month);
+  if (!operators) return { error: "Invalid operator filter", status: 400 };
+  if (!items) return { error: "Invalid part filter", status: 400 };
+  if (!dates || dates.some((d) => !DATE_RE.test(d))) return { error: "Invalid date filter", status: 400 };
+  if (!months || months.some((m) => !MONTH_RE.test(m))) return { error: "Invalid month filter", status: 400 };
+  // The filters other than period / process / machine, named for the header.
+  const filterLabels = [
+    operators.length && `Operators: ${pickedLabel(operators, "(no operator)")}`,
+    items.length && `Parts: ${pickedLabel(items, "(no part)")}`,
+    months.length && `Months: ${months.map((m) => `${m.slice(5)}/${m.slice(0, 4)}`).join(", ")}`,
+    dates.length && `Dates: ${dates.map((d) => d.split("-").reverse().join("/")).join(", ")}`,
+  ].filter(Boolean);
+  const summary = await summarizeRange(from, to, { processIds, machineIds, operators, items, dates, months });
   const actor = req.user?.employeeName || req.user?.name || req.user?.username || "";
-  const pdf = await buildOeeReportPdf(summary, { processLabel, machineLabel, generatedBy: actor });
+  const pdf = await buildOeeReportPdf(summary, { processLabel, machineLabel, filterLabels, generatedBy: actor });
   const filename = `OEE-report-${processLabel.replace(/[^\w-]+/g, "_")}-${from}${to !== from ? `_to_${to}` : ""}.pdf`;
-  return { summary, pdf, filename, processLabel, machineLabel };
+  return { summary, pdf, filename, processLabel, machineLabel, filterLabels };
 };
 
 exports.getDashboardReportPdf = async (req, res) => {
@@ -91,8 +132,9 @@ exports.emailDashboardReport = async (req, res) => {
     const period = summary.from === summary.to ? summary.from : `${summary.from} to ${summary.to}`;
     const pct = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : "—");
     const subject = `Efficiency Report (OEE) — ${r.processLabel} — ${period}`;
-    const text = `${subject}\nMachines: ${r.machineLabel}\nOEE ${pct(summary.oee)} · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}\nOK Qty ${summary.okQty} of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries\n\nThe full report is attached as a PDF.`;
-    const html = `<p><b>${subject}</b><br>Machines: ${r.machineLabel}</p><p>OEE <b>${pct(summary.oee)}</b> · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}<br>OK Qty <b>${summary.okQty}</b> of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries</p><p>The full report — the process and each of its machines — is attached as a PDF.</p>`;
+    const filtersLine = r.filterLabels.length ? `\n${r.filterLabels.join(" · ")}` : "";
+    const text = `${subject}\nMachines: ${r.machineLabel}${filtersLine}\nOEE ${pct(summary.oee)} · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}\nOK Qty ${summary.okQty} of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries\n\nThe full report is attached as a PDF.`;
+    const html = `<p><b>${subject}</b><br>Machines: ${r.machineLabel}${r.filterLabels.map((l) => `<br>${escapeHtml(l)}`).join("")}</p><p>OEE <b>${pct(summary.oee)}</b> · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}<br>OK Qty <b>${summary.okQty}</b> of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries</p><p>The full report — the process and each of its machines — is attached as a PDF.</p>`;
     await sendMail({ to: recipients.join(", "), subject, text, html, attachments: [{ filename: r.filename, content: r.pdf, contentType: "application/pdf" }] });
     res.status(200).json({ isOk: true, message: `Report sent to ${recipients.join(", ")}` });
   } catch (error) {

@@ -157,11 +157,15 @@ class _ProcessDashboardPageState extends State<ProcessDashboardPage> {
   // ── The Efficiency Report (OEE): the web header's PDF / Email buttons ──
   String? _reporting;
 
-  /// What is on screen: the period, this process (none = all), the ticked machines.
+  /// What is on screen: the period, this process (none = all), and every filter.
   Map<String, String> _reportParams() => DashboardReport.params(
         range: _ctl.range,
         processId: widget.processId,
         machineIds: _ctl.filters['machine'] ?? const [],
+        operators: _ctl.filters['operator'] ?? const [],
+        items: _ctl.filters['item'] ?? const [],
+        dates: _ctl.filters['date'] ?? const [],
+        months: _ctl.filters['month'] ?? const [],
       );
 
   Future<void> _downloadReport() async {
