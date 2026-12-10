@@ -49,6 +49,14 @@ const MultiSelect = ({ label, options, selected, onChange, placeholder }) => (
       noOptionsMessage={() => "Nothing in this period"}
       closeMenuOnSelect={false}
       menuPlacement="auto"
+      // Opens upward unless at least ~5 names fit below (a phone's bottom
+      // sheet leaves room for only two or three).
+      minMenuHeight={220}
+      // The list opens on the page's top layer: inside the phone's bottom
+      // sheet an upward list was cut off at the sheet's edge, hiding (and
+      // blocking taps on) its first names.
+      menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+      styles={{ menuPortal: (base) => ({ ...base, zIndex: 2000 }) }}
       isClearable
     />
   </div>
@@ -80,14 +88,17 @@ const FilterPanel = ({ range, onRangeChange, extent, filters, onFilterSet, optio
   // has already closed (so Escape shuts the panel in the same keypress).
   useEffect(() => {
     if (!open) return undefined;
+    // A picker's list lives on the page's top layer (menuPortalTarget), not
+    // inside the panel — a click in it is still a click in the panel.
     const onMouseDown = (e) => {
+      if (e.target.closest?.(".select__menu-portal")) return;
       if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
     };
     // Escape closes the innermost thing first: an open calendar or select
     // menu takes this keypress; the panel takes the next one.
     const onKey = (e) => {
       if (e.key !== "Escape") return;
-      if (wrapperRef.current?.querySelector(".react-datepicker-popper, .select__menu")) return;
+      if (wrapperRef.current?.querySelector(".react-datepicker-popper, .select__menu") || document.querySelector(".select__menu-portal")) return;
       setOpen(false);
     };
     document.addEventListener("mousedown", onMouseDown, true);

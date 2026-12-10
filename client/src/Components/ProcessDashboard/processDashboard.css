@@ -63,6 +63,9 @@
 .pd-chip:disabled { opacity: 0.35; }
 .pd-chip.is-on { background: var(--pd-accent); border-color: var(--pd-accent); color: #fff; }
 .dark .pd-chip.is-on { color: #0b1220; } /* white on the light dark-mode accent was 2.5:1 */
+/* A picked chip stays solid on hover: the plain hover's pale wash (more
+   specific than .is-on) left white text on a near-white chip. */
+.pd-chip.is-on:hover:not(:disabled):not(.pd-chip-static) { background: var(--pd-accent); filter: brightness(0.9); }
 .pd-chip-static { background: var(--pd-surface); cursor: default; }
 .pd-chip-x { border: 0; background: transparent; color: inherit; padding: 0; margin-left: 2px; display: inline-flex; border-radius: 4px; }
 .pd-chip-x:hover { color: var(--pd-accent); }
@@ -410,6 +413,8 @@
 .pd-cal-day.is-today { box-shadow: inset 0 0 0 1.5px var(--pd-accent); font-weight: 700; }
 .pd-cal-day.is-picked { background: var(--pd-accent); color: #fff; font-weight: 700; box-shadow: none; }
 .dark .pd-cal-day.is-picked { color: #0b1220; }
+/* Same for a picked day: keep it solid under the mouse. */
+.pd-cal-day.is-picked:hover:not(:disabled) { background: var(--pd-accent); filter: brightness(0.9); }
 .pd-cal-jump-year { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 8px; font-weight: 700; }
 .pd-cal-jump-year span { width: 88px; text-align: center; }
 @media (max-width: 575.98px) {
