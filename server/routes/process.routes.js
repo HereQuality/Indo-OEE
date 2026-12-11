@@ -3,6 +3,7 @@ const { getDashboardReportPdf, emailDashboardReport } = require("../controllers/
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const { requireMenuPermission } = require("../middlewares/permission.middleware");
 const { requireAdmin } = require("../utils/adminAccess");
+const { DATA_ENTRY_PAGES } = require("../utils/processAccess");
 const {
   createProcess,
   updateProcess,
@@ -23,9 +24,25 @@ const DASHBOARD_URL = "/production/dashboard";
 router.use(protect);
 router.use(authorize("SuperAdmin", "Operator"));
 
-// The dashboard reads these two, so they follow the dashboard's permission
-// (or the master's) rather than requiring access to the master itself.
-router.get("/", requireMenuPermission([DASHBOARD_URL, MENU_URL], "read"), listProcesses);
+// The process list is read by the dashboard, every data-entry sheet (its
+// machines, planned-shift lock and vendors), and the Parts / Machines /
+// Operators / Vendors / Work Orders / KPI pages — so View on any of those
+// opens it, not only the dashboard or the Processes master. A role with only a
+// sheet ticked otherwise got a 403 here: its Machine picker then listed every
+// machine in the plant and its planned-shift lookup came back empty.
+const PROCESS_LIST_READERS = [
+  DASHBOARD_URL,
+  MENU_URL,
+  ...DATA_ENTRY_PAGES,
+  "/production/parts",
+  "/production/items",
+  "/production/machines",
+  "/production/operators",
+  "/production/vendors",
+  "/production/work-orders",
+  "/production/kpi",
+];
+router.get("/", requireMenuPermission(PROCESS_LIST_READERS, "read"), listProcesses);
 router.get("/entries", requireMenuPermission(DASHBOARD_URL, "read"), getDashboardEntries);
 // The dashboard's Efficiency Report as a PDF: download, or mail to the
 // Company page's recipients (controllers/dashboardReport.controller.js).

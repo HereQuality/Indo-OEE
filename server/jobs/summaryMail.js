@@ -3,7 +3,9 @@ const { getOrCreateSummaryMail } = require("../models/SummaryMailSetting");
 const { summarizeRange } = require("../utils/dashboardSummary");
 const { isConfigured, sendMail } = require("../services/mailer");
 const fs = require("node:fs");
+const path = require("node:path");
 const { buildOeeReportPdf, LOGO } = require("../utils/oeeReportPdf");
+const { companyBrand } = require("../utils/companyBrand");
 const { recordAudit } = require("../utils/auditTrail");
 
 // Who the audit trail names for a scheduled send (nobody is signed in).
@@ -117,7 +119,8 @@ const oeeColor = (r) => (!Number.isFinite(r) ? "#6b7280" : r > 1 ? "#7c3aed" : r
 // attachment, so it shows without the mail client fetching anything).
 const LOGO_CID = "indo-logo";
 const hasLogo = () => fs.existsSync(LOGO);
-const logoAttachment = () => ({ filename: "indo-logo.png", path: LOGO, cid: LOGO_CID, contentDisposition: "inline" });
+// `file`: the Company page's logo (utils/companyBrand.js), else the built-in one.
+const logoAttachment = (file = LOGO) => ({ filename: `company-logo${path.extname(file) || ".png"}`, path: file, cid: LOGO_CID, contentDisposition: "inline" });
 
 const buildMessage = (kind, summary, { company = "", logo = hasLogo() } = {}) => {
   const label = periodDays(summary);
@@ -181,29 +184,19 @@ const buildMessage = (kind, summary, { company = "", logo = hasLogo() } = {}) =>
   return { subject: title, html, text };
 };
 
-// The company's name from the Company page, for the mail's heading.
-const companyName = async () => {
-  try {
-    const Company = require("../models/Company");
-    const c = await Company.findOne().select("name").lean();
-    return c?.name || "";
-  } catch {
-    return "";
-  }
-};
-
 // Builds and sends one summary: the figures in the mail body, and the full
 // Efficiency Report (every process, each machine) attached as a PDF.
 // Returns { sent, recipients, period, subject }.
 const sendSummary = async (kind, period, recipients) => {
   if (!recipients?.length) throw new Error("No recipients are set");
-  const [summary, company] = await Promise.all([summarizeRange(period.from, period.to), companyName()]);
-  const message = buildMessage(kind, summary, { company });
-  const pdf = await buildOeeReportPdf(summary, { title: `${kind === "weekly" ? "Weekly" : "Daily"} Efficiency Report (OEE)`, company });
+  const [summary, brand] = await Promise.all([summarizeRange(period.from, period.to), companyBrand()]);
+  const company = brand.name;
+  const message = buildMessage(kind, summary, { company, logo: !!brand.logo });
+  const pdf = await buildOeeReportPdf(summary, { title: `${kind === "weekly" ? "Weekly" : "Daily"} Efficiency Report (OEE)`, company, logo: brand.logo });
   const filename = `OEE-report-${period.from}${period.to !== period.from ? `_to_${period.to}` : ""}.pdf`;
   // Bcc, so no recipient sees who else gets the report.
   const attachments = [{ filename, content: pdf, contentType: "application/pdf" }];
-  if (hasLogo()) attachments.push(logoAttachment());
+  if (brand.logo) attachments.push(logoAttachment(brand.logo));
   await sendMail({ bcc: recipients.join(", "), ...message, attachments });
   return { sent: true, recipients, period, subject: message.subject };
 };

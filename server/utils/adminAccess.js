@@ -40,6 +40,19 @@ const accessOf = async (req) => {
 
 const isAdminUser = async (req) => (await accessOf(req)).isAdmin;
 
+// Whether a role (by id) is a Full Access role — the accounts on it are
+// admins. Used to stop someone without full access from taking an admin
+// account over (resetting its password, editing or deleting it, or putting an
+// account they control onto a Full Access role).
+const isFullAccessRole = async (roleId) => {
+  if (!roleId) return false;
+  const [role, perms] = await Promise.all([
+    RoleMaster.findById(roleId).select("roleCode isActive").lean().catch(() => null),
+    OperatorRoles.findOne({ roleId }).select("fullAccess").lean(),
+  ]);
+  return hasFullAccess(role, perms);
+};
+
 // Route guard: 403 for anyone but Admin / Super Admin.
 const requireAdmin = async (req, res, next) => {
   try {
@@ -75,4 +88,4 @@ const adminRecipients = async () => {
   return [...supers.map((u) => ({ model: "User", id: String(u._id) })), ...admins.map((o) => ({ model: "Operator", id: String(o._id) }))];
 };
 
-module.exports = { accessOf, isAdminUser, requireAdmin, actorOf, adminRecipients };
+module.exports = { accessOf, isAdminUser, isFullAccessRole, requireAdmin, actorOf, adminRecipients };

@@ -35,7 +35,9 @@ const periodLabel = ({ from, to }) => (from === to ? dmy(from) : `${dmy(from)} t
 
 /**
  * @param {object} summary   summarizeRange's result
- * @param {object} scope     { title, company, processLabel, machineLabel, filterLabels, generatedBy }
+ * @param {object} scope     { title, company, logo, processLabel, machineLabel, byWorker, filterLabels, generatedBy }
+ *                            logo: an image file (utils/companyBrand.js); omitted = the built-in logo.
+ *                            byWorker: a process kept per worker — "Workers" where the others say "Machines".
  *                            filterLabels: the dashboard's other filters in words
  *                            ("Operators: A, B", "Parts: …"), a line each
  */
@@ -59,9 +61,22 @@ const buildOeeReportPdf = (summary, scope = {}) =>
     // title line; without the file the company's name is written there
     // instead. Neither adds height to the header.
     const ty = doc.y;
-    if (fs.existsSync(LOGO)) {
-      doc.image(LOGO, left + width - LOGO_W, ty - 2, { width: LOGO_W, height: LOGO_H });
+    // The Company page's logo when given (any shape: fitted into the same box,
+    // right-aligned), else the built-in one; a file PDFKit can't read falls
+    // back to the company's name.
+    const logoFile = scope.logo === undefined ? (fs.existsSync(LOGO) ? LOGO : null) : scope.logo;
+    let logoDrawn = false;
+    if (logoFile) {
+      try {
+        doc.image(logoFile, left + width - LOGO_W, ty - 2, { fit: [LOGO_W, LOGO_H], align: "right", valign: "center" });
+        logoDrawn = true;
+      } catch {
+        logoDrawn = false;
+      }
       doc.y = ty;
+    }
+    if (logoDrawn) {
+      // drawn above
     } else if (scope.company) {
       doc.font("Helvetica-Bold").fontSize(10).fillColor(ACCENT).text(String(scope.company).toUpperCase(), left, ty + 4, { width, align: "right", characterSpacing: 0.5, lineBreak: false });
       doc.y = ty;
@@ -70,7 +85,8 @@ const buildOeeReportPdf = (summary, scope = {}) =>
     doc.moveDown(0.2);
     doc.font("Helvetica").fontSize(10).fillColor(MUTED);
     doc.text(`Period: ${periodLabel(summary)}`);
-    doc.text(`Process: ${scope.processLabel || "All processes"}   ·   Machines: ${scope.machineLabel || "All machines"}`);
+    const units = scope.byWorker ? { Many: "Workers", many: "workers", one: "worker" } : { Many: "Machines", many: "machines", one: "machine" };
+    doc.text(`Process: ${scope.processLabel || "All processes"}   ·   ${units.Many}: ${scope.machineLabel || `All ${units.many}`}`);
     for (const line of scope.filterLabels || []) doc.text(line);
     doc.text(`Generated ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}${scope.generatedBy ? ` by ${scope.generatedBy}` : ""}`);
     doc.moveDown(0.6);
@@ -192,9 +208,9 @@ const buildOeeReportPdf = (summary, scope = {}) =>
 
     // ── 1. by process (all machines combined), or the one process's machines ──
     if (single) {
-      table(`${single.processName} — machine-wise performance`, "Machine / worker");
+      table(`${single.processName} — ${units.one}-wise performance`, "Machine / worker");
       for (const m of single.machines) line(m.ownerName, m);
-      line(`${single.processName} — all machines`, single, { total: true });
+      line(`${single.processName} — all ${units.many}`, single, { total: true });
     } else {
       table("Process-wise performance (all machines combined)", "Process");
       if (!summary.processes.length) line("No entries in this period", { entries: 0, okQty: 0, totalQty: 0, rejectedQty: 0 });
@@ -213,7 +229,7 @@ const buildOeeReportPdf = (summary, scope = {}) =>
       doc.rect(left, y + 20, width, 34).fillColor(TILE_BODY).fill();
       doc.font("Helvetica-Bold").fontSize(20).fillColor(INK).text(fmtPct(summary.oee), left, y + 27, { width, align: "center" });
       doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(
-        `${single ? `${single.processName} · ${single.machines.length} machine${single.machines.length === 1 ? "" : "s"} · ` : ""}${summary.entries} entries · ${summary.machineDays} machine-day${summary.machineDays === 1 ? "" : "s"}`,
+        `${single ? `${single.processName} · ${single.machines.length} ${single.machines.length === 1 ? units.one : units.many} · ` : ""}${summary.entries} entries · ${summary.machineDays} machine-day${summary.machineDays === 1 ? "" : "s"}`,
         left,
         y + 56,
         { width, align: "center" },

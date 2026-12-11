@@ -4,6 +4,13 @@ const Operator = require("../models/Operator");
 const { slugify, RESERVED_SLUGS } = require("../utils/slugify");
 const { sendError, pageParams } = require("../utils/httpErrors");
 const { recordAudit, plain } = require("../utils/auditTrail");
+const { isAdminUser } = require("../utils/adminAccess");
+
+// A role coded "admin" counts as Full Access until its box is saved
+// (utils/adminAccess.js), so giving a role that code is itself a Full Access
+// power — otherwise the Role page alone would be a way to promote yourself.
+const ADMIN_CODE_DENIED = { isOk: false, message: 'Only Super Admin or a Full Access user can give a role the code "admin"' };
+const setsAdminCode = (code) => String(code || "").trim().toLowerCase() === "admin";
 
 const ROLE_FIELDS = { roleName: "Role", roleCode: "Code", roleSlug: "URL slug", isActive: "Active", remark: "Remark" };
 const auditRole = (req, action, before, after, remark) =>
@@ -13,6 +20,7 @@ const auditRole = (req, action, before, after, remark) =>
 exports.createRole = async (req, res) => {
   try {
     const { roleName, roleCode, isActive, remark } = req.body;
+    if (setsAdminCode(roleCode) && !(await isAdminUser(req))) return res.status(403).json(ADMIN_CODE_DENIED);
 
     const roleSlug = slugify(roleCode);
 
@@ -64,6 +72,11 @@ exports.createRole = async (req, res) => {
 exports.updateRole = async (req, res) => {
   try {
     const { roleId } = req.params;
+
+    if (req.body.roleCode !== undefined && setsAdminCode(req.body.roleCode) && !(await isAdminUser(req))) {
+      const current = await RoleMaster.findById(roleId).select("roleCode").lean();
+      if (!setsAdminCode(current?.roleCode)) return res.status(403).json(ADMIN_CODE_DENIED);
+    }
 
     if (req.body.roleCode !== undefined) {
       const roleSlug = slugify(req.body.roleCode);
@@ -132,10 +145,10 @@ exports.deleteRole = async (req, res) => {
       // Soft Delete
       role.isActive = false;
       await role.save();
-      await auditRole(req, "delete", before, role, "Deactivated — the role is kept; a second delete removes it");
+      await auditRole(req, "delete", before, role, "Deactivated — the role is kept and its employees can't sign in; a second delete removes it");
       return res.status(200).json({
         isOk: true,
-        message: "Role deactivated successfully",
+        message: "Role deactivated — its employees can't sign in until it is reactivated",
       });
     } else {
       // Every employee needs a role to log in and route under, so one that is

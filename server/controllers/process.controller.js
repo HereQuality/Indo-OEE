@@ -226,8 +226,15 @@ exports.deleteProcess = async (req, res) => {
 
     await Machine.updateMany({ process: process._id }, { $set: { process: null } });
     await Item.updateMany({ process: process._id }, { $set: { process: null } });
+    // Operators, vendors and KPI objectives list their processes: take this
+    // one off them too, or their forms keep sending a process that's gone.
+    await Promise.all([
+      require("../models/MachineOperator").updateMany({ processes: process._id }, { $pull: { processes: process._id } }),
+      require("../models/Vendor").updateMany({ processes: process._id }, { $pull: { processes: process._id } }),
+      require("../models/KpiObjective").updateMany({ processes: process._id }, { $pull: { processes: process._id } }),
+    ]);
     await Process.findByIdAndDelete(process._id);
-    await auditProcess(req, "delete", before, null, "Removed; its machines and parts were released");
+    await auditProcess(req, "delete", before, null, "Removed; its machines and parts were released, and it was taken off operators, vendors and KPI objectives");
     res.status(200).json({ isOk: true, message: "Process deleted successfully" });
   } catch (error) {
     console.error("Error deleting process:", error);

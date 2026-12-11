@@ -298,9 +298,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       } else ...{
         'employeeName': _name.text,
         'mobileNumber': _mobile.text,
-        if (_email.text.isNotEmpty) 'emailOffice': _email.text,
+        // Sent even when empty, so clearing a field clears it on the server.
+        'emailOffice': _email.text,
         if (username.isNotEmpty) 'username': username,
-        if (_address.text.isNotEmpty) 'address': _address.text,
+        'address': _address.text,
       },
     };
     final form = FormData.fromMap(fields);

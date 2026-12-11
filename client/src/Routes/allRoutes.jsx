@@ -90,7 +90,6 @@ const ManageRole = lazyWithRetry(() => import("../pages/ManageRole"));
 const CompanyManagement = lazyWithRetry(() => import("../pages/CompanyManagement"));
 const Settings = lazyWithRetry(() => import("../pages/Settings"));
 const Shortcuts = lazyWithRetry(() => import("../pages/Shortcuts"));
-const TeamMembers = lazyWithRetry(() => import("../pages/TeamMembers"));
 const TeamsBoard = lazyWithRetry(() => import("../pages/TeamsBoard"));
 const Support = lazyWithRetry(() => import("../pages/Support"));
 const Notifications = lazyWithRetry(() => import("../pages/Notifications"));
@@ -140,7 +139,6 @@ const protectedRoutes = [
   { path: "/employee-management/role", component: <RoleMaster /> },
   { path: "/employee-management/employee", component: <Operator /> },
   { path: "/employee-management/manage-role", component: <ManageRole /> },
-  { path: "/employee-management/team-members", component: <TeamMembers /> },
 
   // Production — Data Entry sheet, its Machine/Item masters, and the
   // read-only dashboard over the same entries (its own page so neither it

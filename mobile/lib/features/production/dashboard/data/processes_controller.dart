@@ -78,8 +78,14 @@ class ProcessesController extends ChangeNotifier {
 
   int get unassignedMachines => machines.where(machineUnassigned).length;
 
-  /// The processes the selector offers: those with machines.
-  List<ProcessInfo> get selectable => [for (final p in processes) if (p.machines.isNotEmpty) p];
+  /// Whether [p] has a dashboard to open: it has machines, or it is made per
+  /// worker (RUBBER, AFTER / BEFORE POWDER COATING, RAW CASTING, FINAL
+  /// ASSEMBLY, MFA, PRINTING), which never has machines — the web lists those
+  /// as "Per worker" tiles; without this the app had no way to open them.
+  bool hasDashboard(ProcessInfo p) => p.machines.isNotEmpty || eng.isWorkerProcess(p.toJson());
+
+  /// The processes the selector offers: those with a dashboard to open.
+  List<ProcessInfo> get selectable => [for (final p in processes) if (hasDashboard(p)) p];
 
   /// Whether the "All machines" chip is offered. A person limited to some
   /// processes gets it only when more than one remains (with one it would just
@@ -98,13 +104,13 @@ class ProcessesController extends ChangeNotifier {
   }
 
   /// Which chip is selected on open: [saved] when it still exists, else the
-  /// first process with machines, else All machines. `null` id = All machines;
+  /// first process with a dashboard, else All machines. `null` id = All machines;
   /// [none] is true when there is nothing to show at all.
   ({String? id, bool none}) initialChoice(String? saved) {
     if (saved == DashboardRepository.allMachinesChoice && hasAllMachines) return (id: null, none: false);
     if (saved != null) {
       final p = byId(saved);
-      if (p != null && p.machines.isNotEmpty) return (id: p.id, none: false);
+      if (p != null && hasDashboard(p)) return (id: p.id, none: false);
     }
     final first = selectable;
     if (first.isNotEmpty) return (id: first.first.id, none: false);

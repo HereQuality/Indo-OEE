@@ -4,7 +4,8 @@ const mongoose = require("mongoose");
 const Process = require("../models/Process");
 const Machine = require("../models/Machine");
 const MachineOperator = require("../models/MachineOperator");
-const { viewableProcessIds } = require("../utils/processAccess");
+const { viewableProcessIds, isWorkerProcess } = require("../utils/processAccess");
+const { companyBrand } = require("../utils/companyBrand");
 const { summarizeRange } = require("../utils/dashboardSummary");
 const { buildOeeReportPdf } = require("../utils/oeeReportPdf");
 const { isConfigured, sendMail } = require("../services/mailer");
@@ -62,21 +63,24 @@ const reportFor = async (req, q) => {
   const viewable = await viewableProcessIds(req, processes);
   let processIds = viewable ? new Set([...viewable].map(String)) : null;
   let processLabel = "All processes";
+  let byWorker = false;
   if (q.process) {
     if (!mongoose.isValidObjectId(q.process)) return { error: "Invalid process", status: 400 };
     if (viewable && !viewable.has(String(q.process))) return { error: "You don't have access to this process's dashboard", status: 403 };
     processIds = new Set([String(q.process)]);
-    processLabel = processes.find((p) => String(p._id) === String(q.process))?.processName || "Process";
+    const picked = processes.find((p) => String(p._id) === String(q.process));
+    processLabel = picked?.processName || "Process";
+    byWorker = isWorkerProcess(picked);
   }
   const machineIds = parseList(q.machine);
   if (machineIds.some((id) => !mongoose.isValidObjectId(id))) return { error: "Invalid machine", status: 400 };
-  let machineLabel = "All machines";
+  let machineLabel = byWorker ? "All workers" : "All machines";
   if (machineIds.length) {
     const [ms, ws] = await Promise.all([
       Machine.find({ _id: { $in: machineIds } }).select("machineName").lean(),
       MachineOperator.find({ _id: { $in: machineIds } }).select("name").lean(),
     ]);
-    machineLabel = [...ms.map((m) => m.machineName), ...ws.map((w) => w.name)].join(", ") || "Selected machines";
+    machineLabel = [...ms.map((m) => m.machineName), ...ws.map((w) => w.name)].join(", ") || (byWorker ? "Selected workers" : "Selected machines");
   }
   const operators = parseValues(q.operator);
   const items = parseValues(q.item);
@@ -95,9 +99,10 @@ const reportFor = async (req, q) => {
   ].filter(Boolean);
   const summary = await summarizeRange(from, to, { processIds, machineIds, operators, items, dates, months });
   const actor = req.user?.employeeName || req.user?.name || req.user?.username || "";
-  const pdf = await buildOeeReportPdf(summary, { processLabel, machineLabel, filterLabels, generatedBy: actor });
+  const brand = await companyBrand();
+  const pdf = await buildOeeReportPdf(summary, { company: brand.name, logo: brand.logo, processLabel, machineLabel, byWorker, filterLabels, generatedBy: actor });
   const filename = `OEE-report-${processLabel.replace(/[^\w-]+/g, "_")}-${from}${to !== from ? `_to_${to}` : ""}.pdf`;
-  return { summary, pdf, filename, processLabel, machineLabel, filterLabels };
+  return { summary, pdf, filename, processLabel, machineLabel, byWorker, filterLabels };
 };
 
 exports.getDashboardReportPdf = async (req, res) => {
@@ -133,8 +138,8 @@ exports.emailDashboardReport = async (req, res) => {
     const pct = (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : "—");
     const subject = `Efficiency Report (OEE) — ${r.processLabel} — ${period}`;
     const filtersLine = r.filterLabels.length ? `\n${r.filterLabels.join(" · ")}` : "";
-    const text = `${subject}\nMachines: ${r.machineLabel}${filtersLine}\nOEE ${pct(summary.oee)} · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}\nOK Qty ${summary.okQty} of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries\n\nThe full report is attached as a PDF.`;
-    const html = `<p><b>${subject}</b><br>Machines: ${r.machineLabel}${r.filterLabels.map((l) => `<br>${escapeHtml(l)}`).join("")}</p><p>OEE <b>${pct(summary.oee)}</b> · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}<br>OK Qty <b>${summary.okQty}</b> of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries</p><p>The full report — the process and each of its machines — is attached as a PDF.</p>`;
+    const text = `${subject}\n${r.byWorker ? "Workers" : "Machines"}: ${r.machineLabel}${filtersLine}\nOEE ${pct(summary.oee)} · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}\nOK Qty ${summary.okQty} of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries\n\nThe full report is attached as a PDF.`;
+    const html = `<p><b>${subject}</b><br>${r.byWorker ? "Workers" : "Machines"}: ${r.machineLabel}${r.filterLabels.map((l) => `<br>${escapeHtml(l)}`).join("")}</p><p>OEE <b>${pct(summary.oee)}</b> · Availability ${pct(summary.availability)} · Performance ${pct(summary.performance)} · Quality ${pct(summary.quality)}<br>OK Qty <b>${summary.okQty}</b> of ${summary.totalQty} · Rejected ${summary.rejectedQty} · ${summary.entries} entries</p><p>The full report — the process and each of its machines — is attached as a PDF.</p>`;
     await sendMail({ to: recipients.join(", "), subject, text, html, attachments: [{ filename: r.filename, content: r.pdf, contentType: "application/pdf" }] });
     res.status(200).json({ isOk: true, message: `Report sent to ${recipients.join(", ")}` });
   } catch (error) {

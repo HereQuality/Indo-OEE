@@ -302,9 +302,7 @@ export const ENDPOINTS = {
         BASE: `${V1}/operators`,
         BY_ID: (id) => `${V1}/operators/${id}`,
         SEARCH: `${V1}/operators/search`,
-        TEAM_MEMBERS: `${V1}/operators/team-members/list`,
         RESET_PASSWORD: (id) => `${V1}/operators/${id}/reset-password`,
-        IMPERSONATE: (id) => `${V1}/operators/${id}/impersonate`,
     },
 
     // Role endpoints

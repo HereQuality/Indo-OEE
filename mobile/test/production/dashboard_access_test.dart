@@ -80,7 +80,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a user with VMC and PRESS gets both chips and an "All machines" built from just those two', (tester) async {
+  testWidgets('a user with VMC and PRESS gets both chips, and "All machines" asks the server once, as the web and its PDF do', (tester) async {
     final api = FakeApi.install();
     installDashboardApi(api, processes: processes());
     await pumpScreen(
@@ -97,10 +97,13 @@ void main() {
     await tester.tap(chip('All machines'));
     await tester.pumpAndSettle();
     final asked = [for (final r in api.called('GET', '/api/v1/processes/entries')) r.query['process']];
-    // The first open was VMC; "All machines" then asks for VMC and PRESS separately
-    // — never the unfiltered, every-machine request.
-    expect(asked.where((p) => p == null), isEmpty);
-    expect(asked.toSet(), {processVmc, processPress});
+    // The first open was VMC; "All machines" is then one request with no
+    // process — the server keeps it to the processes this person may see
+    // (server/utils/processAccess.js), the same rule its PDF / Email use, so
+    // the screen and the report cover the same entries.
+    expect(asked.first, processVmc);
+    expect(asked.last, isNull);
+    expect(asked.where((p) => p == processPress), isEmpty);
   });
 
   testWidgets('a user with no data-entry page access sees an explanation, not someone else\'s dashboard', (tester) async {

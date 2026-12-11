@@ -16,7 +16,7 @@ const mongoose = require("mongoose");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
 
 // The audit trail's view of a machine: its process by name, not id.
-const MACHINE_FIELDS = { machineName: "Machine", description: "Description", color: "Colour", process: "Process", sequence: "Sequence", isActive: "Active" };
+const MACHINE_FIELDS = { machineName: "Machine", description: "Description", process: "Process", sequence: "Sequence", isActive: "Active" };
 const machineView = async (m) => {
   if (!m) return {};
   const names = await nameMap(Process, [m.process], "processName");
@@ -29,10 +29,9 @@ const auditMachine = async (req, action, before, after, remark) =>
 // that doesn't know about processes can't clear the link by accident.
 // `sequence` is deliberately NOT picked here — it is Super Admin-only and is
 // applied through placeMachine() below, never written straight from the body.
-const pickMachine = ({ machineName, description, color, isActive, process }) => ({
+const pickMachine = ({ machineName, description, isActive, process }) => ({
   machineName,
   description,
-  color,
   isActive,
   ...(process !== undefined ? { process: process || null } : {}),
 });

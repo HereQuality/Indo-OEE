@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:indo/features/production/dashboard/charts/chart_data.dart' show causeColumns;
 import 'package:indo/features/production/dashboard/charts/chart_props.dart';
 import 'package:indo/features/production/dashboard/dashboard_engine.dart' as eng;
+import 'package:indo/features/production/dashboard/data/dashboard_models.dart';
 import 'package:indo/features/production/dashboard/data/processes_controller.dart';
 import 'package:indo/features/production/dashboard/sheets/drill_sheet.dart';
 import 'package:indo/features/production/dashboard/shell/process_dashboard_page.dart';
@@ -42,6 +43,20 @@ void main() {
       expect(eng.isWorkerProcess(null), isFalse);
       expect(eng.unitWordsFor(rubberProcess), UnitWords.worker);
       expect(eng.unitWordsFor(null), UnitWords.machine);
+    });
+
+    test('a process made per worker can be opened though it has no machines (web "Per worker" tile)', () {
+      final c = ProcessesController();
+      c.processes = [
+        ProcessInfo.fromJson(rubberProcess),
+        ProcessInfo.fromJson(const {'_id': 'fa', 'processName': 'FINAL ASSEMBLY', 'machines': <Object>[]}),
+        // A machine process with no machines yet still has nothing to open.
+        ProcessInfo.fromJson(const {'_id': 'vmc', 'processName': 'VMC', 'dataEntryMenu': '/hqepl/production/vmc-data-entry', 'machines': <Object>[]}),
+      ];
+      expect(c.selectable.map((p) => p.id), ['pr', 'fa']);
+      expect(c.initialChoice('fa'), (id: 'fa', none: false));
+      expect(c.initialChoice(null), (id: 'pr', none: false));
+      expect(c.initialChoice('vmc'), (id: 'pr', none: false));
     });
 
     test('a tile or graph in the worker\'s words; a machine process keeps its own', () {

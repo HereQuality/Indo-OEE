@@ -37,15 +37,18 @@ const visibleProcesses = async (req) =>
 const inScope = (operator, allowed) =>
   !allowed || (operator.processes || []).some((p) => allowed.has(String(p?._id || p)));
 
-// The request's processes as a de-duplicated id list, or { error }. Every id
-// must be a real process. Required (at least one) when `required` is set.
+// The request's processes as a de-duplicated id list, or { error }. A process
+// that no longer exists (deleted since this record was saved — the form still
+// sends the old link, unseen) is dropped rather than refused, so the record can
+// be saved again. Required (at least one) when `required` is set.
 const pickProcesses = async (raw, required) => {
   if (raw === undefined) return required ? { error: "Select at least one process" } : { ids: undefined };
   const list = [...new Set((Array.isArray(raw) ? raw : [raw]).map((v) => String(v?._id || v || "").trim()).filter(Boolean))];
-  if (required && !list.length) return { error: "Select at least one process" };
   if (list.some((id) => !mongoose.isValidObjectId(id))) return { error: "Unknown process selected" };
-  if (list.length && (await Process.countDocuments({ _id: { $in: list } })) !== list.length) return { error: "Unknown process selected" };
-  return { ids: list };
+  const existing = list.length ? new Set((await Process.find({ _id: { $in: list } }).select("_id").lean()).map((p) => String(p._id))) : new Set();
+  const ids = list.filter((id) => existing.has(id));
+  if (required && !ids.length) return { error: "Select at least one process" };
+  return { ids };
 };
 
 // ── Create ────────────────────────────────────────────────────────────────

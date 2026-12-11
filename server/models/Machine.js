@@ -5,7 +5,8 @@ const mongoose = require("mongoose");
  * ────────────────────────────
  * A CNC machine on the shop floor (e.g. "7A"). Every active machine gets
  * three locked rows per date on the Production Data Entry sheet, ordered
- * by `sequence`; `color` tints its M.C. No. cell like the Excel sheet.
+ * by `sequence`. (A `color` per machine was dropped 2026-12-11: nothing set
+ * it or showed it — colours already in the database are simply ignored.)
  *
  * `sequence` is the machine's 1-based place in that order. Only a Super Admin
  * sets it, and it is kept contiguous (1..N, no duplicates) by
@@ -31,13 +32,6 @@ const MachineSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: [200, "Description must be 200 characters or fewer"],
-    },
-    color: {
-      type: String,
-      trim: true,
-      default: "",
-      // A hex colour (#rgb, #rrggbb, with or without alpha) or blank — the stored ones are all #RRGGBB.
-      match: [/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, "Colour must be a hex colour such as #FFC000"],
     },
     sequence: {
       type: Number,

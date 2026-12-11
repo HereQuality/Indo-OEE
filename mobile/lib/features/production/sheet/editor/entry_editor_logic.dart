@@ -154,6 +154,11 @@ Map<String, dynamic> toPayload(Map<String, dynamic> v, {required bool isEdit}) {
   String text(String k) => jsString(v[k] ?? '').trim();
 
   return <String, dynamic>{
+    // Tells the server which exact document this edit belongs to, so changing
+    // the Date moves that entry instead of creating a second one (or
+    // overwriting another entry in the same slot on the new date) — as every
+    // other sheet and the web CNC page already send.
+    if (isEdit && jsTruthy(v['_id'])) '_id': v['_id'],
     'date': v['date'],
     'machine': v['machine'],
     // Status belongs to a Non Working day only; a Working entry carries none.

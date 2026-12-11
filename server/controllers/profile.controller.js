@@ -63,7 +63,8 @@ exports.updateOwnProfile = async (req, res) => {
       if (req.body.city         !== undefined) updates.city         = req.body.city;
       if (req.body.state        !== undefined) updates.state        = req.body.state;
       if (req.body.country      !== undefined) updates.country      = req.body.country;
-      if (req.body.emailOffice  !== undefined) updates.emailOffice  = req.body.emailOffice || undefined;
+      // "" clears it (an undefined here was dropped, so a cleared email stayed).
+      if (req.body.emailOffice  !== undefined) updates.emailOffice  = req.body.emailOffice || "";
       if (req.body.username     !== undefined) {
         const u = req.body.username.toLowerCase().trim();
         if (u.length < 3) return res.status(400).json({ isOk: false, message: "Username must be at least 3 characters." });

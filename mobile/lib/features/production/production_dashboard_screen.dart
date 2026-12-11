@@ -9,6 +9,7 @@ import '../../core/utils/alerts.dart';
 import '../../core/widgets/states.dart';
 import '../../providers/menu_provider.dart';
 import 'dashboard/data/dashboard_repository.dart';
+import 'dashboard/data/process_page.dart';
 import 'dashboard/data/processes_controller.dart';
 import 'dashboard/shell/dashboard_controller.dart';
 import 'dashboard/shell/dashboard_customize.dart';
@@ -82,7 +83,11 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> w
   /// sees all; anyone else sees a process (and its machines) only when they can
   /// open that process's data-entry page.
   void _applyAccess() {
-    _processes.setAccess(_menu.isAdmin ? null : (p) => PageAccess.canViewMenuUrl(_menu, p.dataEntryMenu));
+    // Its linked page, or — not linked yet — the page its name points at, as
+    // the web and the server decide (dashboard/data/process_page.dart).
+    _processes.setAccess(_menu.isAdmin
+        ? null
+        : (p) => PageAccess.canViewMenuUrl(_menu, processPageOf(processName: p.name, dataEntryMenu: p.dataEntryMenu)));
   }
 
   String get _currentAccessKey => _menu.isAdmin ? 'admin' : (_processes.scopeProcessIds ?? const []).join(',');

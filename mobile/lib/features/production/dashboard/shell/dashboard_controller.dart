@@ -91,10 +91,12 @@ class DashboardController extends ChangeNotifier {
     error = null;
     _notify();
     try {
-      final scope = scopeProcessIds;
-      final res = processId == null && scope != null
-          ? await repo.entriesForProcesses(from: from, to: to, processIds: scope)
-          : await repo.entries(from: from, to: to, processId: processId);
+      // "All machines" is one request with no process, as on the web: the
+      // server keeps it to the processes this person may see — the same rule
+      // its PDF / Email use, so the screen and the report cover the same
+      // entries (merging per-process requests here left out machines not in
+      // any process, which the report counts).
+      final res = await repo.entries(from: from, to: to, processId: processId);
       if (token != _token || _disposed) return;
       // A date/month clicked on the old (dimmed) view while this was loading
       // belongs to the old period — drop it together with the swap.

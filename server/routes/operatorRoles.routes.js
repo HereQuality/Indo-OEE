@@ -22,7 +22,13 @@ router.use(protect);
 router.use(authorize("SuperAdmin", "Operator"));
 
 router.post("/", requireMenuPermission(MENU_URL, "write"), createOperatorRoles);
-router.get("/:roleId", getOperatorRoles);
+// A role's permission matrix: anyone may read their OWN role's (the web and
+// the app build their menus from it); anyone else's needs Manage Role.
+const ownRoleOrManageRole = (req, res, next) =>
+  req.user?.roleType === "SuperAdmin" || (req.user?.roleId && String(req.user.roleId) === String(req.params.roleId))
+    ? next()
+    : requireMenuPermission(MENU_URL, "read")(req, res, next);
+router.get("/:roleId", ownRoleOrManageRole, getOperatorRoles);
 router.put("/:roleId", requireMenuPermission(MENU_URL, "write"), updateOperatorRoles);
 
 module.exports = router;

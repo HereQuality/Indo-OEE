@@ -189,9 +189,10 @@ export default function Profile() {
         : {
             employeeName: form.employeeName,
             mobileNumber: form.mobileNumber,
-            emailOffice:  form.emailOffice || undefined,
+            // Sent even when empty, so clearing a field clears it on the server.
+            emailOffice:  form.emailOffice || "",
             username:     form.username || undefined,
-            address:      form.address || undefined,
+            address:      form.address || "",
           };
       
       const formData = new FormData();

@@ -4,6 +4,9 @@ const jwt = require("jsonwebtoken");
 const AppError = require("../utils/AppError");
 const User = require("../models/user.model");
 const Operator = require("../models/Operator");
+const RoleMaster = require("../models/RoleMaster");
+
+const ROLE_INACTIVE_MESSAGE = "Your role has been deactivated. Please contact your administrator.";
 
 const protect = async (req, res, next) => {
   try {
@@ -48,6 +51,13 @@ const protect = async (req, res, next) => {
       return next(new AppError("Your account is inactive. Please contact your administrator.", 403));
     }
 
+    // A deactivated role takes its people's access with it — a session
+    // opened before the role was deactivated stops working too.
+    if (currentUser.roleId) {
+      const role = await RoleMaster.findById(currentUser.roleId).select("isActive").lean();
+      if (role && role.isActive === false) return next(new AppError(ROLE_INACTIVE_MESSAGE, 403));
+    }
+
     req.user = currentUser;
     // Use roleType from token if available, otherwise fallback to model
     req.user.roleType = decoded.roleType || currentUser.roleType || 'Operator';
@@ -72,4 +82,4 @@ const authorize = (...roles) => {
   };
 };
 
-module.exports = { protect, authorize };
+module.exports = { protect, authorize, ROLE_INACTIVE_MESSAGE };

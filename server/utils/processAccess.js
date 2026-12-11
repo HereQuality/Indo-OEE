@@ -83,4 +83,23 @@ const viewableProcessIds = async (req, processes) => {
   return ids;
 };
 
-module.exports = { viewableProcessIds, pageOf };
+// Every data-entry page a process can have — for routes any sheet needs.
+const DATA_ENTRY_PAGES = [...new Set(PAGE_BY_NAME.map(([, page]) => page))];
+
+// The sheets kept per worker (no machines) — the web's isWorkerProcess
+// (client/src/utils/processDashboard.js): reports say "Workers" for these.
+const WORKER_PAGES = [
+  "/production/rubber-data-entry",
+  "/production/powder-coating-data-entry",
+  "/production/before-powder-coating-data-entry",
+  "/production/final-assembly-data-entry",
+  "/production/printing-data-entry",
+  "/production/raw-casting-data-entry",
+  "/production/modular-frame-assembly-data-entry",
+];
+const isWorkerProcess = (process) => {
+  const page = pageOf(process);
+  return !!page && WORKER_PAGES.some((w) => page === w || page.endsWith(w));
+};
+
+module.exports = { viewableProcessIds, pageOf, DATA_ENTRY_PAGES, isWorkerProcess };

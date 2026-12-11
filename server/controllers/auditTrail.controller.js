@@ -329,7 +329,10 @@ exports.exportCsv = async (req, res) => {
     const { query, error } = buildQuery(req.query);
     if (error) return res.status(400).json({ isOk: false, message: error });
     const limit = Math.min(MAX_EXPORT, Math.max(1, parseInt(req.query.limit, 10) || MAX_EXPORT));
-    const logs = await AuditLog.find(query).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+    // The list's own order ("Oldest first" = sort=oldest), so the file reads
+    // like the page — and, past the row cap, keeps the rows the page starts with.
+    const direction = req.query.sort === "oldest" ? 1 : -1;
+    const logs = await AuditLog.find(query).sort({ createdAt: direction, _id: direction }).limit(limit).lean();
     const name = `logs-${req.query.from || "start"}_${req.query.to || "today"}.csv`;
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${name}"`);

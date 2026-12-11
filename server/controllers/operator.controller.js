@@ -1,11 +1,26 @@
 const Operator = require("../models/Operator");
 const Team = require("../models/Team");
 const jwt = require("jsonwebtoken");
-const { getDefaultRedirectUrl, _logLogin: logLogin, _logLoginFailed: logLoginFailed } = require("./auth.controller");
+const { _logLogin: logLogin, _logLoginFailed: logLoginFailed } = require("./auth.controller");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
 const User = require("../models/user.model");
 const Department = require("../models/Department");
 const RoleMaster = require("../models/RoleMaster");
+const { isAdminUser, isFullAccessRole } = require("../utils/adminAccess");
+const { ROLE_INACTIVE_MESSAGE } = require("../middlewares/auth.middleware");
+
+// Admin accounts (a Full Access role) are only for Super Admin / Full Access
+// users to manage: anyone else who can edit employees could otherwise take
+// one over — reset its password, change its username, or move an account
+// they control onto a Full Access role. Returns a 403 response, or null.
+const ADMIN_ONLY_MESSAGE = "Only Super Admin or a Full Access user can manage an admin account";
+const guardAdminAccounts = async (req, res, ...roleIds) => {
+  if (await isAdminUser(req)) return null;
+  for (const roleId of roleIds) {
+    if (await isFullAccessRole(roleId)) return res.status(403).json({ isOk: false, message: ADMIN_ONLY_MESSAGE });
+  }
+  return null;
+};
 
 // ── Audit trail ───────────────────────────────────────────────────────
 // What of an employee record the audit trail shows (utils/auditTrail.js):
@@ -151,6 +166,8 @@ exports.createEmployee = async (req, res) => {
     teamIds = parseList(teamIds);
     skills = parseList(skills);
 
+    if (await guardAdminAccounts(req, res, roleId)) return;
+
     const displayName = employeeName || 'Operator';
 
     let username = rawUsername ? rawUsername.toLowerCase().trim() : null;
@@ -222,6 +239,9 @@ exports.updateEmployee = async (req, res) => {
       return res.status(404).json({ isOk: false, message: "Employee not found" });
     }
 
+    // An admin's account, or a move onto a Full Access role: admins only.
+    if (await guardAdminAccounts(req, res, existing.roleId, updateData.roleId)) return;
+
     // Only Super Admin may move someone onto another role when it's their own
     // record — otherwise anyone who can edit employees could promote themselves.
     const isSelf = String(employeeId) === String(req.user?._id);
@@ -291,6 +311,8 @@ exports.deleteEmployee = async (req, res) => {
       return res.status(404).json({ isOk: false, message: "Employee not found" });
     }
 
+    if (await guardAdminAccounts(req, res, employee.roleId)) return;
+
     const before = plain(employee);
     if (employee.isActive) {
       // Soft Delete
@@ -359,40 +381,6 @@ exports.listAllEmployees = async (req, res) => {
     });
   } catch (error) {
     console.error("Error listing employees:", error);
-    res.status(500).json({ isOk: false, message: error.message });
-  }
-};
-
-// List all Employees — for Access Panel and Team Members page
-exports.listTeamMembers = async (req, res) => {
-  try {
-    const isAdmin = req.user.roleType === "SuperAdmin";
-    let query = {};
-
-    if (!isAdmin) {
-      const visibleIds = await getVisibleEmployeeIds(req.user.id);
-
-      query = {
-        $or: [
-          { _id: { $in: [...visibleIds] } },
-          { _id: req.user.id }
-        ]
-      };
-    }
-
-    const employees = await Operator.find(query)
-      .populate('departmentIds', 'departmentName')
-      .populate('roleId', 'roleName')
-      .populate('reportingManagerIds', 'employeeName employeeCode')
-      .select('-password -preferences')
-      .lean();
-
-    res.status(200).json({
-      isOk: true,
-      data: employees
-    });
-  } catch (error) {
-    console.error("Error listing access panel members:", error);
     res.status(500).json({ isOk: false, message: error.message });
   }
 };
@@ -532,6 +520,7 @@ exports.resetPassword = async (req, res) => {
     if (!employee) {
       return res.status(404).json({ isOk: false, message: "Employee not found" });
     }
+    if (await guardAdminAccounts(req, res, employee.roleId)) return;
 
     employee.password = password; // Will be hashed by pre-save hook
     await employee.save();
@@ -562,7 +551,7 @@ exports.loginEmployee = async (req, res) => {
         { username: loginId.toLowerCase() },
         { emailOffice: loginId.toLowerCase() },
       ]
-    }).populate('roleId', 'roleName').select('+password');
+    }).populate('roleId', 'roleName isActive').select('+password');
 
     if (!employee) {
       await logLoginFailed(req, loginId, null, null, 'Unknown username');
@@ -579,6 +568,10 @@ exports.loginEmployee = async (req, res) => {
     if (employee.isActive === false) {
       await logLoginFailed(req, loginId, employee, 'Operator', 'Inactive');
       return res.status(403).json({ isOk: false, message: 'Your account is inactive. Please contact your administrator.' });
+    }
+    // A deactivated role takes its people's access with it (as /auth/login).
+    if (employee.roleId && employee.roleId.isActive === false) {
+      return res.status(403).json({ isOk: false, message: ROLE_INACTIVE_MESSAGE });
     }
 
     if (employee.isLocked) {
@@ -680,73 +673,6 @@ exports.logoutUser = async (req, res) => {
     // An expired or bad token still signs out — there is just nobody to name.
   }
   res.status(200).json({ isOk: true, message: 'Logged out successfully' });
-};
-
-// ── Impersonate / "Access Panel" ─────────────────────────────────────────
-// Lets a SuperAdmin, or an Operator who sits ABOVE the target
-// in the hierarchy canvas, log in as that team member without a password —
-// used by the "Access Panel" button on the Access Panel page.
-exports.impersonateEmployee = async (req, res) => {
-  try {
-    const { employeeId } = req.params;
-
-    const target = await Operator.findOne({ _id: employeeId }).populate(
-      "roleId",
-      "roleName roleSlug"
-    );
-    if (!target) {
-      return res.status(404).json({ isOk: false, message: "Employee not found" });
-    }
-
-    if (String(target._id) === String(req.user._id)) {
-      return res.status(400).json({ isOk: false, message: "You're already viewing your own panel." });
-    }
-
-    // A deleted (deactivated) employee can't log in, so their panel can't be
-    // opened either — the token would only be turned away on the next request.
-    if (target.isActive === false) {
-      return res.status(400).json({ isOk: false, message: `${target.employeeName} has been deleted, so their panel can't be opened.` });
-    }
-
-    const isAdmin = req.user.roleType === "SuperAdmin";
-
-    if (!isAdmin) {
-      // Requester is an Operator — only allowed if the target reports to
-      // them, directly or through a chain of managers.
-      const visibleIds = await getVisibleEmployeeIds(req.user.id);
-      const isVisible = visibleIds.has(target._id.toString());
-      if (!isVisible) {
-        return res.status(403).json({ isOk: false, message: "Not authorized to access this panel." });
-      }
-    }
-
-    const token = signToken(target._id);
-    const roleSlug = target.roleId?.roleSlug || null;
-    await recordAudit({ req, entityType: "operator", entity: target._id, label: target.employeeName || "", action: "impersonate", remark: `Opened ${target.employeeName}'s panel (Access Panel)` });
-    // Without this, the frontend had no redirectUrl to send the browser
-    // to, and fell back to "/" (the public marketing page) — which is
-    // why "Access Panel" looked like it silently did nothing / bounced
-    // back to the admin's own dashboard.
-    const redirectUrl = await getDefaultRedirectUrl("Operator", roleSlug, target.roleId?._id);
-
-    res.status(200).json({
-      isOk: true,
-      token,
-      redirectUrl,
-      data: {
-        _id: target._id,
-        employeeName: target.employeeName,
-        emailOffice: target.emailOffice,
-        roleType: "Operator",
-        roleId: target.roleId,
-        roleSlug,
-      },
-      message: `Now viewing ${target.employeeName}'s panel`,
-    });
-  } catch (error) {
-    console.error("Error impersonating employee:", error);
-    res.status(500).json({ isOk: false, message: error.message });
-  }
 };
 
 // Verify Session

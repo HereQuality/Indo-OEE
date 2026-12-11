@@ -169,6 +169,14 @@ void main() {
       expect(p['okQty'], 390.25);
     });
 
+    test('an edit names its own entry (_id), so changing the Date moves it instead of copying it', () {
+      final edit = toPayload(validBlock(extra: {'_id': 'e1', 'slot': 1, 'date': '2026-12-11'}), isEdit: true);
+      expect(edit['_id'], 'e1');
+      expect(edit['date'], '2026-12-11');
+      // A new entry has no _id to send (even if the draft carried one).
+      expect(toPayload(validBlock(extra: {'_id': 'e1'}), isEdit: false).containsKey('_id'), isFalse);
+    });
+
     test('an edit saves back to its own slot, as a number', () {
       expect(toPayload(validBlock(extra: {'slot': 3}), isEdit: true)['slot'], 3);
       expect(toPayload(validBlock(extra: {'slot': '2'}), isEdit: true)['slot'], 2);

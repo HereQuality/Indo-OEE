@@ -398,11 +398,13 @@ const Operator = () => {
             formData.append("roleId", selectedRole?.value || "");
             formData.append("departmentIds", JSON.stringify(values.departmentIds.map(d => d.value)));
             formData.append("teamIds", JSON.stringify(values.teamIds.map(t => t.value)));
-            if (values.joiningDate) formData.append("joiningDate", values.joiningDate);
-            if (values.emailOffice) formData.append("emailOffice", values.emailOffice);
-            if (values.mobileNumber) formData.append("mobileNumber", values.mobileNumber);
-            if (values.address) formData.append("address", values.address);
-            if (values.remark) formData.append("remark", values.remark);
+            // Sent even when empty: the server only changes fields it receives,
+            // so a field cleared here has to arrive as "" to be cleared there.
+            formData.append("joiningDate", values.joiningDate || "");
+            formData.append("emailOffice", values.emailOffice || "");
+            formData.append("mobileNumber", values.mobileNumber || "");
+            formData.append("address", values.address || "");
+            formData.append("remark", values.remark || "");
             formData.append("isActive", values.isActive);
             if (profilePic) {
                 formData.append("profilePic", profilePic);

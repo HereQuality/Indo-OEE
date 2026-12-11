@@ -1,6 +1,7 @@
 const User = require('../models/user.model');
 const Operator = require('../models/Operator');
 const jwt = require('jsonwebtoken');
+const { ROLE_INACTIVE_MESSAGE } = require('../middlewares/auth.middleware');
 const crypto = require('crypto');
 const OperatorRoles = require('../models/OperatorRoles');
 const MenuGroupMaster = require('../models/MenuGroupMaster');
@@ -148,7 +149,7 @@ exports.login = async (req, res) => {
         $or: [{ username: loginId.toLowerCase() }, { emailOffice: loginId.toLowerCase() }]
       })
       .populate('departmentIds', 'departmentName')
-      .populate('roleId', 'roleName')
+      .populate('roleId', 'roleName isActive')
       .select('+password');
       roleType = 'Operator';
     }
@@ -174,6 +175,16 @@ exports.login = async (req, res) => {
       return res.status(403).json({
         status: 'fail',
         message: 'Your account is inactive. Please contact your administrator.'
+      });
+    }
+
+    // A deactivated role (Role page → delete once) takes its people's access
+    // with it, like a deactivated account — reactivating the role gives it back.
+    if (roleType === 'Operator' && account.roleId && account.roleId.isActive === false) {
+      await logLoginFailed(req, loginId, account, roleType, 'Role inactive');
+      return res.status(403).json({
+        status: 'fail',
+        message: ROLE_INACTIVE_MESSAGE
       });
     }
 

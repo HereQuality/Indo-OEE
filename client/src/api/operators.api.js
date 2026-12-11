@@ -25,14 +25,6 @@ export const getAllOperators = async () => {
 };
 
 /**
- * Get all operators for Access Panel page (requires Access Panel read permission)
- * @returns {Promise}
- */
-export const getTeamMembers = async () => {
-    return api.get(ENDPOINTS.OPERATORS.TEAM_MEMBERS);
-};
-
-/**
  * Get operator by ID
  * @param {string} id - Operator ID
  * @returns {Promise}
@@ -94,15 +86,6 @@ export const resetOperatorPassword = async (id, data) => {
     return api.post(ENDPOINTS.OPERATORS.RESET_PASSWORD(id), data);
 };
 
-/**
- * Impersonate / "Access Panel" — log in as this team member
- * @param {string} id - Operator ID
- * @returns {Promise}
- */
-export const impersonateOperator = async (id) => {
-    return api.post(ENDPOINTS.OPERATORS.IMPERSONATE(id));
-};
-
 export default {
     createOperator,
     getAllOperators,
@@ -111,5 +94,4 @@ export default {
     deleteOperator,
     searchOperators,
     resetOperatorPassword,
-    impersonateOperator,
 };

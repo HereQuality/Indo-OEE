@@ -299,8 +299,17 @@ exports.getMenuByGroups = async (req, res) => {
       return groupPortal === "Both" || groupPortal === currentPortal;
     };
 
+    // Administration is a Super Admin group, but its Logs page may be given to
+    // a role in Manage Role (routes/auditTrail.routes.js lets a ticked role
+    // read it). So an Operator still gets that group — cut down to the pages
+    // listed here, and only those their role is ticked for. Without this a
+    // ticked role never saw Logs in its menu, and the page sent it to
+    // /no-access. Menu Group / Menu Master / Company / Backups stay Super Admin's.
+    const OPERATOR_PAGES_IN_ADMIN_GROUPS = [/\/logs$/];
+    const isOperatorPage = (menu) => OPERATOR_PAGES_IN_ADMIN_GROUPS.some((re) => re.test(String(menu.menuUrl || "").split("?")[0].replace(/\/+$/, "")));
     const menuGroups = (await MenuGroupMaster.find({ isActive: true }).sort({ sequence: 1 }).lean())
-      .filter(isInPortal);
+      .filter((group) => isInPortal(group) || (currentPortal === "Operator" && !group.isLink))
+      .map((group) => ({ ...group, _operatorSubset: !isInPortal(group) }));
     const result = [];
 
     const buildMenuTree = async (parentId = null) => {
@@ -364,11 +373,11 @@ exports.getMenuByGroups = async (req, res) => {
         continue;
       }
 
-      const topLevelMenus = await MenuMaster.find({
+      const topLevelMenus = (await MenuMaster.find({
         menuGroup: group._id,
         isActive: true,
         $or: [{ parentMenu: null }, { parentMenu: { $exists: false } }],
-      }).sort({ sequence: 1 }).lean();
+      }).sort({ sequence: 1 }).lean()).filter((menu) => !group._operatorSubset || isOperatorPage(menu));
 
       const processedMenus = [];
       for (const menu of topLevelMenus) {

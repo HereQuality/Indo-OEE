@@ -199,14 +199,12 @@ test("review decisions: constructor / __proto__ / toString / hasOwnProperty are 
   }
 });
 
-// ── API-016: machine colour ────────────────────────────────────────────────
-test("Machine.color: a hex colour or blank is fine, anything else is a validation error", () => {
-  const check = (color) => new Machine({ machineName: "7A", color }).validateSync();
-  for (const ok of ["", "#FFC000", "#fff", "#A9D08E", "#ffffff80"]) assert.equal(check(ok), undefined, ok);
-  for (const bad of ["red", "FFC000", "#12", "#GGGGGG", "<script>", "url(x)", "#FFC0001"]) {
-    assert.match(check(bad)?.message || "", /Colour must be a hex colour/, bad);
-  }
-  assert.equal(new Machine({ machineName: "7A" }).validateSync(), undefined, "colour left out");
+// ── API-016: machine colour (dropped 2026-12-11 — nothing set or showed it) ─
+test("Machine: a colour sent along is not stored any more", () => {
+  const m = new Machine({ machineName: "7A", color: "#FFC000" });
+  assert.equal(m.validateSync(), undefined);
+  assert.equal(m.color, undefined);
+  assert.equal(m.toObject().color, undefined);
 });
 
 // ── API-007: names of vendors / operators must be text ─────────────────────
