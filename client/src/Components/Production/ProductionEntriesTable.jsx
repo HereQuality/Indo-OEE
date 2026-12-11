@@ -378,14 +378,14 @@ const REVIEW_STYLE = {
 };
 const METRIC_LABEL = OEE_METRIC_LABELS;
 
-// The entry's Admin review state, with what was over 100% (and any reviewer's
+// The entry's Admin review state, with what was flagged — over 100% or 50% or under — (and any reviewer's
 // remark) on hover. "—" for an entry that never needed review.
 export const ReviewBadge = ({ review }) => {
   const style = review && REVIEW_STYLE[review.status];
   if (!style) return "—";
   const over = (review.flagged || []).map((f) => `${METRIC_LABEL[f.metric] || f.metric} ${fmtPct(f.value)}`).join(", ");
   const by = review.decidedBy?.name ? ` — ${review.status} by ${review.decidedBy.name}` : "";
-  const title = [over && `Over 100%: ${over}`, by && by.slice(3), review.remark && `Remark: ${review.remark}`].filter(Boolean).join("\n");
+  const title = [over && `Flagged: ${over}`, by && by.slice(3), review.remark && `Remark: ${review.remark}`].filter(Boolean).join("\n");
   return (
     <span className={`badge rounded-pill ${style[1]}`} title={title} style={{ whiteSpace: "nowrap" }}>
       {style[0]}

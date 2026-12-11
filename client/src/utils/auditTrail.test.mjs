@@ -50,7 +50,7 @@ test("every action in the contract has a label and a colour", () => {
   assert.equal(actionLabel("loginFailed"), "Sign-in failed");
   assert.equal(actionLabel("impersonate"), "Signed in as another user");
   assert.equal(actionLabel("update"), "Edited");
-  assert.equal(actionLabel("flagged"), "Over 100%");
+  assert.equal(actionLabel("flagged"), "Sent to review");
   assert.equal(actionLabel("somethingNew"), "somethingNew");
   assert.match(badgeClass("create"), /success/);
   assert.match(badgeClass("login"), /success/);

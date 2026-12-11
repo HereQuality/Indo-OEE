@@ -24,7 +24,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const mongoose = require("mongoose");
 const connectDB = require("../config/db");
 const AuditLog = require("../models/AuditLog");
-const { reviewFor, labelOf, machineNamesOf, keyOf, overText } = require("../utils/entryAudit");
+const { reviewFor, labelOf, machineNamesOf, keyOf, reasonText } = require("../utils/entryAudit");
 const { ownerFieldOf } = require("../utils/oeeMetrics");
 
 const SHEETS = [
@@ -98,8 +98,8 @@ async function run() {
           action: review.transition,
           metrics: review.oee,
           ...(review.transition === "flagged"
-            ? { flagged: review.over, remark: `Over 100% (OEE review backfill): ${overText(review.over)}` }
-            : { remark: "Back at or under 100% when worked out again (OEE review backfill)" }),
+            ? { flagged: review.over, remark: `${reasonText(review.over)} (OEE review backfill)` }
+            : { remark: "Back between 50% and 100% when worked out again (OEE review backfill)" }),
           actor: ACTOR,
         });
       }
@@ -109,7 +109,7 @@ async function run() {
     console.log(sheet.padEnd(14), String(entries.length).padStart(8), String(count.flagged).padStart(14), String(count.reopened).padStart(9), String(count.extended).padStart(9), String(count.cleared).padStart(8), String(count.figures).padStart(13));
   }
   console.log("TOTAL".padEnd(14), String(total.entries).padStart(8), String(total.flagged).padStart(14), String(total.reopened).padStart(9), String(total.extended).padStart(9), String(total.cleared).padStart(8), String(total.figures).padStart(13));
-  console.log("newly flagged = had no review, now held · reopened = was approved / rejected, its over-100% figures changed (back to pending) · extended = already pending, now with more figures over 100% · cleared = review no longer needed · figures only = OEE figures stored, review unchanged");
+  console.log("newly flagged = had no review, now held · reopened = was approved / rejected, its flagged figures changed (back to pending) · extended = already pending, now with more figures flagged (over 100% or 50% or under) · cleared = review no longer needed · figures only = OEE figures stored, review unchanged");
   await mongoose.disconnect();
 }
 

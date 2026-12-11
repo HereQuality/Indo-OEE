@@ -71,7 +71,7 @@ void main() {
       expect(auditActionLabel('unmarked'), 'Not running undone');
       expect(auditActionLabel('loginFailed'), 'Sign-in failed');
       expect(auditActionLabel('impersonate'), 'Signed in as another user');
-      expect(auditActionLabel('flagged'), 'Over 100%');
+      expect(auditActionLabel('flagged'), 'Sent to review');
       expect(auditActionColor('create'), AppColors.ok);
       expect(auditActionColor('login'), AppColors.ok);
       expect(auditActionColor('update'), AppColors.brand600);

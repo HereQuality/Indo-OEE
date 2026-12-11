@@ -80,7 +80,10 @@ const OEE_AUDIT_KEYS = ["create", "update", "delete", "flagged", "cleared", "app
 export const AUDIT_ACTIONS = OEE_AUDIT_KEYS.map((key) => ({ key, label: actionLabel(key) }));
 
 export const isOver = (v) => Number.isFinite(v) && v > 1 + 1e-9;
+// At or under 50% — the other reason an entry is held.
+export const isLow = (v) => Number.isFinite(v) && v <= 0.5 + 1e-9;
 const hasValue = (v) => v !== null && v !== undefined && Number.isFinite(v);
+export { reasonText } from "../../utils/reviewNotice";
 
 // "Performance 102.1%, Quality 101.0%" — the same one-decimal wording the
 // server puts in notifications and the flagged audit rows.
@@ -95,11 +98,13 @@ export const entryTitle = (row) =>
 
 export const fmtDateTime = (iso) => (iso ? dayjs(iso).format("D MMM YYYY, HH:mm") : "—");
 
-// A metric as a percentage — in red and bold when it's over 100%, since
-// that's exactly what the entry is being reviewed for. Never capped.
+// A metric as a percentage — in red and bold when it's over 100%, amber and
+// bold at 50% or under, since those are exactly what the entry is being
+// reviewed for. Never capped.
 export const MetricValue = ({ value, className = "" }) => {
   if (!hasValue(value)) return <span className={`text-muted ${className}`}>—</span>;
-  return <span className={`${isOver(value) ? "pct-over fw-bold" : "fw-semibold"} ${className}`}>{fmtPct(value)}</span>;
+  const tone = isOver(value) ? "pct-over fw-bold" : isLow(value) ? "text-warning-emphasis fw-bold" : "fw-semibold";
+  return <span className={`${tone} ${className}`}>{fmtPct(value)}</span>;
 };
 
 export const StatusBadge = ({ status }) => {

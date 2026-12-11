@@ -46,6 +46,7 @@ import { STOPPAGE_FIELDS, isoDay, sortByMachineOn } from "../utils/productionShe
 import { RIVET_FORMULAS, RIVET_OP_FIELDS, rivetDayCalc, rivetRowCalc } from "../utils/rivetSheet";
 import { firstRivetError, validateRivetEntry } from "../utils/rivetValidation";
 import { firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { hasRejectData, quantityFormValues, rejectPayload } from "../utils/quantityRules";
 import { bookedRanges, isTimeRuleMessage, operatorOverlapErrors, overlapErrors, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
@@ -786,9 +787,12 @@ const RivetDataEntry = () => {
     // they go, so pressing Save again after fixing the failed one can't add
     // them a second time.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await saveRivetRow(toPayload(v, modalMode === "edit"));
+        const res = await saveRivetRow(toPayload(v, modalMode === "edit"));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -796,6 +800,7 @@ const RivetDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked

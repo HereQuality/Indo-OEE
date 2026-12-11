@@ -10,6 +10,7 @@ import {
     markAllNotificationsRead,
 } from "../api/notifications.api";
 import { NOTIFICATIONS_CHANGED, announceNotificationsRead, prepareNotification, useNotificationLink } from "../utils/notifications";
+import NotificationDetails from "../Components/Common/NotificationDetails";
 
 const formatDateTime = (value) => {
     if (!value) return "";
@@ -200,6 +201,7 @@ const Notifications = () => {
                                     <div className="flex-grow-1" style={{ minWidth: 0 }}>
                                         <div className="fw-semibold text-break" style={{ fontSize: "0.9rem" }}>{n.title}</div>
                                         <div className="text-muted text-break" style={{ fontSize: "0.85rem" }}>{n.message}</div>
+                                        <NotificationDetails item={n} />
                                         <div className="text-muted mt-1" style={{ fontSize: "0.72rem" }}>{formatDateTime(n.createdAt)}</div>
                                     </div>
                                     {!n.isRead && (

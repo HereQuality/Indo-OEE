@@ -5,7 +5,7 @@ const RoleMaster = require("../models/RoleMaster");
 const { machineNamesFor } = require("./machineNames");
 const { STOPPAGE_KEYS } = require("../models/ProductionEntry");
 const { CYCLE_OP_FIELDS, SPM_OP_FIELDS, RIVET_OP_FIELDS, SPM_REFERENCE_FIELDS } = require("../models/Item");
-const { entryMetrics, metricsOver100, dayOeeFor, ownerFieldOf, METRIC_LABELS } = require("./oeeMetrics");
+const { entryMetrics, metricsForReview, hasNoCycle, flagKind, dayOeeFor, ownerFieldOf, METRIC_LABELS } = require("./oeeMetrics");
 const { actorOf, adminRecipients } = require("./adminAccess");
 const { requestMeta, searchText, MODULE_LABELS } = require("./auditTrail");
 const { createNotificationForMany } = require("../services/notification.service");
@@ -19,16 +19,17 @@ const { createNotificationForMany } = require("../services/notification.service"
  *    (utils/oeeMetrics.js) and its OEE figures (the day's: dayOeeFor, which needs
  *    the entry's siblings — the other entries of its machine's / worker's date)
  *    from what's about to be saved, and whether it now needs Admin review — any
- *    of them above 100% → "pending". Saved in the same write as the entry
+ *    of them above 100%, or an OEE figure at or under 50% (not on a Non
+ *    Working entry) → "pending". Saved in the same write as the entry
  *    itself, so the two can't disagree.
  *  - siblingsOf / reflagSiblings: a day's OEE figures are shared by (some of)
  *    its entries, so saving or deleting one can move the others' — their
  *    figures and review flag are worked out again, and logged like any flag.
  *      · An entry already approved (or rejected) stays that way as long as
- *        the over-100% figures are exactly what was reviewed — an edit that
+ *        the flagged figures are exactly what was reviewed — an edit that
  *        changes none of them (say, a remark) doesn't reopen it. Any change
  *        to them sends it back to "pending".
- *      · Back at or under 100% everywhere → the review flag is cleared.
+ *      · Back between 50% and 100% everywhere → the review flag is cleared.
  *  - logEntrySave / logEntryDelete / logEntryUnlock: the AuditLog rows —
  *    each changed field old → new, plus "flagged"/"cleared" when the review
  *    state moves, with the figures at that moment.
@@ -302,7 +303,7 @@ const merged = (before, set, unset) => {
 const reviewFor = (sheet, before, set, unset, siblings = []) => {
   const after = merged(before, set, unset);
   const oee = Object.fromEntries(Object.entries({ ...entryMetrics(sheet, after), ...dayOeeFor(sheet, after, siblings) }).map(([k, v]) => [k, round(v)]));
-  const over = metricsOver100(oee).map((f) => ({ metric: f.metric, value: round(f.value) }));
+  const over = metricsForReview(oee, { nonWorking: after.workingMode === "Non Working", noCycle: hasNoCycle(sheet, after) }).map((f) => ({ metric: f.metric, value: round(f.value) }));
   const prev = before?.review || null;
 
   if (!over.length) {
@@ -419,6 +420,18 @@ const withAuthors = async (sheet, rows) => {
 
 const pct = (v) => `${(v * 100).toFixed(1)}%`;
 const overText = (over) => over.map((f) => `${METRIC_LABELS[f.metric]} ${pct(f.value)}`).join(", ");
+// Why an entry is held, grouped: "Over 100%: … · 50% or under: …".
+const reasonText = (flagged = []) => {
+  const over = flagged.filter((f) => flagKind(f.value) === "over");
+  const low = flagged.filter((f) => flagKind(f.value) === "low");
+  return [over.length ? `Over 100%: ${overText(over)}` : "", low.length ? `50% or under: ${overText(low)}` : ""].filter(Boolean).join(" · ");
+};
+// The notification's title for a held entry.
+const reviewTitle = (flagged = []) => {
+  const kinds = new Set(flagged.map((f) => flagKind(f.value)));
+  if (kinds.size > 1) return "OEE above 100% and 50% or under — review needed";
+  return kinds.has("low") ? "OEE 50% or under — review needed" : "OEE above 100% — review needed";
+};
 
 // Writes one row, stamped with its module, which client sent the request
 // (web / app) and its address, and the text a person may search it by.
@@ -428,16 +441,27 @@ const write = (row, req) => {
   return AuditLog.create(full).catch((error) => console.error("Error writing audit log:", error));
 };
 
-const notifyFlagged = async (req, label, over, sheet, entryId, date) => {
+// What the notification card shows about a held entry, besides its label:
+// who ran it, which part, and each flagged figure with why it's flagged.
+const reviewDetails = (entry, machineName, over) => ({
+  machineName: machineName || "",
+  slot: entry?.slot || null,
+  operator: String(entry?.operator || ""),
+  part: String(entry?.itemName || ""),
+  flagged: over.map((f) => ({ metric: f.metric, label: METRIC_LABELS[f.metric] || f.metric, value: f.value, kind: flagKind(f.value) })),
+});
+
+const notifyFlagged = async (req, label, over, sheet, entry, date, machineName) => {
   try {
     const me = String(req.user?._id || "");
     const recipients = (await adminRecipients()).filter((r) => r.id !== me);
+    const who = [entry?.operator ? `Operator: ${entry.operator}` : "", entry?.itemName ? `Part: ${entry.itemName}` : ""].filter(Boolean).join(" · ");
     await createNotificationForMany(
       recipients,
-      "OEE above 100% — review needed",
-      `${label}: ${overText(over)}`,
+      reviewTitle(over),
+      `${label}${who ? ` · ${who}` : ""} — ${reasonText(over)}`,
       "oeeReview",
-      { sheet, entry: String(entryId), date },
+      { sheet, entry: String(entry._id), date, details: reviewDetails(entry, machineName, over) },
     );
   } catch (error) {
     console.error("Error notifying admins of an OEE review:", error);
@@ -463,10 +487,10 @@ const logEntrySave = async ({ sheet, req, before, after, fields, review }) => {
     const changes = diff(sheet, ["date", "machine", ...fields], before, after, names);
     if (!before || changes.length) await write({ ...base, action: before ? "update" : "create", changes, metrics: review?.oee || {} }, req);
     if (review?.transition === "flagged") {
-      await write({ ...base, action: "flagged", metrics: review.oee, flagged: review.over, remark: `Over 100%: ${overText(review.over)}` }, req);
-      notifyFlagged(req, base.label, review.over, sheet, after._id, base.date);
+      await write({ ...base, action: "flagged", metrics: review.oee, flagged: review.over, remark: reasonText(review.over) }, req);
+      notifyFlagged(req, base.label, review.over, sheet, after, base.date, machineName);
     } else if (review?.transition === "cleared") {
-      await write({ ...base, action: "cleared", metrics: review.oee, remark: "Back at or under 100% after an edit — review no longer needed" }, req);
+      await write({ ...base, action: "cleared", metrics: review.oee, remark: "Back between 50% and 100% after an edit — review no longer needed" }, req);
     }
   } catch (error) {
     console.error("Error logging entry save:", error);
@@ -532,5 +556,6 @@ module.exports = {
   present,
   write,
   overText,
+  reasonText,
   STOPPAGE_KEYS,
 };

@@ -44,6 +44,7 @@ import { isoDay, sortByMachineOn } from "../utils/productionSheet";
 import { RUBBER_FORMULAS, RUBBER_STOPPAGE_FIELDS, rubberDayCalc, rubberRowCalc, isStatusOnly } from "../utils/rubberSheet";
 import { RUBBER_TIME_WORDS, firstRubberError, validateRubberEntry } from "../utils/rubberValidation";
 import { RUBBER_WORDS, firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { hasRejectData, quantityFormValues, rejectPayload } from "../utils/quantityRules";
 import { bookedRanges, isTimeRuleMessage, overlapErrors, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
@@ -774,9 +775,12 @@ const RubberDataEntry = () => {
     // they go, so pressing Save again after fixing the failed one can't add
     // them a second time.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await saveRubberRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        const res = await saveRubberRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -784,6 +788,7 @@ const RubberDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked

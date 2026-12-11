@@ -8,24 +8,28 @@ import { OEE_METRIC_LABELS } from "../../utils/productionSheet";
  * The live warning on every sheet's entry form when this entry's
  * Availability / Performance / Quality (rowCalc's own figures, still worked out
  * and saved — just not shown as boxes) or any OEE figure of its day (the
- * Productivity figures on a worker sheet — see withDayFigures) goes above 100%:
- * the entry still saves, but goes to Admin review — the figure is never
- * capped. `calc` is the sheet's row calc of the form values (planned shift
- * already in decimal hours) with the day's figures; `over` is the metric keys
- * above 100%.
+ * Productivity figures on a worker sheet — see withDayFigures) goes above 100%
+ * (`over`) or lands at 50% or under (`low`): the entry still saves, but goes
+ * to Admin review — the figure is never capped. Both are metric keys
+ * (metricsOver100 / metricsAtOrUnder50 in utils/productionSheet.js).
  */
-const OeeCheck = ({ over = [] }) => (
-  <div className="mb-2">
-    {over.length > 0 && (
-      <p className="d-flex align-items-start gap-2 small bg-warning-subtle text-warning-emphasis rounded px-2 py-1 mt-1 mb-0" role="status">
-        <AlertTriangle size={15} className="flex-shrink-0 mt-1" />
-        <span>
-          {over.map((k) => OEE_METRIC_LABELS[k]).join(", ")} above 100% — this entry will still save, but goes to Admin
-          review. Check the cycle time, quantities and stoppage.
-        </span>
-      </p>
-    )}
-  </div>
-);
+const names = (keys) => keys.map((k) => OEE_METRIC_LABELS[k] || k).join(", ");
+
+const OeeCheck = ({ over = [], low = [] }) => {
+  const reasons = [over.length ? `${names(over)} above 100%` : "", low.length ? `${names(low)} 50% or under` : ""].filter(Boolean);
+  return (
+    <div className="mb-2">
+      {reasons.length > 0 && (
+        <p className="d-flex align-items-start gap-2 small bg-warning-subtle text-warning-emphasis rounded px-2 py-1 mt-1 mb-0" role="status">
+          <AlertTriangle size={15} className="flex-shrink-0 mt-1" />
+          <span>
+            {reasons.join("; ")} — this entry will still save, but goes to Admin review. Check the cycle time, quantities and
+            stoppage.
+          </span>
+        </p>
+      )}
+    </div>
+  );
+};
 
 export default OeeCheck;

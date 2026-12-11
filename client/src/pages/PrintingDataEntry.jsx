@@ -42,6 +42,7 @@ import {
 } from "../utils/printingSheet";
 import { firstPrintingError, validatePrintingEntry } from "../utils/printingValidation";
 import { PRINTING_WORDS, firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { quantityFormValues } from "../utils/quantityRules";
 import { bookedRanges, isTimeRuleMessage, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
@@ -762,9 +763,12 @@ const PrintingDataEntry = () => {
     // Saved one after another, so a mid-way failure leaves a clear "saved the
     // first N". Those are dropped from the form as they go.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await savePrintingRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        const res = await savePrintingRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -772,6 +776,7 @@ const PrintingDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked

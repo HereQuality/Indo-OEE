@@ -197,8 +197,49 @@ test("Availability over 100% alone triggers review too", () => {
   const legacy = { ...body(), machineOnTime: "07:00", machineOffTime: "20:00", plannedOperatorShiftHours: 12 };
   const r = reviewFor("cnc", null, legacy, {});
   assert.equal(r.transition, "flagged");
-  assert.deepEqual(r.over.map((f) => f.metric), ["availability"]);
   assert.ok(Math.abs(r.oee.availability - 780 / 720) < 1e-4);
+  // 400 pieces × 60 s in 13 h is 51.3% Performance — above 50%, so not low —
+  // but the OEE figures (OK pieces over the day) land at 50% exactly, which is
+  // "50% or under".
+  assert.deepEqual(r.over.map((f) => f.metric), ["availability", "oeeLosses", "oeeLunch", "oeeLunchCot"]);
+  assert.equal(r.over[0].value > 1, true, "Availability is the over-100% one");
+  assert.ok(r.over.slice(1).every((f) => f.value <= 0.5), "the OEE figures are the low ones");
+});
+
+test("50% or under: Availability, Performance, Quality or an OEE figure at or below 50% holds the entry too", () => {
+  // Half the pieces: 200 × 60 s in 480 min = 41.7% Performance; OEE follows it down.
+  const slow = reviewFor("cnc", null, body({ actualQty: 200, okQty: 200 }), {});
+  assert.equal(slow.transition, "flagged");
+  assert.deepEqual(slow.over.map((f) => f.metric), ["performance", "oeeLosses", "oeeLunch", "oeeLunchCot"]);
+  assert.ok(slow.over.every((f) => f.value <= 0.5));
+  // Exactly 50% counts: 240 × 60 s in 480 min.
+  const half = reviewFor("cnc", null, body({ actualQty: 240, okQty: 240 }), {});
+  assert.equal(half.transition, "flagged");
+  assert.ok(half.over.some((f) => f.metric === "performance" && Math.abs(f.value - 0.5) < 1e-9));
+  // Just above 50% does not: 241 × 60 s in 480 min.
+  const fine = reviewFor("cnc", null, body({ actualQty: 241, okQty: 241 }), {});
+  assert.equal(fine.transition, null);
+  assert.deepEqual(fine.over, []);
+  // Quality at 50%: 400 made, 200 OK.
+  const poor = reviewFor("cnc", null, body({ actualQty: 400, okQty: 200 }), {});
+  assert.ok(poor.over.some((f) => f.metric === "quality" && Math.abs(f.value - 0.5) < 1e-9));
+  // Availability at 50%: 8 h machine run, 4 h of stoppage, 8 h planned.
+  const idle = reviewFor("cnc", null, body({ bdMechMin: 240, actualQty: 240, okQty: 240 }), {});
+  assert.ok(idle.over.some((f) => f.metric === "availability" && Math.abs(f.value - 0.5) < 1e-9));
+});
+
+test("50% or under is not a reason on a Non Working entry, nor for the OEE figures of an entry with no cycle time", () => {
+  const off = reviewFor("cnc", null, { ...body({ actualQty: 0, okQty: 0 }), workingMode: "Non Working" }, {});
+  assert.equal(off.transition, null, JSON.stringify(off.over));
+  const noPart = reviewFor("cnc", null, { ...body(), itemName: "", totalCycleSec: undefined }, {});
+  assert.deepEqual(noPart.over.map((f) => f.metric), [], "OEE reads 0% only because there is no cycle time");
+});
+
+test("the audit remark and notification title name why the entry is held", () => {
+  const { reasonText } = require("../utils/entryAudit");
+  assert.equal(reasonText([{ metric: "performance", value: 1.125 }]), "Over 100%: Performance 112.5%");
+  assert.equal(reasonText([{ metric: "quality", value: 0.5 }]), "50% or under: Quality 50.0%");
+  assert.equal(reasonText([{ metric: "availability", value: 1.0833 }, { metric: "oeeLosses", value: 0.5 }]), "Over 100%: Availability 108.3% · 50% or under: OEE considering losses 50.0%");
 });
 
 test("approve, then: an edit that doesn't touch the figures keeps it approved; one that does sends it back", async () => {

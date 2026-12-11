@@ -1,5 +1,5 @@
 import 'production_entry_validation.dart' show stoppageLimitMin;
-import 'production_sheet_calc.dart' show fmtNum, jsToNumber;
+import 'production_sheet_calc.dart' show fmtNum, fmtPct, jsToNumber, oeeMetricLabels;
 import 'shift_hours.dart' show hoursToHm;
 
 /// The popup content every entry form raises when a figure goes past what the
@@ -212,14 +212,49 @@ OverLimit? firstOverLimit(
 }
 
 /// The "goes to Admin review" wording shared by the form banner and the optional
-/// Save notice (web OeeCheck.jsx).
-String adminReviewText(Iterable<String> overLabels) =>
-    '${overLabels.join(', ')} above 100% — this entry will still save, but goes to Admin review. Check the cycle time, quantities and stoppage.';
+/// Save notice (web OeeCheck.jsx): the figures above 100%, the ones at 50% or under.
+String adminReviewText(Iterable<String> overLabels, {Iterable<String> lowLabels = const []}) {
+  final reasons = [
+    if (overLabels.isNotEmpty) '${overLabels.join(', ')} above 100%',
+    if (lowLabels.isNotEmpty) '${lowLabels.join(', ')} 50% or under',
+  ];
+  return '${reasons.join('; ')} — this entry will still save, but goes to Admin review. Check the cycle time, quantities and stoppage.';
+}
 
 /// A notice for the optional "this entry goes to Admin review" popup on Save
 /// (the web only shows the banner; a spec may opt in — see
 /// `ProcessSpec.noticeOnSaveForReview`).
-EntryNotice adminReviewNotice(Iterable<String> overLabels) => EntryNotice(
+EntryNotice adminReviewNotice(Iterable<String> overLabels, {Iterable<String> lowLabels = const []}) => EntryNotice(
       title: 'Goes to Admin review',
-      message: adminReviewText(overLabels),
+      message: adminReviewText(overLabels, lowLabels: lowLabels),
     );
+
+/// "over" (above 100%) or "low" (50% or under) — read off a flagged figure's value.
+String flagKind(Object? value) => jsToNumber(value) > 1 + 1e-9 ? 'over' : 'low';
+const Map<String, String> flagWords = {'over': 'above 100%', 'low': '50% or under'};
+
+/// The popup after Save for the entries the server just sent to OEE Review
+/// ([rows]: the saved entries it answered with, each carrying `review.flagged`
+/// as [{metric, value}]) — the web's utils/reviewNotice.js reviewNotice.
+EntryNotice reviewSavedNotice(List<Map<String, dynamic>> rows) {
+  final many = rows.length > 1;
+  final details = <NoticeDetail>[
+    for (final r in rows)
+      for (final f in ((r['review'] is Map ? (r['review'] as Map)['flagged'] : null) as List? ?? const []))
+        if (f is Map)
+          NoticeDetail(
+            '${many && r['slot'] != null ? 'Entry ${r['slot']} · ' : ''}${oeeMetricLabels[f['metric']] ?? f['metric']}',
+            '${fmtPct(f['value'])} — ${flagWords[flagKind(f['value'])]}',
+            highlight: true,
+          ),
+  ];
+  return EntryNotice(
+    title: 'Sent to OEE Review',
+    message: many
+        ? '${rows.length} of the entries were saved and sent to OEE Review — an Admin will approve or reject them.'
+        : 'The entry was saved and sent to OEE Review — an Admin will approve or reject it.',
+    details: details,
+    hint: 'Figures above 100% or at 50% and under go to review. Check the cycle time, quantities and stoppage; you will be notified of the decision.',
+    returnFocus: false,
+  );
+}

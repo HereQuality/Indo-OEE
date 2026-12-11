@@ -133,6 +133,7 @@ class NotificationCard extends StatelessWidget {
                             ),
                           ),
                         ],
+                        if (item.reviewDetails != null) ReviewDetailsCard(details: item.reviewDetails!),
                         const SizedBox(height: 4),
                         Row(
                           children: [
@@ -334,6 +335,58 @@ class _NotificationSkeletonState extends State<NotificationSkeleton> with Single
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The details under an "OEE review needed" notification: which machine /
+/// worker and entry, who ran it, the part, and each flagged figure — red when
+/// above 100%, amber when 50% or under (the web's NotificationDetails.jsx).
+class ReviewDetailsCard extends StatelessWidget {
+  const ReviewDetailsCard({super.key, required this.details});
+  final ReviewDetails details;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (details.who.isNotEmpty)
+            Text(
+              details.who,
+              style: TextStyle(fontSize: 12, height: 1.3, color: s.onSurfaceVariant),
+            ),
+          if (details.flagged.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final f in details.flagged)
+                    Builder(builder: (context) {
+                      final tone = f.kind == 'over' ? AppColors.critical : AppColors.warn;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: tone.withValues(alpha: dark ? 0.22 : 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${f.label} ${f.percent} · ${f.why}',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.readable(context, tone)),
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

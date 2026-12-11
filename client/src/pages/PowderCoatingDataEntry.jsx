@@ -44,6 +44,7 @@ import { isoDay, sortByMachineOn } from "../utils/productionSheet";
 import { DEFECT_FIELDS, POWDER_FORMULAS, powderDayCalc, powderRowCalc, isStatusOnly } from "../utils/powderCoatingSheet";
 import { POWDER_TIME_WORDS, firstPowderError, validatePowderEntry } from "../utils/powderCoatingValidation";
 import { WORKER_WORDS, firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { bookedRanges, isTimeRuleMessage, overlapErrors, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
 import { DIMENSIONS, EMPTY_FILTERS, applyFilters, defaultEntryRange, hasFilters } from "../utils/processDashboard";
@@ -761,9 +762,12 @@ const PowderCoatingDataEntry = () => {
     // they go, so pressing Save again after fixing the failed one can't add
     // them a second time.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await savePowderRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        const res = await savePowderRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -771,6 +775,7 @@ const PowderCoatingDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked

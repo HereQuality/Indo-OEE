@@ -14,7 +14,7 @@ import '../../entry_form/entry_notice_dialog.dart';
 import '../../entry_form/production_entry_form.dart';
 import '../../process/process_spec.dart';
 import '../../processes/cnc/cnc_spec.dart' show cncSpec;
-import '../../shared/limit_notice.dart' show OverLimit, adminReviewNotice;
+import '../../shared/limit_notice.dart' show OverLimit, adminReviewNotice, reviewSavedNotice;
 import '../../shared/planned_shift.dart';
 import '../../shared/production_entry_validation.dart';
 import '../../shared/production_sheet_calc.dart' show oeeMetricLabels;
@@ -538,20 +538,23 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
       return;
     }
 
-    // Optional extra reminder that an entry above 100% goes to Admin review (the
-    // web only shows the banner in the form, so a spec has to ask for this).
+    // Optional extra reminder that an entry above 100% (or at 50% or under)
+    // goes to Admin review (the web only shows the banner in the form, so a
+    // spec has to ask for this). Every save gets the server's own word after.
     if (widget.spec.noticeOnSaveForReview) {
-      final labels = <String>{
-        for (var i = 0; i < _entries.length; i++)
-          for (final k in widget.spec.oeeOver100(
-            _entries[i],
-            saved: widget.savedRows,
-            plannedShift: i < _plannedShifts.length ? _plannedShifts[i] : null,
-          ))
-            oeeMetricLabels[k] ?? k,
-      };
-      if (labels.isNotEmpty && mounted) {
-        await EntryNotices.show(context, adminReviewNotice(labels));
+      final labels = <String>{};
+      final lowLabels = <String>{};
+      for (var i = 0; i < _entries.length; i++) {
+        final shift = i < _plannedShifts.length ? _plannedShifts[i] : null;
+        for (final k in widget.spec.oeeOver100(_entries[i], saved: widget.savedRows, plannedShift: shift)) {
+          labels.add(oeeMetricLabels[k] ?? k);
+        }
+        for (final k in widget.spec.oeeLow50(_entries[i], saved: widget.savedRows, plannedShift: shift)) {
+          lowLabels.add(oeeMetricLabels[k] ?? k);
+        }
+      }
+      if ((labels.isNotEmpty || lowLabels.isNotEmpty) && mounted) {
+        await EntryNotices.show(context, adminReviewNotice(labels, lowLabels: lowLabels));
         if (!mounted) return;
       }
     }
@@ -569,6 +572,9 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
     // they go, so pressing Save again after fixing the failed one can't add
     // them a second time.
     final saved = <int>{};
+    // The entries this save sent to OEE Review (the server says so with each
+    // answer) — told after the save, in a popup.
+    final sentToReview = <Map<String, dynamic>>[];
     var leaving = false;
     try {
       for (var i = 0; i < blocks.length; i++) {
@@ -576,7 +582,7 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
         setState(() => _savingIndex = i);
         // The form ignores touches while a save is out, so a stalled connection
         // must give up soon rather than leave it dead for the network's own minute.
-        await Api.put(
+        final res = await Api.put(
           widget.spec.api.row,
           body: widget.spec.finishPayload(
             widget.spec.toPayload(blocks[i], isEdit: _isEdit),
@@ -589,6 +595,9 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
           ),
         );
         saved.add(i);
+        if (res['sentToReview'] == true && res['data'] is Map) {
+          sentToReview.add(Map<String, dynamic>.from(res['data'] as Map));
+        }
       }
       if (!mounted) return;
       _anySaved = true;
@@ -602,6 +611,10 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
       );
       _haptic(HapticFeedback.mediumImpact);
       if (!mounted) return;
+      if (sentToReview.isNotEmpty) {
+        await EntryNotices.show(context, reviewSavedNotice(sentToReview));
+        if (!mounted) return;
+      }
       leaving = true;
       Navigator.of(context).pop(true);
     } catch (e) {

@@ -527,7 +527,7 @@ exports.saveRow = async (req, res) => {
     }
     await logEntrySave({ sheet: SHEET, req, before: existing, after: doc, fields: LOG_FIELDS, review });
     await reflagSiblings({ sheet: SHEET, Model: RivetEntry, req, before: existing, date: day, key: machine, id: doc._id });
-    res.status(200).json({ isOk: true, data: toRow(doc), message: "Row saved" });
+    res.status(200).json({ isOk: true, data: toRow(doc), message: "Row saved", sentToReview: review.transition === "flagged" });
   } catch (error) {
     console.error("Error saving RIVET row:", error);
     const status = error.status || (error.name === "ValidationError" || error.name === "CastError" ? 400 : 500);

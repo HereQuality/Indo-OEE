@@ -83,7 +83,7 @@ test("the OEE Review audit tab still renders with its action filter", () => {
   const out = html(<AuditLogTab />);
   assert.match(out, /All actions/);
   assert.match(out, /Edited/);
-  assert.match(out, /Over 100%/);
+  assert.match(out, /Sent to review/);
   assert.match(out, /Setting changed/);
   assert.match(out, /Loading…/);
 });

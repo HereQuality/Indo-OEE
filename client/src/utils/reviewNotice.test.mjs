@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { metricsAtOrUnder50, metricsOver100 } from "./productionSheet.js";
+import { flagKind, reasonText, reviewNotice } from "./reviewNotice.js";
+
+/**
+ * The "50% or under" half of the Admin-review rule (the over-100% half is in
+ * productionSheet.test.mjs), and the words the Save popup / review desk /
+ * Logs use for both — kept in step with server/utils/oeeMetrics.js
+ * metricsForReview and server/utils/entryAudit.js reasonText.
+ */
+const calc = (o = {}) => ({ availability: 0.9, performance: 0.8, quality: 1, effectiveHours: 4, oeeLosses: 0.7, oeeLunch: 0.72, oeeLunchCot: 0.75, ...o });
+
+test("a figure at or under 50% is named; just above is not; exactly 50% counts", () => {
+  assert.deepEqual(metricsAtOrUnder50(calc()), []);
+  assert.deepEqual(metricsAtOrUnder50(calc({ performance: 0.5 })), ["performance"]);
+  assert.deepEqual(metricsAtOrUnder50(calc({ performance: 0.5000001 })), []);
+  assert.deepEqual(metricsAtOrUnder50(calc({ availability: 0.3478, oeeLosses: 0.2 })), ["availability", "oeeLosses"]);
+  assert.deepEqual(metricsAtOrUnder50(calc({ quality: 0.5 })), ["quality"]);
+});
+
+test("not on a Non Working entry; the OEE figures are skipped when there is no cycle time, Availability is not", () => {
+  assert.deepEqual(metricsAtOrUnder50(calc({ performance: 0.1 }), { nonWorking: true }), []);
+  // No cycle → no Effective Run Time: OEE can only read 0%, which says nothing.
+  assert.deepEqual(metricsAtOrUnder50(calc({ effectiveHours: null, performance: null, oeeLosses: 0, oeeLunch: 0, oeeLunchCot: 0 })), []);
+  assert.deepEqual(metricsAtOrUnder50(calc({ effectiveHours: null, performance: null, availability: 0.4, oeeLosses: 0 })), ["availability"]);
+  // A calc without effectiveHours falls back on Performance being known.
+  assert.deepEqual(metricsAtOrUnder50({ availability: 1, performance: null, quality: 1, productivity: 0 }), []);
+  assert.deepEqual(metricsAtOrUnder50({ availability: 1, performance: 0.9, quality: 1, productivity: 0.5 }), ["productivity"]);
+});
+
+test("over 100% and 50% or under are told apart by the value, and worded the way the server does", () => {
+  assert.equal(flagKind(1.125), "over");
+  assert.equal(flagKind(0.5), "low");
+  assert.equal(reasonText([{ metric: "performance", value: 1.125 }]), "Over 100%: Performance 112.5%");
+  assert.equal(reasonText([{ metric: "quality", value: 0.5 }]), "50% or under: Quality 50.0%");
+  assert.equal(
+    reasonText([{ metric: "availability", value: 1.0833 }, { metric: "oeeLosses", value: 0.5 }]),
+    "Over 100%: Availability 108.3% · 50% or under: OEE considering losses 50.0%",
+  );
+  assert.equal(reasonText([]), "");
+  // A figure is never in both lists.
+  const c = calc({ performance: 1.2, availability: 0.5 });
+  assert.deepEqual(metricsOver100(c), ["performance"]);
+  assert.deepEqual(metricsAtOrUnder50(c), ["availability"]);
+});
+
+test("the Save popup lists each flagged figure with why, per entry when more than one was sent", () => {
+  const one = reviewNotice([{ slot: 2, review: { flagged: [{ metric: "performance", value: 1.125 }] } }]);
+  assert.equal(one[1].title, "Sent to OEE Review");
+  assert.match(one[0], /^The entry was saved and sent to OEE Review/);
+  assert.deepEqual(one[1].details, [{ label: "Performance", value: "112.50% — above 100%", highlight: true }]);
+  assert.equal(one[1].returnFocus, false);
+  const two = reviewNotice([
+    { slot: 1, review: { flagged: [{ metric: "availability", value: 0.3478 }] } },
+    { slot: 3, review: { flagged: [{ metric: "oeeLosses", value: 0.5 }] } },
+  ]);
+  assert.match(two[0], /^2 of the entries were saved/);
+  assert.deepEqual(
+    two[1].details.map((d) => `${d.label} = ${d.value}`),
+    ["Entry 1 · Availability = 34.78% — 50% or under", "Entry 3 · OEE considering losses = 50.00% — 50% or under"],
+  );
+});

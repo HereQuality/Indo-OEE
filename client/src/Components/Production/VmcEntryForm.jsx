@@ -11,7 +11,7 @@ import NumberInput from "./NumberInput";
 import MachineStatusSelect from "./MachineStatusSelect";
 import OeeCheck from "./OeeCheck";
 import FormLine from "./FormLine";
-import { dayFiguresFor, metricsOver100, withDayFigures } from "../../utils/productionSheet";
+import { dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures } from "../../utils/productionSheet";
 import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
@@ -166,6 +166,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(vmcRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "machine"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const selectedItem = useMemo(() => items.find((it) => it._id === values.item) || null, [items, values.item]);
 
   // The most stoppage this entry can account for, against what's typed.
@@ -508,7 +509,7 @@ const EntryBlock = ({
 
         <Line id={5} errors={errors} isSubmit={isSubmit} values={values}>
           <ProductionMasterFields values={values} calc={calc} err={err} onChange={handle} md={3} />
-          <OeeCheck calc={oeeCalc} over={overMetrics} />
+          <OeeCheck over={overMetrics} low={lowMetrics} />
         </Line>
 
         <Line id={13} errors={errors} isSubmit={isSubmit} values={values} optional>

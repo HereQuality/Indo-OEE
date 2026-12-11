@@ -342,6 +342,19 @@ export const OEE_METRIC_LABELS = {
 export const metricsOver100 = (calc) =>
   Object.keys(OEE_METRIC_LABELS).filter((k) => isNum(calc?.[k]) && calc[k] > 1 + 1e-9);
 
+// Whichever of the same figures is at or under 50% — that also sends the entry
+// to Admin review. Not on a Non Working entry (the machine did not run); and
+// the OEE / Productivity figures are skipped when there's no cycle time (no
+// Effective Run Time — they can only read 0% then), while Availability still
+// counts. Mirrored on the server by metricsForReview in server/utils/oeeMetrics.js.
+export const LOW_OEE = 0.5;
+const OEE_FIGURE_ALL = ["oeeLosses", "oeeLunch", "oeeLunchCot", "productivity", "productivityLunch"];
+export const metricsAtOrUnder50 = (calc, { nonWorking = false } = {}) => {
+  if (nonWorking || !calc) return [];
+  const noCycle = "effectiveHours" in calc ? !isNum(calc.effectiveHours) : !isNum(calc.performance);
+  return Object.keys(OEE_METRIC_LABELS).filter((k) => isNum(calc[k]) && calc[k] <= LOW_OEE + 1e-9 && !(noCycle && OEE_FIGURE_ALL.includes(k)));
+};
+
 // The OEE figure keys a sheet's table has: three on a machine sheet, two on
 // BEFORE POWDER COATING, the two Productivity figures on a worker sheet.
 // (dayCalc works out all five for every sheet; only the sheet's own count.)

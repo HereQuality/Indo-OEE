@@ -15,7 +15,7 @@ import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
 import { stoppageNotice } from "../../utils/limitNotice";
 import { ProductionMasterFields } from "./QuantityMaster";
-import { fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { MFD_MAX_SLOTS, MFD_STOPPAGE_FIELDS, fmtIdeal, fmtIdealPerHour, mfdDayCalc, mfdRowCalc } from "../../utils/mfdSheet";
 import { MFD_DOWNTIME_KEYS } from "../../utils/mfdValidation";
@@ -165,6 +165,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(mfdRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "machine"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   // The picked Part's own cycle time — what this entry's box was filled in
   // with, shown as a hint once the box has been changed for the day.
   const partCycle = useMemo(() => {
@@ -495,7 +496,7 @@ const EntryBlock = ({
                   title="Effective Machine Run Time ÷ Machine Shift Time (hours)"
                 />
               </Row>
-              <OeeCheck calc={oeeCalc} over={overMetrics} />
+              <OeeCheck over={overMetrics} low={lowMetrics} />
             </Line>
 
             <Line

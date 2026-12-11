@@ -6,7 +6,7 @@ import '../entry_form/entry_form_logic.dart';
 import '../entry_form/entry_line_context.dart';
 import '../shared/production_entry_validation.dart' as rules;
 import '../shared/planned_shift.dart' show ShiftSetting;
-import '../shared/production_sheet_calc.dart' show dayFiguresFor, metricsOver100, withDayFigures;
+import '../shared/production_sheet_calc.dart' show dayFiguresFor, isNonWorking, metricsAtOrUnder50, metricsOver100, withDayFigures;
 import '../sheet/sheet_model.dart';
 import '../shared/limit_notice.dart' show OverLimit;
 import '../sheet/table/sheet_columns.dart';
@@ -246,7 +246,16 @@ abstract class ProcessSpec {
   /// sheet's OEE (Productivity) figures of its day. [saved] are the sheet's loaded
   /// rows; those of the same machine (worker) and date join the entry in
   /// [dayCalc] — the web's `dayFiguresFor` + `withDayFigures` + `metricsOver100`.
-  List<String> oeeOver100(Json values, {List<Json> saved = const [], ShiftSetting? plannedShift}) {
+  List<String> oeeOver100(Json values, {List<Json> saved = const [], ShiftSetting? plannedShift}) =>
+      metricsOver100(reviewCalc(values, saved: saved, plannedShift: plannedShift));
+
+  /// The metric keys at or under 50% — the other reason an entry goes to Admin
+  /// review (the web's `metricsAtOrUnder50`). Never on a Non Working entry.
+  List<String> oeeLow50(Json values, {List<Json> saved = const [], ShiftSetting? plannedShift}) =>
+      metricsAtOrUnder50(reviewCalc(values, saved: saved, plannedShift: plannedShift), nonWorking: isNonWorking(values));
+
+  /// The entry's calc with its day's OEE figures — what both checks above read.
+  Map<String, dynamic> reviewCalc(Json values, {List<Json> saved = const [], ShiftSetting? plannedShift}) {
     final own = metrics(values).oeeCalc;
     final machine = '${values['machine'] ?? ''}';
     final date = values['date'];
@@ -258,7 +267,7 @@ abstract class ProcessSpec {
           if ('${r['machine'] ?? ''}' == machine && r['date'] == date) r,
       ],
     );
-    return metricsOver100(withDayFigures(own, day, oeeFigureKind));
+    return withDayFigures(own, day, oeeFigureKind);
   }
 
   // ── rules ────────────────────────────────────────────────────────────────

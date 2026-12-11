@@ -525,6 +525,22 @@ List<String> metricsOver100(Map<String, dynamic>? calc) => [
         if (isNum(calc?[k]) && (calc![k] as num) > 1 + 1e-9) k,
     ];
 
+/// Whichever of the same figures is at or under 50% — that also holds the
+/// entry for Admin review. Not on a Non Working entry; the OEE / Productivity
+/// figures are skipped when there's no cycle time (no Effective Run Time, so
+/// they can only read 0%), while Availability still counts. Mirrors the web's
+/// metricsAtOrUnder50 (server: metricsForReview in utils/oeeMetrics.js).
+const double lowOee = 0.5;
+const List<String> _oeeFigureAll = ['oeeLosses', 'oeeLunch', 'oeeLunchCot', 'productivity', 'productivityLunch'];
+List<String> metricsAtOrUnder50(Map<String, dynamic>? calc, {bool nonWorking = false}) {
+  if (nonWorking || calc == null) return const [];
+  final noCycle = calc.containsKey('effectiveHours') ? !isNum(calc['effectiveHours']) : !isNum(calc['performance']);
+  return [
+    for (final k in oeeMetricLabels.keys)
+      if (isNum(calc[k]) && (calc[k] as num) <= lowOee + 1e-9 && !(noCycle && _oeeFigureAll.contains(k))) k,
+  ];
+}
+
 /// A row's calc with the day's OEE figures added — only the ones [kind]
 /// ('machine' | 'bpc' | 'worker') has. Mirrors the web's withDayFigures.
 Map<String, dynamic> withDayFigures(Map<String, dynamic> calc, Map<String, dynamic>? day, [String kind = 'machine']) {

@@ -13,7 +13,7 @@ import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
 import { RUBBER_WORDS, stoppageNotice } from "../../utils/limitNotice";
 import { ProductionMasterFields, RejectionMasterFields } from "./QuantityMaster";
-import { MACHINE_STATUSES, fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { MACHINE_STATUSES, fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { RUBBER_STOPPAGE_FIELDS, isStatusOnly, rubberDayCalc, rubberRowCalc } from "../../utils/rubberSheet";
 import { hoursToHm, parseShiftHours } from "../../utils/shiftHours";
@@ -151,6 +151,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(rubberRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "worker"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const statusOnly = isStatusOnly(values) || nonWorking;
   // Vendor Name shows only when this process has vendors (Vendor Master) — or
   // the entry already names one, so editing never hides it.
@@ -424,7 +425,7 @@ const EntryBlock = ({
                 <Calc label="IDEAL Quantity" value={fmtNum(calc.idealQty)} cols={{ xs: 6, lg: 3 }} title="Worker Shift Time × 3600 ÷ Total Cycle Time, rounded down" />
                 <Calc label="IDEAL Quantity / Hour" value={fmtNum(calc.idealQtyPerHour)} cols={{ xs: 6, lg: 3 }} />
               </Row>
-              <OeeCheck calc={oeeCalc} over={overMetrics} />
+              <OeeCheck over={overMetrics} low={lowMetrics} />
             </Line>
 
             <Line id={13} errors={errors} isSubmit={isSubmit} values={values} optional>

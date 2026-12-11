@@ -35,6 +35,7 @@ import { STOPPAGE_FIELDS, isoDay, sortByMachineOn } from "../utils/productionShe
 import { MFD_FORMULAS, MFD_MAX_SLOTS, mfdDayCalc, mfdRowCalc } from "../utils/mfdSheet";
 import { firstMfdError, validateMfdEntry } from "../utils/mfdValidation";
 import { firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { quantityFormValues } from "../utils/quantityRules";
 import { bookedRanges, isTimeRuleMessage, operatorOverlapErrors, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
@@ -722,9 +723,12 @@ const ModularFrameDrillingDataEntry = () => {
     // leaves a clear "saved the first N". Those are dropped from the form as
     // they go, so pressing Save again can't add them a second time.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await saveMfdRow(toPayload(v, modalMode === "edit"));
+        const res = await saveMfdRow(toPayload(v, modalMode === "edit"));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -732,6 +736,7 @@ const ModularFrameDrillingDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked

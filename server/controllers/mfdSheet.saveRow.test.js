@@ -169,7 +169,7 @@ const refused = async (body, message, opts = {}) =>
     assert.equal(db.saved.length, 0, "nothing saved");
   });
 
-test("paper row 2 saves as typed: the Part's figures, Rejected = Actual − OK, Planned as typed, no review", async () => {
+test("paper row 2 saves as typed: the Part's figures, Rejected = Actual − OK, Planned as typed; its low figures hold it for review", async () => {
   await withDb({}, async (db) => {
     const res = await call(saveRow, { body: row2({ actualQty: 104, okQty: 99, settingOnTime: "08:00", settingOffTime: "08:15", remarks: "tool change" }) });
     assert.equal(res.statusCode, 200, JSON.stringify(res.payload));
@@ -185,7 +185,11 @@ test("paper row 2 saves as typed: the Part's figures, Rejected = Actual − OK, 
     assert.equal(doc.rejectedQty, 5, "Rejected is derived: Actual − OK");
     assert.equal(doc.plannedLocked, false, "typed, not from the lock");
     assert.equal(doc.remarks, "tool change");
-    assert.equal(doc.review, undefined);
+    // 104 pieces × 50 s in 495 min is 17.5% Performance — 50% or under, so the
+    // entry is held for Admin review (with the OEE figures it drags down).
+    assert.equal(doc.review?.status, "pending");
+    assert.deepEqual(doc.review.flagged.map((f) => f.metric), ["performance", "oeeLosses", "oeeLunch", "oeeLunchCot"]);
+    assert.ok(doc.review.flagged.every((f) => f.value <= 0.5));
     // 104 × 50 s over 640 − 145 = 495 min of operating time; Availability over Planned less Lunch.
     assert.ok(Math.abs(doc.oee.performance - (104 * 50) / 60 / 495) < 1e-4);
     assert.ok(Math.abs(doc.oee.availability - 495 / 610) < 1e-4);

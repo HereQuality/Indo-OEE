@@ -11,7 +11,7 @@ import NumberInput from "./NumberInput";
 import MachineStatusSelect from "./MachineStatusSelect";
 import OeeCheck from "./OeeCheck";
 import FormLine from "./FormLine";
-import { dayFiguresFor, metricsOver100, withDayFigures } from "../../utils/productionSheet";
+import { dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures } from "../../utils/productionSheet";
 import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
@@ -170,6 +170,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(rowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "machine"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   // The picked part's own record — its Total Cycle Time and operation times
   // are what an unticked box gets restored from when it's ticked back.
   const selectedItem = useMemo(() => items.find((it) => it._id === values.item) || null, [items, values.item]);
@@ -565,7 +566,7 @@ const EntryBlock = ({
             </Field>
             <Calc label="Rejected" value={fmtNum(calc.rejectedQty)} md={3} title="Actual Quantity − OK Quantity, so OK + Rejected = Actual" />
           </Row>
-          <OeeCheck calc={oeeCalc} over={overMetrics} />
+          <OeeCheck over={overMetrics} low={lowMetrics} />
         </Line>
 
         <Line id={13} errors={errors} isSubmit={isSubmit} values={values} optional>

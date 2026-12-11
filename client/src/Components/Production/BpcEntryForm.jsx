@@ -13,7 +13,7 @@ import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
 import { BPC_WORDS, stoppageNotice } from "../../utils/limitNotice";
 import { ProductionMasterFields, RejectionMasterFields } from "./QuantityMaster";
-import { MACHINE_STATUSES, fmtNum, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { MACHINE_STATUSES, fmtNum, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { BPC_REJECT_REASONS, BPC_STOPPAGE_FIELDS, bpcDayCalc, bpcRowCalc, isStatusOnly } from "../../utils/bpcSheet";
 import { hoursToHm, parseShiftHours } from "../../utils/shiftHours";
@@ -154,6 +154,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(bpcRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "bpc"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const statusOnly = isStatusOnly(values) || nonWorking;
   // Vendor Name shows only when this process has vendors (Vendor Master) — or
   // the entry already names one, so editing never hides it.
@@ -437,7 +438,7 @@ const EntryBlock = ({
                   title="TOTAL QTY × Standard Time per Piece ÷ 3600 — rejected pieces count too"
                 />
               </Row>
-              <OeeCheck calc={oeeCalc} over={overMetrics} />
+              <OeeCheck over={overMetrics} low={lowMetrics} />
             </Line>
 
             <Line id={13} errors={errors} isSubmit={isSubmit} values={values} optional>

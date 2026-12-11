@@ -95,11 +95,13 @@ Future<void> pickVendor(EntryLineContext c) async {
 }
 
 /// The live warning under the quantities when this entry's Availability /
-/// Performance / Quality — as Save will work them out — goes above 100%: the
-/// entry still saves, but is held for Admin review. Empty while all are fine.
+/// Performance / Quality — as Save will work them out — goes above 100% or
+/// lands at 50% or under: the entry still saves, but is held for Admin review.
+/// Empty while all are fine.
 Widget oeeCheck(EntryLineContext c) {
   final over = c.oeeOver100 ?? c.metrics.oeeOver100;
-  if (over.isEmpty) return SizedBox.shrink(key: ValueKey('entry${c.index}/oeeCheck/none'));
+  final low = c.oeeLow50 ?? c.metrics.oeeLow50;
+  if (over.isEmpty && low.isEmpty) return SizedBox.shrink(key: ValueKey('entry${c.index}/oeeCheck/none'));
   final amber = AppColors.readable(c.buildContext, AppColors.warn);
   final s = c.theme.colorScheme;
   return Container(
@@ -120,7 +122,7 @@ Widget oeeCheck(EntryLineContext c) {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            adminReviewText([for (final k in over) oeeMetricLabels[k] ?? k]),
+            adminReviewText([for (final k in over) oeeMetricLabels[k] ?? k], lowLabels: [for (final k in low) oeeMetricLabels[k] ?? k]),
             style: TextStyle(fontSize: 12.5, height: 1.35, color: s.onSurface),
           ),
         ),

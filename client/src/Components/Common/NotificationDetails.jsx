@@ -1,0 +1,42 @@
+import React from "react";
+import { FLAG_WORDS } from "../../utils/reviewNotice";
+
+/**
+ * Components/Common/NotificationDetails.jsx
+ * ──────────────────────────────────────────
+ * The detail card under an "OEE review needed" notification, in the bell
+ * and on the Notifications page: which machine / worker and entry, who ran
+ * it, which part, and each flagged figure — red when above 100%, amber when
+ * 50% or under. The server puts these in referenceId.details
+ * (utils/entryAudit.js reviewDetails). Nothing for other notifications.
+ */
+const NotificationDetails = ({ item, mutedColor }) => {
+  const d = item?.type === "oeeReview" ? item?.referenceId?.details : null;
+  if (!d) return null;
+  const who = [
+    d.machineName ? `${d.machineName}${d.slot ? ` · Entry ${d.slot}` : ""}` : "",
+    d.operator ? `Operator: ${d.operator}` : "",
+    d.part ? `Part: ${d.part}` : "",
+  ].filter(Boolean);
+  const flagged = Array.isArray(d.flagged) ? d.flagged : [];
+  return (
+    <div className="mt-1 text-break" style={{ fontSize: "0.75rem", lineHeight: 1.35 }} data-testid="notification-details">
+      {who.length > 0 && <div style={mutedColor ? { color: mutedColor } : undefined}>{who.join(" · ")}</div>}
+      {flagged.length > 0 && (
+        <div className="d-flex flex-wrap gap-1 mt-1" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {flagged.map((f) => (
+            <span
+              key={f.metric}
+              className={`badge rounded-pill ${f.kind === "over" ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}
+              style={{ whiteSpace: "normal", textAlign: "left", fontWeight: 600 }}
+            >
+              {f.label || f.metric} {(Number(f.value) * 100).toFixed(1)}% · {FLAG_WORDS[f.kind] || ""}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default NotificationDetails;

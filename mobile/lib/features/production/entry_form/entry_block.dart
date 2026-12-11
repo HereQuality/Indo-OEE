@@ -539,6 +539,7 @@ class EntryBlockState extends State<EntryBlock> {
         extra: widget.extra,
         metrics: widget.spec.metrics(_v),
         oeeOver100: widget.spec.oeeOver100(_v, saved: widget.savedRows, plannedShift: widget.plannedShift),
+        oeeLow50: widget.spec.oeeLow50(_v, saved: widget.savedRows, plannedShift: widget.plannedShift),
         onChange: widget.onChange,
         onItemSelect: widget.onItemSelect,
         onRejectChange: widget.onRejectChange,

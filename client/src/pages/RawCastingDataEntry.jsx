@@ -51,6 +51,7 @@ import {
 } from "../utils/rawCastingSheet";
 import { firstRawCastingError, validateRawCastingEntry } from "../utils/rawCastingValidation";
 import { WORKER_WORDS, firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { bookedRanges, cleanSplit, isTimeRuleMessage, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
 import { DIMENSIONS, EMPTY_FILTERS, applyFilters, defaultEntryRange, hasFilters } from "../utils/processDashboard";
@@ -791,9 +792,12 @@ const RawCastingDataEntry = () => {
     // they go, so pressing Save again after fixing the failed one can't add
     // them a second time.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await saveRawCastingRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        const res = await saveRawCastingRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -801,6 +805,7 @@ const RawCastingDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked

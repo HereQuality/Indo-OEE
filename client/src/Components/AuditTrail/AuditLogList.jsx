@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { Col, Row, Spinner } from "reactstrap";
 import { fmtNum } from "../../utils/productionSheet";
-import { MetricsLine, flaggedText, fmtDateTime } from "../OeeReview/reviewShared";
+import { MetricsLine, flaggedText, reasonText, fmtDateTime } from "../OeeReview/reviewShared";
 import { actionLabel, badgeClass, badgeStyle, wholeSideOf } from "../../utils/auditTrail";
 
 /**
@@ -117,14 +117,15 @@ export const Detail = ({ log }) => {
     case "flagged":
     case "approved":
     case "rejected": {
-      const over = flaggedText(log.flagged);
-      // A flagged row's remark is the same "Over 100%: …" text — no point showing it twice.
-      const remark = log.remark && log.remark !== `Over 100%: ${over}` ? log.remark : "";
+      const over = reasonText(log.flagged);
+      // A flagged row's remark is the same "Over 100%: … · 50% or under: …" text
+      // (older rows: "Over 100%: …" alone) — no point showing it twice.
+      const remark = log.remark && log.remark !== over && log.remark !== `Over 100%: ${flaggedText(log.flagged)}` ? log.remark : "";
       return (
         <div className="small mt-2">
           {over && (
             <div>
-              <span className="text-muted">Over 100%:</span> <span className="text-danger fw-semibold">{over}</span>
+              <span className="text-muted">Flagged:</span> <span className="text-danger fw-semibold">{over}</span>
             </div>
           )}
           {remark && (

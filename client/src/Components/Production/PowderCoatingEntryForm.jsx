@@ -12,7 +12,7 @@ import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
 import { WORKER_WORDS, stoppageNotice } from "../../utils/limitNotice";
-import { MACHINE_STATUSES, fmtNum, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { MACHINE_STATUSES, fmtNum, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { DEFECT_FIELDS, isStatusOnly, powderDayCalc, powderRowCalc } from "../../utils/powderCoatingSheet";
 import { hoursToHm, parseShiftHours } from "../../utils/shiftHours";
@@ -147,6 +147,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(powderRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "worker"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const statusOnly = isStatusOnly(values) || nonWorking;
   // Vendor Name shows only when this process has vendors (Vendor Master) — or
   // the entry already names one, so editing never hides it.
@@ -451,7 +452,7 @@ const EntryBlock = ({
                 <Calc label="Total Defect / Rework" value={fmtNum(calc.totalDefect)} cols={{ xs: 6, lg: 3 }} />
                 <Calc label="OK Qty" value={fmtNum(calc.okQty)} cols={{ xs: 6, lg: 3 }} title="Total Qty − Total Defect / Rework" />
               </Row>
-              <OeeCheck calc={oeeCalc} over={overMetrics} />
+              <OeeCheck over={overMetrics} low={lowMetrics} />
             </Line>
 
             <Line id={6} errors={errors} isSubmit={isSubmit} values={values} optional>

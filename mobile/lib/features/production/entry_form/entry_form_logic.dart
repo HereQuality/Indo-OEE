@@ -60,6 +60,10 @@ class EntryMetrics {
   /// Save will work them out — any of them sends the entry to Admin review.
   late final List<String> oeeOver100 = metricsOver100(oeeCalc);
 
+  /// The same figures at or under 50% — they send the entry to Admin review too
+  /// (never on a Non Working entry).
+  late final List<String> oeeLow50 = metricsAtOrUnder50(oeeCalc, nonWorking: isNonWorking(values));
+
   /// Sum of the Rejection Master boxes (blanks and zeros dropped).
   final double splitTotal;
 

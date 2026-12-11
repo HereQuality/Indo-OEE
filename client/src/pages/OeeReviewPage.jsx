@@ -44,7 +44,7 @@ const OeeReviewPage = () => {
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div style={{ minWidth: 0 }}>
                       <h5 className="mb-0 fs-6 fw-semibold">OEE Review</h5>
-                      <div className="text-muted small">Entries with Availability, Performance, Quality or an OEE figure above 100%, and the audit log.</div>
+                      <div className="text-muted small">Entries with Availability, Performance, Quality or an OEE figure above 100% or at 50% and under, and the audit log.</div>
                     </div>
                     {!loading && canReview && (
                       <ul className="nav nav-pills gap-1 mb-0" role="tablist">
@@ -80,7 +80,7 @@ const OeeReviewPage = () => {
                       </div>
                       <h6 className="fw-semibold mb-1">Only a Super Admin or a Full access user can review entries</h6>
                       <p className="text-muted small mb-0">
-                        Entries that go above 100% are still saved and flagged — an administrator will take the decision here.
+                        Entries that go above 100%, or down to 50% and under, are still saved and flagged — an administrator will take the decision here.
                       </p>
                     </div>
                   ) : tab === "audit" ? (

@@ -13,7 +13,7 @@ import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
 import { PRINTING_WORDS, stoppageNotice } from "../../utils/limitNotice";
 import { ProductionMasterFields } from "./QuantityMaster";
-import { MACHINE_STATUSES, fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { MACHINE_STATUSES, fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { PRINTING_STOPPAGE_FIELDS, isStatusOnly, printingDayCalc, printingRowCalc } from "../../utils/printingSheet";
 import { hoursToHm, parseShiftHours } from "../../utils/shiftHours";
@@ -151,6 +151,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(printingRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "machine"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const statusOnly = isStatusOnly(values) || nonWorking;
   // Vendor Name shows only when this process has vendors (Vendor Master) — or
   // the entry already names one, so editing never hides it.
@@ -437,7 +438,7 @@ const EntryBlock = ({
                 />
                 <Calc label="Ideal Quantity/Hours" value={fmtNum(calc.idealQtyPerHour)} cols={{ xs: 6, lg: 3 }} title="3600 ÷ Standard Time per Piece" />
               </Row>
-              <OeeCheck calc={oeeCalc} over={overMetrics} />
+              <OeeCheck over={overMetrics} low={lowMetrics} />
             </Line>
 
             <Line id={7} errors={errors} isSubmit={isSubmit} values={values}>

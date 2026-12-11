@@ -12,7 +12,7 @@ import SearchablePartSelect from "./SearchablePartSelect";
 import { ProductionMasterFields } from "./QuantityMaster";
 import { useAlert } from "../../context/AlertContext";
 import { stoppageNotice } from "../../utils/limitNotice";
-import { MACHINE_STATUSES, fmtNum, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { MACHINE_STATUSES, fmtNum, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { MFA_LABELS, MFA_WORDS, isStatusOnly, mfaDayCalc, mfaRowCalc } from "../../utils/mfaSheet";
 import { hoursToHm, parseShiftHours } from "../../utils/shiftHours";
@@ -153,6 +153,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(mfaRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "worker"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const statusOnly = isStatusOnly(values) || nonWorking;
   // The picked Part's own assembly time — what this entry's box was filled
   // in with, shown as a hint once the box has been changed for the day.
@@ -414,7 +415,7 @@ const EntryBlock = ({
                 <Calc label={MFA_LABELS.idealQtyPerHour} value={fmtNum(calc.idealQtyPerHour)} cols={THIRD} title={`3600 ÷ ${MFA_LABELS.cycle}`} />
                 <Calc label={MFA_LABELS.effective} value={hoursText(calc.effectiveHours)} cols={THIRD} title={`TOTAL QTY × ${MFA_LABELS.cycle} ÷ 3600`} />
               </Row>
-              <OeeCheck calc={oeeCalc} over={overMetrics} />
+              <OeeCheck over={overMetrics} low={lowMetrics} />
             </Line>
 
             <Line id={6} errors={errors} isSubmit={isSubmit} values={values} optional>

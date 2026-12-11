@@ -184,6 +184,31 @@ const entryMetrics = (sheet, e) => {
 const metricsOver100 = (m) =>
   [...METRICS, ...OEE_METRICS].filter((k) => isNum(m?.[k]) && m[k] > 1 + 1e-9).map((k) => ({ metric: k, value: m[k] }));
 
+// The figures at or under 50% — Availability / Performance / Quality and the
+// sheet's own OEE / Productivity figures — [] when none. A low figure also
+// holds an entry for Admin review, like one over 100%.
+const LOW_OEE = 0.5;
+const metricsAtOrUnder50 = (m) =>
+  [...METRICS, ...OEE_METRICS].filter((k) => isNum(m?.[k]) && m[k] <= LOW_OEE + 1e-9).map((k) => ({ metric: k, value: m[k] }));
+// Every figure that sends an entry to Admin review: over 100%, or at or under
+// 50%. `nonWorking` (the machine did not run) skips the low check altogether;
+// `noCycle` (no Part / cycle time, so no Effective Run Time) skips it for the
+// OEE / Productivity figures, which can only read 0% then — Availability is
+// still checked.
+const metricsForReview = (m, { nonWorking = false, noCycle = false } = {}) => {
+  if (nonWorking) return metricsOver100(m);
+  const low = metricsAtOrUnder50(m).filter((f) => !(noCycle && OEE_METRICS.includes(f.metric)));
+  return [...metricsOver100(m), ...low];
+};
+// Whether `e` has no cycle time to work Effective Run Time out from.
+const hasNoCycle = (sheet, e) => {
+  if (!String(e?.itemName || "").trim()) return true;
+  const cycle = CYCLE_SEC[sheet] ? CYCLE_SEC[sheet](e) : null;
+  return !(isNum(cycle) && cycle > 0);
+};
+// "over" (above 100%) or "low" (OEE at or under 50%) — read off a flagged figure's value.
+const flagKind = (value) => (Number(value) > 1 + 1e-9 ? "over" : "low");
+
 
 // ── The OEE figures ─────────────────────────────────────────────────────────
 // The server's copy of dayCalc / entryDayCalc (client/src/utils/productionSheet.js)
@@ -296,4 +321,4 @@ const dayOeeFor = (sheet, entry, siblings = []) => {
   return combinedFigures(sheet, day);
 };
 
-module.exports = { entryParts, entryMetrics, metricsOver100, spanMinutes, METRICS, OEE_METRICS, METRIC_LABELS, CYCLE_SEC, EXTRA_STOPPAGE_KEYS, SHEET_DAY, ownerFieldOf, dayOeeFor };
+module.exports = { entryParts, entryMetrics, metricsOver100, metricsAtOrUnder50, metricsForReview, hasNoCycle, flagKind, LOW_OEE, spanMinutes, METRICS, OEE_METRICS, METRIC_LABELS, CYCLE_SEC, EXTRA_STOPPAGE_KEYS, SHEET_DAY, ownerFieldOf, dayOeeFor };

@@ -157,6 +157,8 @@ test("a blank Standard Time (PACKING) saves: no Performance, no error, Availabil
     assert.equal(doc.oee.performance, null);
     assert.equal(doc.oee.availability, 1, "570 operating of 570 planned");
     assert.equal(doc.oee.quality, 1);
+    // No cycle time → the Productivity figures can only read 0%, which is not
+    // a "50% or under" reason on its own.
     assert.equal(doc.review, undefined);
   });
   await refused(packing({ totalCycleSec: 0 }), /Standard Time per Piece must be more than 0 \(or left blank\)/);

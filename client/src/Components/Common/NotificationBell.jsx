@@ -10,6 +10,7 @@ import {
   markAllNotificationsRead,
 } from "../../api/notifications.api";
 import { NOTIFICATIONS_CHANGED, announceNotificationsRead, prepareNotification, useNotificationLink } from "../../utils/notifications";
+import NotificationDetails from "./NotificationDetails";
 
 const formatTime = (value) => {
   if (!value) return "Now";
@@ -209,6 +210,7 @@ export default function NotificationBell() {
                         {item.title}
                       </div>
                       <div className="mt-1 text-xs" style={{ color: textMuted }}>{item.message}</div>
+                      <NotificationDetails item={item} mutedColor={textMuted} />
                     </div>
                     {!item.isRead && <span className="mt-1 h-2 w-2 rounded-full flex-shrink-0" style={{ background: "#6366f1" }} />}
                   </div>

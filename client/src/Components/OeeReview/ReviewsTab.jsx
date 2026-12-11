@@ -7,7 +7,7 @@ import { displayDay } from "../../utils/productionSheet";
 import { toRolePath } from "../../utils/roleUrl";
 import { useCanOpenPage } from "../../utils/notifications";
 import DecisionModal from "./DecisionModal";
-import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, flaggedText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
+import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reasonText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
 
 /**
  * Components/OeeReview/ReviewsTab.jsx
@@ -45,7 +45,7 @@ const EMPTY_TEXT = {
   pending: "Nothing to review — no entry is waiting for a decision.",
   approved: "No approved entries yet.",
   rejected: "No rejected entries yet.",
-  all: "No entry has gone over 100% yet.",
+  all: "No entry has gone over 100% or down to 50% yet.",
 };
 
 const dash = (v) => (v === "" || v === null || v === undefined ? "—" : v);
@@ -78,7 +78,7 @@ const FlaggedLine = ({ flagged, className = "", withLabel = false }) => (
     <AlertTriangle size={14} className="text-warning flex-shrink-0 mt-1" />
     <span>
       {withLabel && <span className="text-muted">Flagged: </span>}
-      {flaggedText(flagged) || "—"}
+      {reasonText(flagged) || "—"}
     </span>
   </div>
 );

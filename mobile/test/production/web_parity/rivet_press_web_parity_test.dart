@@ -386,13 +386,15 @@ void main() {
         await _openEditor(tester, p);
         await _fillValid(tester, p, planned: '9');
         await tester.pumpAndSettle();
-        expect(_k('entry0/oeeCheck'), findsNothing);
+        // 320 pieces in 8 h may already read 50% or under (its own reason for
+        // review) — but nothing is above 100% yet.
+        expect(find.textContaining('above 100%'), findsNothing);
         _form(tester).onChange(0, 'plannedOperatorShiftHours', '7');
         await tester.pump();
         await tester.ensureVisible(_k('entry0/oeeCheck'));
         expect(_k('entry0/oeeCheck'), findsOneWidget);
-        expect(find.textContaining('Availability'), findsWidgets);
-        expect(find.textContaining('above 100% — this entry will still save, but goes to Admin review'), findsOneWidget);
+        expect(find.textContaining('Availability above 100%'), findsOneWidget);
+        expect(find.textContaining('this entry will still save, but goes to Admin review'), findsOneWidget);
       });
     });
 

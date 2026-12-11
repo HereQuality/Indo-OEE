@@ -15,7 +15,7 @@ import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
 import { stoppageNotice } from "../../utils/limitNotice";
 import { ProductionMasterFields } from "./QuantityMaster";
-import { fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
+import { fmtNum, fmtPct, isNonWorking, dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures, normalizeTime, partCycleLabel } from "../../utils/productionSheet";
 import { isEndBeforeStartMessage, isLiveMessage, stoppageLimitMin, withDecimalPlanned } from "../../utils/entryValidation";
 import { EMBOSSING_STOPPAGE_FIELDS, embossingDayCalc, embossingRowCalc, isStatusOnly } from "../../utils/embossingSheet";
 import { EMBOSSING_DOWNTIME_KEYS } from "../../utils/embossingValidation";
@@ -163,6 +163,7 @@ const EntryBlock = ({
   );
   const oeeCalc = useMemo(() => withDayFigures(embossingRowCalc(withDecimalPlanned(values, plannedLock)), dayFigures, "machine"), [values, dayFigures, plannedLock]);
   const overMetrics = metricsOver100(oeeCalc);
+  const lowMetrics = metricsAtOrUnder50(oeeCalc, { nonWorking });
   const statusOnly = isStatusOnly(values) || nonWorking;
   // The picked Part's own cycle time — what this entry's box was filled in
   // with, shown as a hint once the box has been changed for the day.
@@ -496,7 +497,7 @@ const EntryBlock = ({
               title="TOTAL QTY. × Standard Time per Piece ÷ 3600"
             />
           </Row>
-          <OeeCheck calc={oeeCalc} over={overMetrics} />
+          <OeeCheck over={overMetrics} low={lowMetrics} />
         </Line>
 
         <Line id={7} errors={errors} isSubmit={isSubmit} values={values} optional openByDefault={!plannedLock} countFields={["lunchMin"]} summary={plannedLock ? "Shift fixed — Lunch / Tea optional" : ""}>

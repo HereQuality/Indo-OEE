@@ -44,6 +44,7 @@ import { isoDay, sortByMachineOn } from "../utils/productionSheet";
 import { FA_DEFECT_REASONS, FA_FORMULAS, FA_LABELS, FA_MAX_ENTRIES_PER_DAY, faDayCalc, faRowCalc, isStatusOnly } from "../utils/finalAssemblySheet";
 import { firstFinalAssemblyError, validateFinalAssemblyEntry } from "../utils/finalAssemblyValidation";
 import { FA_WORDS, firstOverLimit } from "../utils/limitNotice";
+import { reviewNotice } from "../utils/reviewNotice";
 import { hasRejectData, quantityFormValues, rejectPayload } from "../utils/quantityRules";
 import { bookedRanges, isTimeRuleMessage, slotsFullErrors } from "../utils/entryValidation";
 import { guardEscape } from "../utils/modalEscape";
@@ -779,9 +780,12 @@ const FinalAssemblyDataEntry = () => {
     // they go, so pressing Save again after fixing the failed one can't add
     // them a second time.
     const savedIndexes = new Set();
+    // The entries this save sent to OEE Review — told after the save, in a popup.
+    const sentToReview = [];
     try {
       for (const [i, v] of entries.entries()) {
-        await saveFinalAssemblyRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        const res = await saveFinalAssemblyRow(toPayload(v, modalMode === "edit", lockedProcess._id));
+        if (res?.data?.sentToReview && res.data.data) sentToReview.push(res.data.data);
         savedIndexes.add(i);
       }
       const saved = savedIndexes.size;
@@ -789,6 +793,7 @@ const FinalAssemblyDataEntry = () => {
       else toast.success(saved === 1 ? "Entry added successfully!" : `${saved} entries added successfully!`);
       closeModal(true);
       fetchRows();
+      if (sentToReview.length) await toast.notice(...reviewNotice(sentToReview));
     } catch (err) {
       const reason = err?.response?.data?.message || "Failed to save. Please try again.";
       resetOccupied(); // something may have changed under us — re-read what is booked
