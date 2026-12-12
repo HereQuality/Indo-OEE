@@ -21,7 +21,8 @@ const Machine = require("../models/Machine");
 const Process = require("../models/Process");
 const AuditLog = require("../models/AuditLog");
 const { REVIEW_STATUSES } = require("../models/entryCommon");
-const { accessOf, actorOf, isAdminUser } = require("../utils/adminAccess");
+const { actorOf } = require("../utils/adminAccess");
+const { reviewScopeOf, canReviewEntry, approverLogFilter } = require("../utils/reviewAccess");
 const { SHEET_LABELS, labelOf, machineNamesOf, keyOf, write, overText, logEntryUnlock, logEntrySave, reviewFor, siblingsOf, reflagSiblings } = require("../utils/entryAudit");
 const { settingForMachine, settingForProcess } = require("../utils/plannedShift");
 const { spanMinutes, ownerFieldOf } = require("../utils/oeeMetrics");
@@ -33,8 +34,10 @@ const { createNotification } = require("../services/notification.service");
  * ─────────────────────────────────────
  * Admin review of entries whose Availability, Performance, Quality or OEE
  * figures went above 100% (flagged on save — see utils/entryAudit.js), and the audit log.
- * Everything here except /access is Admin / Super Admin only (route-level
- * requireAdmin). Figures are shown exactly as saved — never capped.
+ * Everything here except /access is for a reviewer (route-level
+ * requireReviewer): Admin / Super Admin over every process, or a process's own
+ * OEE review approvers over that process's entries (utils/reviewAccess.js).
+ * Figures are shown exactly as saved — never capped.
  */
 const MODELS = { cnc: ProductionEntry, vmc: VmcEntry, spm: SpmEntry, rivet: RivetEntry, press: PressEntry, contact: ContactEntry, trobe: TrobeEntry, spring: SpringEntry, powder: PowderCoatingEntry, rubber: RubberEntry };
 // INJECTION MOULDING is a machine sheet, like SPRING FOR PINS.
@@ -64,12 +67,15 @@ const MAX_ROWS = 500;
 const FIX_WINDOW_MS = 24 * 60 * 60 * 1000;
 const FIX_REMARK = "Unlocked for 24 hours so it can be corrected after the OEE review rejection";
 
-// GET /oee-review/access — { canReview } for whoever is logged in, so the
-// client knows whether to offer the review page and the shift lock.
+// GET /oee-review/access — { canReview, isAdmin, role, processIds, processes }
+// for whoever is logged in, so the client knows whether to offer the review
+// page (and which processes it covers) and the shift lock. `processIds` is
+// null for an admin (every process); an approver gets the processes they
+// were picked for.
 exports.getAccess = async (req, res) => {
   try {
-    const { isAdmin, role } = await accessOf(req);
-    res.status(200).json({ isOk: true, data: { canReview: isAdmin, role } });
+    const { isAdmin, role, canReview, processIds, processes } = await reviewScopeOf(req);
+    res.status(200).json({ isOk: true, data: { canReview, isAdmin, role, processIds, processes } });
   } catch (error) {
     res.status(500).json({ isOk: false, message: error.message });
   }
@@ -102,6 +108,7 @@ exports.listReviews = async (req, res) => {
         ).map((e) => ({ ...e, sheet })),
       ),
     );
+    const scope = await reviewScopeOf(req);
     const rows = lists.flat();
     // An After Powder Coating or RUBBER entry has a worker in its machine's place, and
     // carries its own process (there's no machine to find it through).
@@ -114,6 +121,8 @@ exports.listReviews = async (req, res) => {
     const order = { pending: 0, rejected: 1, approved: 2 };
 
     const data = rows
+      // An approver sees only the processes they were picked for.
+      .filter((r) => scope.isAdmin || scope.processIds.includes(processOf[String(keyOf(r))] || ""))
       .map((r) => ({
         _id: String(r._id),
         sheet: r.sheet,
@@ -146,6 +155,7 @@ exports.listReviews = async (req, res) => {
 // one a 409, so the review dialog reloads the list instead of just failing.
 const NO_REVIEW = "This entry doesn't need review any more";
 const EDITED = "This entry was edited after you opened it — reload and review the new figures";
+const NOT_YOUR_PROCESS = "This entry belongs to a process you are not an OEE review approver of";
 const alreadyDecided = (review) => `Already ${review.status} by ${review.decidedBy?.name || "another reviewer"} — reload`;
 
 // PUT /oee-review/:sheet/:id  { decision: "approved"|"rejected", remark, flaggedAt }
@@ -171,6 +181,7 @@ exports.decide = async (req, res) => {
 
     const entry = await Model.findById(id).lean();
     if (!entry) return res.status(404).json({ isOk: false, message: "Entry not found" });
+    if (!(await canReviewEntry(req, entry))) return res.status(403).json({ isOk: false, message: NOT_YOUR_PROCESS });
     if (!entry.review) return res.status(409).json({ isOk: false, message: NO_REVIEW });
     if (req.body.flaggedAt && new Date(req.body.flaggedAt).getTime() !== new Date(entry.review.flaggedAt).getTime()) {
       return res.status(409).json({ isOk: false, message: EDITED });
@@ -246,7 +257,7 @@ exports.decide = async (req, res) => {
 // the entry is unlocked for another 24 hours from now, so someone who comes back
 // after the first window (or after the 24-hour lock closed it again) can
 // still correct it. Only while the entry is still rejected, and only for who last
-// saved it (the person the notification went to) or a Full access user.
+// saved it (the person the notification went to) or one of its reviewers.
 exports.reopen = async (req, res) => {
   try {
     const { sheet, id } = req.params;
@@ -258,7 +269,7 @@ exports.reopen = async (req, res) => {
       return res.status(409).json({ isOk: false, message: "This entry isn't waiting for a correction" });
     }
     const mine = entry.updatedBy && String(entry.updatedBy) === String(req.user._id);
-    if (!mine && !(await isAdminUser(req))) {
+    if (!mine && !(await canReviewEntry(req, entry))) {
       return res.status(403).json({ isOk: false, message: "Only the person who saved this entry can reopen it" });
     }
     const unlockedUntil = new Date(Date.now() + FIX_WINDOW_MS);
@@ -272,7 +283,7 @@ exports.reopen = async (req, res) => {
   }
 };
 
-// PUT /oee-review/:sheet/:id/shift — Full access only. A change to a process's
+// PUT /oee-review/:sheet/:id/shift — reviewers only. A change to a process's
 // Operator Planned Shift only reaches entries made after it; this is the
 // separate, deliberate way to bring one earlier entry (saved on the old shift,
 // say by mistake) onto the process's CURRENT shift. The hours are never typed
@@ -287,6 +298,7 @@ exports.applyShift = async (req, res) => {
     if (!Model || !mongoose.isValidObjectId(id)) return res.status(400).json({ isOk: false, message: "Invalid entry" });
     const entry = await Model.findById(id).lean();
     if (!entry) return res.status(404).json({ isOk: false, message: "Entry not found" });
+    if (!(await canReviewEntry(req, entry))) return res.status(403).json({ isOk: false, message: NOT_YOUR_PROCESS });
 
     const typed = entry.plannedOperatorShiftHours;
     if (typed === undefined || typed === null || !Number.isFinite(Number(typed))) {
@@ -343,10 +355,11 @@ exports.applyShift = async (req, res) => {
 
 // GET /oee-review/logs?[entity=<id>][&entityType=entry|process][&sheet=][&action=][&skip&limit]
 // The audit log, newest first — one entry's or process's whole history when
-// `entity` is given.
+// `entity` is given. An approver sees their own processes' rows only.
 exports.listLogs = async (req, res) => {
   try {
-    const query = {};
+    const scope = await reviewScopeOf(req);
+    const query = scope.isAdmin ? {} : await approverLogFilter(scope.processIds);
     if (req.query.entity) {
       if (!mongoose.isValidObjectId(req.query.entity)) return res.status(400).json({ isOk: false, message: "Invalid entity" });
       query.entity = req.query.entity;

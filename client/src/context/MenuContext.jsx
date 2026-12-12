@@ -3,6 +3,42 @@ import { useLocation } from "react-router-dom";
 import { getCurrentUser } from "../api/auth.api";
 import { getMenusByGroups } from "../api/menus.api";
 import { getOperatorRolesByRoleId } from "../api/operatorRoles.api";
+import { getReviewAccess } from "../api/oeeReview.api";
+
+// A process's OEE review approver (picked in Process Master) gets the OEE
+// Review page on their own — the sidebar entry and the page itself — without
+// a Manage Role tick: the page's menu is added to their role's view list here,
+// so filterMenusByPermission, getPermissionsForMenu and the PageGuard all see it.
+const REVIEW_PAGE = "/production/oee-review";
+const findReviewMenuId = (menuGroups) => {
+    const tail = (u) => String(u || "").split("?")[0].replace(/\/+$/, "").replace(/^\/[^/]+/, "");
+    const inMenus = (menus) => {
+        for (const m of menus || []) {
+            if (tail(m.url) === REVIEW_PAGE) return m.id;
+            const inChild = inMenus(m.children);
+            if (inChild) return inChild;
+        }
+        return null;
+    };
+    for (const g of menuGroups || []) {
+        if (g.isLink && tail(g.url) === REVIEW_PAGE) return g.groupId;
+        const id = inMenus(g.menus);
+        if (id) return id;
+    }
+    return null;
+};
+export const withReviewMenu = (roles, menuGroups, canReview) => {
+    const menuId = canReview ? findReviewMenuId(menuGroups) : null;
+    if (!menuId) return roles;
+    // Manage Role keeps a row per menu even when unticked, so the page's own
+    // row (if any) is switched on rather than a second one added behind it.
+    const list = roles || [];
+    const mine = (r) => r.menuId === menuId || r.menuGroupId === menuId;
+    if (list.some((r) => mine(r) && r.view)) return list;
+    return list.some(mine)
+        ? list.map((r) => (mine(r) ? { ...r, view: true } : r))
+        : [...list, { menuId, menuGroupId: menuId, view: true, create: false, edit: false, delete: false }];
+};
 import { AuthContext } from "./AuthContext";
 
 const MenuContext = createContext();
@@ -69,10 +105,10 @@ const MenuProvider = ({ children }) => {
 
             const response = await getOperatorRolesByRoleId(roleId);
 
-            if (response.data.isOk) {
-                setOperatorRoles(response.data.data[0]);
-                return response.data.data[0];
-            }
+            // Not stored here: fetchMenus stores it once it has added the OEE
+            // Review page for an approver (two overlapping loads must not
+            // overwrite that with the raw list).
+            if (response.data.isOk) return response.data.data[0];
 
             return null;
         } catch (error) {
@@ -150,8 +186,11 @@ const MenuProvider = ({ children }) => {
                 }
                 // If not admin, filter menus based on operator roles
                 else if (employeeRoleId) {
-                    const rolesData = await fetchOperatorRoles(employeeRoleId);
+                    let rolesData = await fetchOperatorRoles(employeeRoleId);
                     if (rolesData && rolesData.roles) {
+                        const access = await getReviewAccess().then((r) => r?.data?.data).catch(() => null);
+                        rolesData = { ...rolesData, roles: withReviewMenu(rolesData.roles, menuGroups, !!access?.canReview) };
+                        setOperatorRoles(rolesData);
                         const filteredMenus = filterMenusByPermission(menuGroups, rolesData.roles);
                         setMenuData(filteredMenus);
                         setMenuCache(prev => ({
@@ -160,6 +199,7 @@ const MenuProvider = ({ children }) => {
                             timestamp: now
                         }));
                     } else {
+                        setOperatorRoles(rolesData);
                         setMenuData([]);
                     }
                 }

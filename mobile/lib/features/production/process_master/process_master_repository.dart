@@ -18,6 +18,22 @@ class MenuChoice {
   final String label;
 }
 
+/// One pick in the OEE review approver list: `role:<id>` or `op:<id>`.
+class ApproverChoice {
+  const ApproverChoice(this.key, this.name, {this.username = ''});
+  final String key;
+  final String name;
+  final String username;
+  String get label => username.isNotEmpty ? '$name ($username)' : name;
+}
+
+class ApproverOptions {
+  const ApproverOptions({required this.canSet, this.roles = const [], this.operators = const []});
+  final bool canSet;
+  final List<ApproverChoice> roles;
+  final List<ApproverChoice> operators;
+}
+
 /// Everything Process Master reads or writes (port of client/src/api/processes.api.js
 /// plus the machine / menu lists the form needs).
 class ProcessMasterRepository {
@@ -89,7 +105,23 @@ class ProcessMasterRepository {
   }
 
   /// Admin / Super Admin (may change the Operator Planned Shift).
-  Future<bool> canSetShift() => const ReviewAccessRepository().canReview();
+  Future<bool> canSetShift() => const ReviewAccessRepository().isFullAccess();
+
+  /// The roles and people an Admin picks a process's OEE review approvers
+  /// from (`GET /processes/shift-access`); `canSet` false → read-only form.
+  Future<ApproverOptions> approverOptions() async {
+    try {
+      final d = asMap(await Api.get(Endpoints.shiftAccess));
+      List<ApproverChoice> list(Object? v, String prefix) => [
+        if (v is List)
+          for (final x in v)
+            if (x is Map) ApproverChoice('$prefix${x['_id']}', '${x['name'] ?? ''}', username: '${x['username'] ?? ''}'),
+      ];
+      return ApproverOptions(canSet: d['canSetApprovers'] == true, roles: list(d['roles'], 'role:'), operators: list(d['operators'], 'op:'));
+    } catch (_) {
+      return const ApproverOptions(canSet: false);
+    }
+  }
 
   String? _message(Json res) {
     final m = res['message'];

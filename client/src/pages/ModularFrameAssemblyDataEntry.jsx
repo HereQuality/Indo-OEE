@@ -212,8 +212,9 @@ const ModularFrameAssemblyDataEntry = () => {
   const toast = useAlert();
   const { currentPagePermissions, isAdmin: isSuperAdmin } = useContext(MenuContext) || {};
   // Super Admin or a Full access role — the people who can unlock a locked entry.
-  const { canReview } = useReviewAccess();
-  const isAdmin = !!isSuperAdmin || canReview;
+  // Full access (not a process's OEE review approver, who gets no entry-page powers).
+  const { isAdmin: fullAccess } = useReviewAccess();
+  const isAdmin = !!isSuperAdmin || fullAccess;
   const canCreate = currentPagePermissions ? !!currentPagePermissions.create : true;
   const canEdit = currentPagePermissions ? !!currentPagePermissions.edit : true;
   const canDelete = currentPagePermissions ? !!currentPagePermissions.delete : true;

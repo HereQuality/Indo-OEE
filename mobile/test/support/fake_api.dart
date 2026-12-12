@@ -56,7 +56,7 @@ class FakeApi implements HttpClientAdapter {
     dio.transformer = SyncTransformer();
     // Every data entry screen asks this on open (Full access → never locked);
     // a test registers its own answer to say yes.
-    f.on('GET', '/api/v1/oee-review/access', (_) => {'isOk': true, 'canReview': false});
+    f.on('GET', '/api/v1/oee-review/access', (_) => {'isOk': true, 'canReview': false, 'isAdmin': false});
     // Data entry sheets ask for "Not running" marks of the days they show.
     f.on('GET', '/api/v1/machine-day-status', (_) => {'isOk': true, 'data': []});
     f.on('GET', '/api/v1/machine-day-status/reasons', (_) => {'isOk': true, 'data': []});

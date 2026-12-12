@@ -59,6 +59,9 @@ class Endpoints {
   static const processes = '$v1/processes';
   static String processById(String id) => '$v1/processes/$id';
   static const processSearch = '$v1/processes/search';
+  // Who may lock / unlock the Planned Shift, and the roles / people an Admin picks
+  // a process's OEE review approvers from.
+  static const shiftAccess = '$v1/processes/shift-access';
   static const processEntries = '$v1/processes/entries';
   // The Efficiency Report (OEE) PDF for the dashboard's scope, and the same by mail.
   static const dashboardReportPdf = '$v1/processes/entries/report.pdf';

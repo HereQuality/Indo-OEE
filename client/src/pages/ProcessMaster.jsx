@@ -25,6 +25,12 @@ import { guardEscape } from "../utils/modalEscape";
 // The fewest Operator Planned Shift hours the server accepts (models/Process.js).
 const MIN_SHIFT_HOURS = 0.25;
 
+// "Role: Supervisor, Asha" — a process's OEE review approvers (reviewApproverNames from the server).
+export const approverText = (row) => {
+  const n = row?.reviewApproverNames || {};
+  return [...(n.roles || []).map((r) => `Role: ${r}`), ...(n.operators || [])].join(", ");
+};
+
 /**
  * Production > Processes.
  *
@@ -52,6 +58,9 @@ const initialState = {
   // at 12 h by default; unlocked, the hours set here. Admin / Super Admin only.
   plannedShiftLocked: true,
   plannedShiftHours: LOCKED_SHIFT_HOURS,
+  // Who approves this process's OEE reviews: operators by id, and whole roles.
+  reviewApproverIds: [],
+  reviewApproverRoleIds: [],
   isActive: true,
 };
 
@@ -60,7 +69,9 @@ const ProcessMaster = () => {
   const { currentPagePermissions = { read: true, write: true, edit: true, delete: true }, isAdmin } = useContext(MenuContext) || {};
   // Admin / Super Admin — the only ones who may change the Operator Planned Shift.
   // Who may lock / unlock the Planned Shift: the Super Admin picks them (list below).
-  const [shiftAccess, setShiftAccessState] = useState({ canChange: false, isSuperAdmin: false, configured: true, operators: [], roles: [], selected: [], selectedRoles: [] });
+  const [shiftAccess, setShiftAccessState] = useState({ canChange: false, isSuperAdmin: false, canSetApprovers: false, configured: true, operators: [], roles: [], selected: [], selectedRoles: [] });
+  // The saved approvers by name — what a non-admin (who can't list people) sees.
+  const [approverNames, setApproverNames] = useState({ operators: [], roles: [] });
   const [shiftPick, setShiftPick] = useState([]);
   const [savingAccess, setSavingAccess] = useState(false);
   const canSetShift = shiftAccess.canChange;
@@ -75,7 +86,7 @@ const ProcessMaster = () => {
     getShiftAccess()
       .then((res) => {
         const d = res?.data?.data || {};
-        setShiftAccessState({ canChange: !!d.canChange, isSuperAdmin: !!d.isSuperAdmin, configured: d.configured !== false, operators: d.operators || [], roles: d.roles || [], selected: d.selected || [], selectedRoles: d.selectedRoles || [] });
+        setShiftAccessState({ canChange: !!d.canChange, isSuperAdmin: !!d.isSuperAdmin, canSetApprovers: !!d.canSetApprovers, configured: d.configured !== false, operators: d.operators || [], roles: d.roles || [], selected: d.selected || [], selectedRoles: d.selectedRoles || [] });
         setShiftPick([...(d.selectedRoles || []).map((id) => `role:${id}`), ...(d.selected || []).map((id) => `op:${id}`)]);
       })
       .catch(() => {});
@@ -174,6 +185,7 @@ const ProcessMaster = () => {
 
   const openAdd = () => {
     setValues(initialState);
+    setApproverNames({ operators: [], roles: [] });
     setIsSubmit(false);
     setFormErrors({});
     setModalMode("add");
@@ -198,8 +210,11 @@ const ProcessMaster = () => {
           dataEntryMenuLabel: p.dataEntryMenuLabel || "",
           plannedShiftLocked: p.plannedShiftLocked !== false,
           plannedShiftHours: p.plannedShiftHours ?? LOCKED_SHIFT_HOURS,
+          reviewApproverIds: (p.reviewApprovers?.operators || []).map(String),
+          reviewApproverRoleIds: (p.reviewApprovers?.roles || []).map(String),
           isActive: p.isActive,
         });
+        setApproverNames({ operators: p.reviewApproverNames?.operators || [], roles: p.reviewApproverNames?.roles || [] });
       })
       .catch(() => toast.error("Failed to fetch process details"))
       .finally(() => setIsLoading(false));
@@ -217,6 +232,11 @@ const ProcessMaster = () => {
     if (!v.processName.trim()) errors.processName = "Process name is required!";
     else if (v.processName.length > 40) errors.processName = "Process name must not exceed 40 characters";
     if (v.description && v.description.length > 200) errors.description = "Description must not exceed 200 characters";
+    // Compulsory — but only someone who can pick is held to it; anyone else
+    // doesn't send the list, and the process keeps what it has.
+    if (shiftAccess.canSetApprovers && !(v.reviewApproverIds || []).length && !(v.reviewApproverRoleIds || []).length) {
+      errors.reviewApprovers = "Pick at least one OEE Review approver / higher authority";
+    }
     if (v.plannedShiftLocked) {
       const h = Number(v.plannedShiftHours);
       if (v.plannedShiftHours === "" || !Number.isFinite(h) || h < MIN_SHIFT_HOURS || h > 24) {
@@ -233,6 +253,8 @@ const ProcessMaster = () => {
 
   const payload = () => ({
     ...values,
+    // Only someone who can pick the approvers sends them (the server rejects an empty list).
+    ...(shiftAccess.canSetApprovers ? {} : { reviewApproverIds: undefined, reviewApproverRoleIds: undefined }),
     processName: values.processName.trim(),
     plannedShiftLocked: values.plannedShiftLocked !== false,
     plannedShiftHours: values.plannedShiftHours === "" ? LOCKED_SHIFT_HOURS : Number(values.plannedShiftHours),
@@ -376,6 +398,16 @@ const ProcessMaster = () => {
         ]
       : []),
     {
+      name: "OEE Review approver",
+      selector: (row) => approverText(row),
+      cell: (row) => {
+        const t = approverText(row);
+        return t ? <span>{t}</span> : <span className="text-warning-emphasis fw-semibold">Not picked yet</span>;
+      },
+      minWidth: "180px",
+      wrap: true,
+    },
+    {
       name: "Planned Shift",
       selector: (row) => (row.plannedShiftLocked === false ? "Unlocked · manual" : `Locked · ${row.plannedShiftHours ?? LOCKED_SHIFT_HOURS} hr`),
       minWidth: "140px",
@@ -512,6 +544,46 @@ const ProcessMaster = () => {
               <div className="text-muted small mt-1">
                 The existing sidebar page where this process's own entries get typed in — that page then scopes
                 itself to this process's machines instead of offering every process's.
+              </div>
+            </div>
+
+            <div className="mb-3" data-testid="review-approvers">
+              <Label className="mb-1">
+                OEE Review approver / higher authority <span className="text-danger">*</span>
+              </Label>
+              {shiftAccess.canSetApprovers ? (
+                <Select
+                  isMulti
+                  classNamePrefix="select"
+                  options={shiftAccessOptions}
+                  value={shiftAccessOptions
+                    .flatMap((g) => g.options)
+                    .filter((o) => (o.value.startsWith("op:") ? values.reviewApproverIds.includes(o.value.slice(3)) : values.reviewApproverRoleIds.includes(o.value.slice(5))))}
+                  onChange={(picked) =>
+                    setValues({
+                      ...values,
+                      reviewApproverIds: (picked || []).filter((o) => o.value.startsWith("op:")).map((o) => o.value.slice(3)),
+                      reviewApproverRoleIds: (picked || []).filter((o) => o.value.startsWith("role:")).map((o) => o.value.slice(5)),
+                    })
+                  }
+                  placeholder="Select roles or people…"
+                  noOptionsMessage={() => "Nothing to pick"}
+                  closeMenuOnSelect={false}
+                />
+              ) : (
+                <Input
+                  type="text"
+                  disabled
+                  value={[...approverNames.roles.map((r) => `Role: ${r}`), ...approverNames.operators].join(", ") || "Super Admin and Full access users only"}
+                />
+              )}
+              {formErrors.reviewApprovers && <div className="text-danger small mt-1">{formErrors.reviewApprovers}</div>}
+              <div className="text-muted small mt-1">
+                Compulsory. Every entry of this process that goes to OEE Review (Availability, Performance, Quality or an OEE figure above 100%, or at
+                50% and under) — whoever fills it in — goes to the people picked here: they see it on their OEE Review page, get the "review
+                needed" notification, and approve or reject it. The page opens for them on its own, with no Manage Role tick needed. Super Admin
+                and Full access users review every process anyway.
+                {!shiftAccess.canSetApprovers && " Only a Full access user or Super Admin can change this."}
               </div>
             </div>
 

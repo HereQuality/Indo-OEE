@@ -375,6 +375,12 @@ class _ProcessCard extends StatelessWidget {
                       ),
               ),
             ],
+            line(
+              'OEE Review approver',
+              approverNamesText(row).isEmpty
+                  ? Text('Not picked yet', style: TextStyle(color: s.error, fontWeight: FontWeight.w600))
+                  : Text(approverNamesText(row)),
+            ),
             line('Planned Shift', Text(plannedShiftText(row))),
             if (canEdit || canDelete)
               Align(

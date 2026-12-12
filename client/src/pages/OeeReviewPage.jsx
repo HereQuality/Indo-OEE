@@ -15,7 +15,8 @@ import AuditLogTab from "../Components/OeeReview/AuditLogTab";
  * the Audit log tab is the permanent record of every entry change, flag,
  * decision, unlock and process setting change.
  *
- * Anyone else gets a plain "Admin only" card — and no data is requested,
+ * A process's OEE review approvers (picked in Process Master) get the same desk
+ * for that process's entries only. Anyone else gets a plain "not allowed" card — and no data is requested,
  * since the server would refuse it anyway.
  */
 
@@ -26,7 +27,9 @@ const TABS = [
 
 const OeeReviewPage = () => {
   const { roleSlug } = useParams();
-  const { canReview, loading } = useReviewAccess();
+  const { canReview, isAdmin, processes, loading } = useReviewAccess();
+  // An approver's desk covers only the processes they were picked for.
+  const scopeText = !loading && canReview && !isAdmin && processes.length ? `You are the OEE review approver of: ${processes.map((p) => p.processName).join(", ")}.` : "";
   const [tab, setTab] = useState("reviews");
 
   useEffect(() => {
@@ -45,6 +48,7 @@ const OeeReviewPage = () => {
                     <div style={{ minWidth: 0 }}>
                       <h5 className="mb-0 fs-6 fw-semibold">OEE Review</h5>
                       <div className="text-muted small">Entries with Availability, Performance, Quality or an OEE figure above 100% or at 50% and under, and the audit log.</div>
+                      {scopeText && <div className="small fw-semibold text-primary" data-testid="review-scope">{scopeText}</div>}
                     </div>
                     {!loading && canReview && (
                       <ul className="nav nav-pills gap-1 mb-0" role="tablist">
@@ -78,9 +82,9 @@ const OeeReviewPage = () => {
                       >
                         <ShieldAlert size={28} />
                       </div>
-                      <h6 className="fw-semibold mb-1">Only a Super Admin or a Full access user can review entries</h6>
+                      <h6 className="fw-semibold mb-1">Only a Super Admin, a Full access user or a process's OEE review approver can review entries</h6>
                       <p className="text-muted small mb-0">
-                        Entries that go above 100%, or down to 50% and under, are still saved and flagged — an administrator will take the decision here.
+                        Entries that go above 100%, or down to 50% and under, are still saved and flagged — an administrator, or the approver picked for the process in Production › Processes, will take the decision here.
                       </p>
                     </div>
                   ) : tab === "audit" ? (

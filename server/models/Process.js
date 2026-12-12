@@ -74,6 +74,16 @@ const ProcessSchema = new mongoose.Schema(
       max: [24, "Planned shift can't be more than 24 hours"],
       default: 12,
     },
+    // Who reviews this process's entries that are held for OEE Review (a figure
+    // above 100% or at 50% and under) — its approvers / higher authority, picked
+    // in Process Master by an Admin: operators by name, or whole roles. They see
+    // and decide only this process's held entries on the OEE Review page and get
+    // its "review needed" notifications; Super Admin and Full access users keep
+    // seeing every process (utils/reviewAccess.js).
+    reviewApprovers: {
+      operators: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Operator" }], default: [] },
+      roles: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "RoleMaster" }], default: [] },
+    },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true },

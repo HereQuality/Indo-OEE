@@ -108,7 +108,7 @@ void main() {
               },
             ],
           });
-      api.on('GET', '/api/v1/oee-review/access', (_) => {'isOk': true, 'data': {'canReview': canReview}});
+      api.on('GET', '/api/v1/oee-review/access', (_) => {'isOk': true, 'data': {'canReview': canReview, 'isAdmin': canReview}});
       api.list('/api/v1/machines', machines);
       api.list('/api/v1/processes', [
         {'_id': 'p1'},
@@ -220,12 +220,12 @@ void main() {
       await t.tap(find.byKey(const ValueKey('process/add')));
       await t.pumpAndSettle();
       await t.enterText(find.byKey(const ValueKey('process/name')), 'A');
-      await t.ensureVisible(find.byKey(const ValueKey('process/shift-hours')));
+      await t.scrollUntilVisible(find.byKey(const ValueKey('process/shift-hours')), 200, scrollable: find.byType(Scrollable).first);
       await t.enterText(find.byKey(const ValueKey('process/shift-hours')), '25');
       await t.tap(find.byKey(const ValueKey('process/save')));
       await t.pumpAndSettle();
       expect(find.text('Shift hours must be more than 0 and at most 24'), findsOneWidget);
-      await t.ensureVisible(find.byKey(const ValueKey('process/shift-8')));
+      await t.scrollUntilVisible(find.byKey(const ValueKey('process/shift-8')), 200, scrollable: find.byType(Scrollable).first);
       await t.tap(find.byKey(const ValueKey('process/shift-8')));
       await t.pumpAndSettle();
       expect(find.text('Shift hours must be more than 0 and at most 24'), findsNothing);
@@ -247,6 +247,8 @@ void main() {
       await t.scrollUntilVisible(find.byKey(const ValueKey('process/dashboard-summary')), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('2 KPI tiles · 1 graphs'), findsOneWidget);
       await t.scrollUntilVisible(find.byKey(const ValueKey('process/machines')), -200, scrollable: find.byType(Scrollable).first);
+      await t.ensureVisible(find.byKey(const ValueKey('process/machines')));
+      await t.pumpAndSettle();
 
       await t.tap(find.byKey(const ValueKey('process/machines')));
       await t.pumpAndSettle();
@@ -279,7 +281,7 @@ void main() {
       await pumpScreen(t, const ProcessMasterScreen(), user: testUser(superAdmin: false), perms: PagePerms.all);
       await t.tap(find.byKey(const ValueKey('process/edit/p1')));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const ValueKey('process/shift')));
+      await t.scrollUntilVisible(find.byKey(const ValueKey('process/shift')), 200, scrollable: find.byType(Scrollable).first);
       expect(find.byKey(const ValueKey('process/shift-lock')), findsNothing);
       expect(find.byKey(const ValueKey('process/shift-hours')), findsNothing);
       expect(find.text('Locked · 7.5 hr'), findsOneWidget);

@@ -58,8 +58,8 @@ const OperatorRoles = () => {
 
   const { menuData: contextMenuData, currentPagePermissions, isAdmin: isSuperAdmin } = useContext(MenuContext);
   // Ticking Full access is itself a Full access power (the server refuses anyone else).
-  const { canReview } = useReviewAccess();
-  const canGrantFullAccess = !!isSuperAdmin || canReview;
+  const { isAdmin: myFullAccess } = useReviewAccess();
+  const canGrantFullAccess = !!isSuperAdmin || myFullAccess;
   const { isDarkMode } = useContext(ThemeContext);
   const canWrite = !!(currentPagePermissions?.create || currentPagePermissions?.edit || currentPagePermissions?.delete);
 

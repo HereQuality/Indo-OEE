@@ -79,7 +79,7 @@ class _ProductionSheetScreenState extends State<ProductionSheetScreen> with Auto
   void initState() {
     super.initState();
     unawaited(_c.start());
-    unawaited(const ReviewAccessRepository().canReview().then((v) {
+    unawaited(const ReviewAccessRepository().isFullAccess().then((v) {
       if (mounted && v != _fullAccess) setState(() => _fullAccess = v);
     }));
     _tableV.addListener(_onTableScroll);

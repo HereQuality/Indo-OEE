@@ -1,6 +1,6 @@
 const express = require("express");
 const { protect, authorize } = require("../middlewares/auth.middleware");
-const { requireAdmin } = require("../utils/adminAccess");
+const { requireReviewer } = require("../utils/reviewAccess");
 const { getAccess, listReviews, decide, reopen, applyShift, listLogs } = require("../controllers/oeeReview.controller");
 
 const router = express.Router();
@@ -8,14 +8,16 @@ const router = express.Router();
 router.use(protect);
 router.use(authorize("SuperAdmin", "Operator"));
 
-// Anyone logged in may ask whether they can review; everything else is Admin / Super Admin only.
+// Anyone logged in may ask whether they can review; everything else is for a
+// reviewer — Admin / Super Admin, or a process's OEE review approver (who is
+// then held to that process's entries inside each handler).
 router.get("/access", getAccess);
-router.get("/", requireAdmin, listReviews);
-router.get("/logs", requireAdmin, listLogs);
-router.put("/:sheet/:id", requireAdmin, decide);
-// Whoever saved a rejected entry (checked in the handler), or a Full access user.
+router.get("/", requireReviewer, listReviews);
+router.get("/logs", requireReviewer, listLogs);
+router.put("/:sheet/:id", requireReviewer, decide);
+// Whoever saved a rejected entry (checked in the handler), or one of its reviewers.
 router.put("/:sheet/:id/reopen", reopen);
 // Bring one earlier entry onto the process's current Planned Operator Shift.
-router.put("/:sheet/:id/shift", requireAdmin, applyShift);
+router.put("/:sheet/:id/shift", requireReviewer, applyShift);
 
 module.exports = router;

@@ -47,6 +47,8 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
   List<Json> _machines = const [];
   List<Json> _activeProcesses = const [];
   List<MenuChoice> _menus = const [];
+  ApproverOptions _approvers = const ApproverOptions(canSet: false);
+  String _approverNames = '';
 
   final _name = TextEditingController();
   final _description = TextEditingController();
@@ -79,12 +81,17 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
         widget.repo.activeProcesses(),
         if (widget.isAdmin) widget.repo.menuChoices() else Future.value(const <MenuChoice>[]),
         if (_editing) widget.repo.byId(widget.processId!) else Future.value(<String, dynamic>{}),
+        widget.repo.approverOptions(),
       ]);
       if (!mounted) return;
       _machines = (results[0] as List).cast<Json>();
       _activeProcesses = (results[1] as List).cast<Json>();
       _menus = (results[2] as List).cast<MenuChoice>();
-      if (_editing) _v = valuesFromProcess(results[3] as Json);
+      if (_editing) {
+        _v = valuesFromProcess(results[3] as Json);
+        _approverNames = approverNamesText(results[3] as Json);
+      }
+      _approvers = results[4] as ApproverOptions;
       _name.text = '${_v['processName']}';
       _description.text = '${_v['description']}';
       _hours.text = '${_v['plannedShiftHours']}';
@@ -108,6 +115,8 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
     if (_saving) return;
     FocusScope.of(context).unfocus();
     final errors = validateProcess(_v);
+    // Only someone who can pick the approvers is held to the compulsory field.
+    if (!_approvers.canSet) errors.remove('reviewApprovers');
     setState(() {
       _errors = errors;
       _submitted = true;
@@ -116,6 +125,11 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
     setState(() => _saving = true);
     try {
       final body = processPayload(_v);
+      if (!_approvers.canSet) {
+        // The process keeps its approvers; the server rejects an empty list.
+        body.remove('reviewApproverIds');
+        body.remove('reviewApproverRoleIds');
+      }
       if (_editing) {
         await widget.repo.update(widget.processId!, body);
       } else {
@@ -158,6 +172,21 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
     final url = r.value ?? '';
     final label = url.isEmpty ? '' : _menus.firstWhere((m) => m.url == url).label;
     setState(() => _v = {..._v, 'dataEntryMenu': url, 'dataEntryMenuLabel': label});
+  }
+
+  Future<void> _pickApprovers() async {
+    final picked = await showMultiPicker(
+      context,
+      title: 'OEE Review approver / higher authority',
+      options: [
+        for (final r in _approvers.roles) PickOption<String>(r.key, 'Role: ${r.label}'),
+        for (final o in _approvers.operators) PickOption<String>(o.key, o.label),
+      ],
+      selected: approverKeys(_v),
+      emptyMessage: 'Nothing to pick',
+      searchHint: 'Search roles or people',
+    );
+    if (picked != null) setState(() => _v = withApproverKeys(_v, picked));
   }
 
   Future<void> _customize() => showCustomizeSheet(
@@ -273,6 +302,8 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
                     "The existing sidebar page where this process's own entries get typed in — that page then scopes itself to this process's machines instead of offering every process's.",
                   ),
                   const SizedBox(height: 16),
+                  _approversField(context),
+                  const SizedBox(height: 16),
                   _plannedShiftCard(context),
                   if (widget.isAdmin) ...[
                     const SizedBox(height: 16),
@@ -338,6 +369,59 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
     padding: const EdgeInsets.only(top: 6),
     child: Text(text, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
   );
+
+  // Web ProcessMaster.jsx "OEE Review approver / higher authority": a picker of
+  // roles and people for an Admin, the saved names read-only for anyone else.
+  Widget _approversField(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final keys = approverKeys(_v);
+    final byKey = {for (final c in [..._approvers.roles, ..._approvers.operators]) c.key: c};
+    final labels = [
+      for (final k in keys)
+        if (byKey[k] != null) k.startsWith('role:') ? 'Role: ${byKey[k]!.name}' : byKey[k]!.name,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FieldLabel('OEE Review approver / higher authority', required: true),
+        const SizedBox(height: 6),
+        if (_approvers.canSet)
+          InkWell(
+            key: const ValueKey('process/approvers'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: _pickApprovers,
+            child: InputDecorator(
+              isEmpty: labels.isEmpty,
+              decoration: const InputDecoration(
+                hintText: 'Select roles or people…',
+                suffixIcon: Icon(Icons.keyboard_arrow_down_rounded),
+              ),
+              child: labels.isEmpty
+                  ? const SizedBox(height: 20)
+                  : Wrap(spacing: 6, runSpacing: 6, children: [for (final l in labels) _chip(context, l)]),
+            ),
+          )
+        else
+          InputDecorator(
+            key: const ValueKey('process/approvers-readonly'),
+            decoration: const InputDecoration(enabled: false),
+            child: Text(
+              _approverNames.isEmpty ? 'Super Admin and Full access users only' : _approverNames,
+              style: TextStyle(color: s.onSurfaceVariant),
+            ),
+          ),
+        if (_submitted && _approvers.canSet && _errors['reviewApprovers'] != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(_errors['reviewApprovers']!, style: TextStyle(color: s.error, fontSize: 12.5)),
+          ),
+        _note(
+          context,
+          "Compulsory. Every entry of this process that goes to OEE Review (Availability, Performance, Quality or an OEE figure above 100%, or at 50% and under) — whoever fills it in — goes to the people picked here: they see it on their OEE Review page, get the \"review needed\" notification, and approve or reject it. Super Admin and Full access users review every process anyway.${_approvers.canSet ? '' : ' Only a Full access user or Super Admin can change this.'}",
+        ),
+      ],
+    );
+  }
 
   Widget _plannedShiftCard(BuildContext context) {
     final s = Theme.of(context).colorScheme;
@@ -497,21 +581,23 @@ Future<List<String>?> showMultiPicker(
   required List<PickOption<String>> options,
   required List<String> selected,
   String emptyMessage = 'Nothing to choose from',
+  String searchHint = 'Search machines',
 }) {
   return showModalBottomSheet<List<String>>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) => _MultiPickerSheet(title: title, options: options, selected: selected, emptyMessage: emptyMessage),
+    builder: (ctx) => _MultiPickerSheet(title: title, options: options, selected: selected, emptyMessage: emptyMessage, searchHint: searchHint),
   );
 }
 
 class _MultiPickerSheet extends StatefulWidget {
-  const _MultiPickerSheet({required this.title, required this.options, required this.selected, required this.emptyMessage});
+  const _MultiPickerSheet({required this.title, required this.options, required this.selected, required this.emptyMessage, required this.searchHint});
   final String title;
   final List<PickOption<String>> options;
   final List<String> selected;
   final String emptyMessage;
+  final String searchHint;
 
   @override
   State<_MultiPickerSheet> createState() => _MultiPickerSheetState();
@@ -550,7 +636,7 @@ class _MultiPickerSheetState extends State<_MultiPickerSheet> {
                 child: TextField(
                   key: const ValueKey('multi-picker/search'),
                   onChanged: (v) => setState(() => _q = v),
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search machines'),
+                  decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: widget.searchHint),
                 ),
               ),
             Divider(height: 1, color: s.outlineVariant),

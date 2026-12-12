@@ -2,6 +2,7 @@ const MenuMaster = require("../models/MenuMaster");
 const MenuGroupMaster = require("../models/MenuGroupMaster");
 const OperatorRoles = require("../models/OperatorRoles");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
+const { reviewScopeOf } = require("../utils/reviewAccess");
 
 // The audit trail's view of a menu: its group and parent by name.
 const MENU_FIELDS = { menuName: "Menu", menuGroup: "Menu Group", menuUrl: "URL", sequence: "Sequence", isActive: "Active", isParent: "Is a parent", parentMenu: "Parent menu", icon: "Icon" };
@@ -255,6 +256,9 @@ exports.listMenuMasterByParams = async (req, res) => {
   }
 };
 
+// The OEE Review page's URL, however it is prefixed ("/hqepl/production/oee-review").
+const REVIEW_PAGE_RE = /\/production\/oee-review\/?$/;
+
 exports.getMenuByGroups = async (req, res) => {
   try {
     // SuperAdmin authors the global menu tree, so they always see
@@ -281,6 +285,18 @@ exports.getMenuByGroups = async (req, res) => {
       });
 
       allowedMenuIds = readableMenuIds;
+
+      // A process's OEE review approver (Process.reviewApprovers, picked in
+      // Process Master) gets the OEE Review page on their own, with no Manage
+      // Role tick — the held entries of their process go to them there.
+      if ((await reviewScopeOf(req)).canReview) {
+        const [reviewMenus, reviewGroups] = await Promise.all([
+          MenuMaster.find({ menuUrl: REVIEW_PAGE_RE, isActive: true }).select("_id").lean(),
+          MenuGroupMaster.find({ menuUrl: REVIEW_PAGE_RE, isLink: true }).select("_id").lean(),
+        ]);
+        reviewMenus.forEach((m) => readableMenuIds.add(String(m._id)));
+        reviewGroups.forEach((g) => readableGroupIds.add(String(g._id)));
+      }
     }
 
     const isAllowed = (menuId) => !allowedMenuIds || allowedMenuIds.has(menuId.toString());

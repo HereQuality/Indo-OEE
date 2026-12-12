@@ -22,7 +22,8 @@ const MfdEntry = require("../models/MfdEntry");
 const MfaEntry = require("../models/MfaEntry");
 const { sortMachines } = require("../utils/machineOrder");
 const { machineNamesFor } = require("../utils/machineNames");
-const { actorOf } = require("../utils/adminAccess");
+const { actorOf, isAdminUser } = require("../utils/adminAccess");
+const { approverNames } = require("../utils/reviewAccess");
 const { canChangeShift, validOperatorIds } = require("../utils/shiftAccess");
 const ShiftLockAccess = require("../models/ShiftLockAccess");
 const Operator = require("../models/Operator");
@@ -96,6 +97,48 @@ const shiftChangeError = async (req, current, next) => {
   return { changed, before, after };
 };
 
+// Who reviews this process's held entries (Process.reviewApprovers) — picked
+// by an Admin / Super Admin, and compulsory. The form sends `reviewApproverIds`
+// (operators) and `reviewApproverRoleIds`; leaving both out (a form that may
+// not pick them, an older app) leaves the list alone. Anyone may still save
+// the rest of the process as long as the list they send back is what's there.
+const pickApprovers = ({ reviewApproverIds, reviewApproverRoleIds }) => {
+  if (reviewApproverIds === undefined && reviewApproverRoleIds === undefined) return { approvers: null };
+  const operators = reviewApproverIds ?? [];
+  const roles = reviewApproverRoleIds ?? [];
+  if (!validOperatorIds(operators)) return { error: "Invalid approver list" };
+  if (!validOperatorIds(roles)) return { error: "Invalid approver role list" };
+  // Compulsory: every process has someone its held entries go to.
+  if (!operators.length && !roles.length) return { error: "Pick at least one OEE Review approver / higher authority for this process" };
+  return { approvers: { operators: [...new Set(operators.map(String))], roles: [...new Set(roles.map(String))] } };
+};
+const sameIds = (a = [], b = []) => a.length === b.length && [...a].map(String).sort().every((id, i) => id === [...b].map(String).sort()[i]);
+const approverChangeError = async (req, current, approvers) => {
+  if (!approvers) return { changed: false };
+  const before = { operators: (current?.reviewApprovers?.operators || []).map(String), roles: (current?.reviewApprovers?.roles || []).map(String) };
+  const changed = !sameIds(before.operators, approvers.operators) || !sameIds(before.roles, approvers.roles);
+  if (changed && !(await isAdminUser(req))) {
+    return { status: 403, message: "Only a Full Access user or Super Admin can choose who approves this process's OEE reviews" };
+  }
+  return { changed, before };
+};
+const logApproverChange = async (req, process, before) => {
+  try {
+    const [from, to] = await Promise.all([approverNames(before), approverNames(process.reviewApprovers)]);
+    const text = (v) => [...v.roles.map((r) => `Role: ${r}`), ...v.operators].join(", ") || null;
+    await recordAudit({
+      req,
+      entityType: "process",
+      entity: process._id,
+      label: `Process · ${process.processName}`,
+      action: "setting",
+      changes: [{ field: "reviewApprovers", label: "OEE review approvers", from: text(from), to: text(to) }],
+    });
+  } catch (error) {
+    console.error("Error logging OEE review approvers:", error);
+  }
+};
+
 const logShiftChange = (req, process, before, after) =>
   recordAudit({
     req,
@@ -148,6 +191,26 @@ const machinesByProcess = async (processIds, onlyActive, withSequence = false) =
 
 const isSuperAdmin = (req) => req.user?.roleType === "SuperAdmin";
 
+// Each process's OEE review approvers by name (`reviewApproverNames`:
+// { operators, roles }) — for the table and for a form that can't list people.
+const withApproverNames = async (processes) => {
+  const opIds = [...new Set(processes.flatMap((p) => (p.reviewApprovers?.operators || []).map(String)))];
+  const roleIds = [...new Set(processes.flatMap((p) => (p.reviewApprovers?.roles || []).map(String)))];
+  const [ops, rls] = await Promise.all([
+    opIds.length ? Operator.find({ _id: { $in: opIds } }).select("employeeName").lean() : [],
+    roleIds.length ? RoleMaster.find({ _id: { $in: roleIds } }).select("roleName").lean() : [],
+  ]);
+  const opName = Object.fromEntries(ops.map((o) => [String(o._id), o.employeeName]));
+  const roleName = Object.fromEntries(rls.map((r) => [String(r._id), r.roleName]));
+  return processes.map((p) => ({
+    ...p,
+    reviewApproverNames: {
+      operators: (p.reviewApprovers?.operators || []).map((id) => opName[String(id)]).filter(Boolean).sort(),
+      roles: (p.reviewApprovers?.roles || []).map((id) => roleName[String(id)]).filter(Boolean).sort(),
+    },
+  }));
+};
+
 const withMachines = async (processes, onlyActive = false, withSequence = false) => {
   const map = await machinesByProcess(processes.map((p) => p._id), onlyActive, withSequence);
   return processes.map((p) => ({ ...p, machines: map[String(p._id)] || [] }));
@@ -168,10 +231,15 @@ exports.createProcess = async (req, res) => {
     // A new process starts locked at 12 hr; anything else needs Admin.
     const shift = await shiftChangeError(req, {}, setting);
     if (shift.status) return res.status(shift.status).json({ isOk: false, message: shift.message });
-    const process = await Process.create({ ...data, ...setting });
+    const { approvers, error: approverError } = pickApprovers(req.body);
+    if (approverError) return res.status(400).json({ isOk: false, message: approverError });
+    const approval = await approverChangeError(req, {}, approvers);
+    if (approval.status) return res.status(approval.status).json({ isOk: false, message: approval.message });
+    const process = await Process.create({ ...data, ...setting, ...(approvers ? { reviewApprovers: approvers } : {}) });
     if (machineIds) await syncMachines(process._id, machineIds);
     await auditProcess(req, "create", null, process);
     if (shift.changed) await logShiftChange(req, process, shift.before, shift.after);
+    if (approval.changed) await logApproverChange(req, process, approval.before);
     res.status(201).json({ isOk: true, data: process, message: "Process created successfully" });
   } catch (error) {
     console.error("Error creating process:", error);
@@ -196,11 +264,16 @@ exports.updateProcess = async (req, res) => {
     if (!current) return res.status(404).json({ isOk: false, message: "Process not found" });
     const shift = await shiftChangeError(req, current, setting);
     if (shift.status) return res.status(shift.status).json({ isOk: false, message: shift.message });
-    const process = await Process.findByIdAndUpdate(processId, { ...data, ...setting }, { new: true, runValidators: true });
+    const { approvers, error: approverError } = pickApprovers(req.body);
+    if (approverError) return res.status(400).json({ isOk: false, message: approverError });
+    const approval = await approverChangeError(req, current, approvers);
+    if (approval.status) return res.status(approval.status).json({ isOk: false, message: approval.message });
+    const process = await Process.findByIdAndUpdate(processId, { ...data, ...setting, ...(approvers ? { reviewApprovers: approvers } : {}) }, { new: true, runValidators: true });
     if (!process) return res.status(404).json({ isOk: false, message: "Process not found" });
     if (machineIds) await syncMachines(process._id, machineIds);
     await auditProcess(req, "update", current, process);
     if (shift.changed) await logShiftChange(req, process, shift.before, shift.after);
+    if (approval.changed) await logApproverChange(req, process, approval.before);
     res.status(200).json({ isOk: true, data: process, message: "Process updated successfully" });
   } catch (error) {
     console.error("Error updating process:", error);
@@ -246,7 +319,7 @@ exports.getProcessById = async (req, res) => {
   try {
     const process = await Process.findById(req.params.processId).lean();
     if (!process) return res.status(404).json({ isOk: false, message: "Process not found" });
-    const [data] = await withMachines([process], false, isSuperAdmin(req));
+    const [data] = await withApproverNames(await withMachines([process], false, isSuperAdmin(req)));
     res.status(200).json({ isOk: true, data });
   } catch (error) {
     console.error("Error fetching process:", error);
@@ -292,7 +365,7 @@ exports.listProcessByParams = async (req, res) => {
         .lean(),
     ]);
 
-    res.status(200).json({ isOk: true, data: [{ count: totalCount, data: await withMachines(processes, false, isSuperAdmin(req)) }] });
+    res.status(200).json({ isOk: true, data: [{ count: totalCount, data: await withApproverNames(await withMachines(processes, false, isSuperAdmin(req))) }] });
   } catch (error) {
     console.error("Error searching processes:", error);
     sendError(res, error);
@@ -474,14 +547,18 @@ exports.getDashboardEntries = async (req, res) => {
 };
 
 // GET /processes/shift-access — can I change the Planned Shift, and (Super Admin
-// only) who else may. The operator list is read fresh each time, so a newly
-// created operator shows up in the dropdown on its own.
+// only) who else may. An Admin / Super Admin also gets the roles and people
+// to pick a process's OEE review approvers from (canSetApprovers). The
+// operator list is read fresh each time, so a newly created operator shows up
+// in the dropdown on its own.
 exports.getShiftAccess = async (req, res) => {
   try {
     const canChange = await canChangeShift(req);
-    if (!isSuperAdmin(req)) return res.status(200).json({ isOk: true, data: { canChange, isSuperAdmin: false } });
+    const superAdmin = isSuperAdmin(req);
+    const canSetApprovers = superAdmin || (await isAdminUser(req));
+    if (!canSetApprovers) return res.status(200).json({ isOk: true, data: { canChange, isSuperAdmin: false, canSetApprovers: false } });
     const [setting, operators, roles] = await Promise.all([
-      ShiftLockAccess.findOne().select("operators roles").lean(),
+      superAdmin ? ShiftLockAccess.findOne().select("operators roles").lean() : null,
       Operator.find({ isActive: true }).select("employeeName username").sort({ employeeName: 1 }).lean(),
       RoleMaster.find({ isActive: { $ne: false } }).select("roleName").sort({ roleName: 1 }).lean(),
     ]);
@@ -489,10 +566,9 @@ exports.getShiftAccess = async (req, res) => {
       isOk: true,
       data: {
         canChange,
-        isSuperAdmin: true,
-        configured: !!setting,
-        selected: (setting?.operators || []).map(String),
-        selectedRoles: (setting?.roles || []).map(String),
+        isSuperAdmin: superAdmin,
+        canSetApprovers: true,
+        ...(superAdmin ? { configured: !!setting, selected: (setting?.operators || []).map(String), selectedRoles: (setting?.roles || []).map(String) } : {}),
         roles: roles.map((r) => ({ _id: String(r._id), name: r.roleName })),
         operators: operators.map((o) => ({ _id: String(o._id), name: o.employeeName, username: o.username })),
       },

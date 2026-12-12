@@ -26,12 +26,13 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 const chance = (p) => rnd() < p;
 
 // ── copied from ProcessMaster.jsx ──
-const initialState = { processName: "", description: "", machineIds: [], stats: DEFAULT_STATS, charts: DEFAULT_CHARTS, dataEntryMenu: "", dataEntryMenuLabel: "", plannedShiftLocked: true, plannedShiftHours: LOCKED_SHIFT_HOURS, isActive: true };
+const initialState = { processName: "", description: "", machineIds: [], stats: DEFAULT_STATS, charts: DEFAULT_CHARTS, dataEntryMenu: "", dataEntryMenuLabel: "", plannedShiftLocked: true, plannedShiftHours: LOCKED_SHIFT_HOURS, reviewApproverIds: [], reviewApproverRoleIds: [], isActive: true };
 const validate = (v) => {
   const errors = {};
   if (!v.processName.trim()) errors.processName = "Process name is required!";
   else if (v.processName.length > 40) errors.processName = "Process name must not exceed 40 characters";
   if (v.description && v.description.length > 200) errors.description = "Description must not exceed 200 characters";
+  if (!(v.reviewApproverIds || []).length && !(v.reviewApproverRoleIds || []).length) errors.reviewApprovers = "Pick at least one OEE Review approver / higher authority";
   if (v.plannedShiftLocked) {
     const h = Number(v.plannedShiftHours);
     if (v.plannedShiftHours === "" || !Number.isFinite(h) || h <= 0 || h > 24) errors.plannedShiftHours = "Shift hours must be more than 0 and at most 24";
@@ -54,6 +55,8 @@ const openEdit = (p) => ({
   dataEntryMenuLabel: p.dataEntryMenuLabel || "",
   plannedShiftLocked: p.plannedShiftLocked !== false,
   plannedShiftHours: p.plannedShiftHours ?? LOCKED_SHIFT_HOURS,
+  reviewApproverIds: (p.reviewApprovers?.operators || []).map(String),
+  reviewApproverRoleIds: (p.reviewApprovers?.roles || []).map(String),
   isActive: p.isActive,
 });
 const machineOptions = (machines, activeProcesses, here) => {
@@ -77,6 +80,8 @@ for (let i = 0; i < 400; i++) {
     description: pick(["", "d", "y".repeat(200), "y".repeat(201)]),
     plannedShiftLocked: chance(0.7),
     plannedShiftHours: hours(),
+    reviewApproverIds: chance(0.6) ? ["a1"] : [],
+    reviewApproverRoleIds: chance(0.3) ? ["r1"] : [],
   };
   validateCases.push({ values, errors: validate(values) });
 }

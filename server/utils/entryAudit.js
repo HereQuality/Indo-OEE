@@ -6,7 +6,8 @@ const { machineNamesFor } = require("./machineNames");
 const { STOPPAGE_KEYS } = require("../models/ProductionEntry");
 const { CYCLE_OP_FIELDS, SPM_OP_FIELDS, RIVET_OP_FIELDS, SPM_REFERENCE_FIELDS } = require("../models/Item");
 const { entryMetrics, metricsForReview, hasNoCycle, flagKind, dayOeeFor, ownerFieldOf, METRIC_LABELS } = require("./oeeMetrics");
-const { actorOf, adminRecipients } = require("./adminAccess");
+const { actorOf } = require("./adminAccess");
+const { reviewRecipients, processIdOfEntry } = require("./reviewAccess");
 const { requestMeta, searchText, MODULE_LABELS } = require("./auditTrail");
 const { createNotificationForMany } = require("../services/notification.service");
 
@@ -454,7 +455,8 @@ const reviewDetails = (entry, machineName, over) => ({
 const notifyFlagged = async (req, label, over, sheet, entry, date, machineName) => {
   try {
     const me = String(req.user?._id || "");
-    const recipients = (await adminRecipients()).filter((r) => r.id !== me);
+    // Every admin, plus the approvers picked for this entry's process.
+    const recipients = (await reviewRecipients(await processIdOfEntry(entry))).filter((r) => r.id !== me);
     const who = [entry?.operator ? `Operator: ${entry.operator}` : "", entry?.itemName ? `Part: ${entry.itemName}` : ""].filter(Boolean).join(" · ");
     await createNotificationForMany(
       recipients,

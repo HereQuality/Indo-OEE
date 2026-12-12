@@ -22,6 +22,9 @@ Json initialProcessValues() => {
   'dataEntryMenuLabel': '',
   'plannedShiftLocked': true,
   'plannedShiftHours': jsNumStr(lockedShiftHours),
+  // Who approves this process's OEE reviews: operators by id, and whole roles.
+  'reviewApproverIds': <String>[],
+  'reviewApproverRoleIds': <String>[],
   'isActive': true,
 };
 
@@ -43,9 +46,43 @@ Json valuesFromProcess(Json p) {
     'dataEntryMenuLabel': '${p['dataEntryMenuLabel'] ?? ''}',
     'plannedShiftLocked': p['plannedShiftLocked'] != false,
     'plannedShiftHours': hours == null ? jsNumStr(lockedShiftHours) : (hours is num ? jsNumStr(hours) : '$hours'),
+    'reviewApproverIds': _ids(p['reviewApprovers'], 'operators'),
+    'reviewApproverRoleIds': _ids(p['reviewApprovers'], 'roles'),
     'isActive': p['isActive'] != false,
   };
 }
+
+List<String> _ids(Object? approvers, String key) {
+  final list = approvers is Map ? approvers[key] : null;
+  return [
+    if (list is List)
+      for (final x in list) x is Map ? '${x['_id']}' : '$x',
+  ];
+}
+
+/// The saved approvers by name (`reviewApproverNames` of GET /processes/:id and
+/// the table): "Role: Supervisor, Asha, Ravi" — what a non-admin sees, read-only.
+String approverNamesText(Json p) {
+  final n = p['reviewApproverNames'];
+  if (n is! Map) return '';
+  final roles = n['roles'];
+  final ops = n['operators'];
+  return [
+    if (roles is List) for (final r in roles) 'Role: $r',
+    if (ops is List) for (final o in ops) '$o',
+  ].join(', ');
+}
+
+/// The picker's keys (`role:<id>` / `op:<id>`) of the form's approvers, and back.
+List<String> approverKeys(Json v) => [
+  for (final id in (v['reviewApproverRoleIds'] as List? ?? const [])) 'role:$id',
+  for (final id in (v['reviewApproverIds'] as List? ?? const [])) 'op:$id',
+];
+Json withApproverKeys(Json v, List<String> keys) => {
+  ...v,
+  'reviewApproverRoleIds': [for (final k in keys) if (k.startsWith('role:')) k.substring(5)],
+  'reviewApproverIds': [for (final k in keys) if (k.startsWith('op:')) k.substring(3)],
+};
 
 /// Web `validate` (same messages). Keys: processName, description, plannedShiftHours.
 Map<String, String> validateProcess(Json v) {
@@ -59,6 +96,10 @@ Map<String, String> validateProcess(Json v) {
   final description = '${v['description'] ?? ''}';
   if (description.isNotEmpty && description.length > 200) {
     errors['description'] = 'Description must not exceed 200 characters';
+  }
+  // Compulsory (the form only holds someone who can pick to it — see the screen).
+  if ((v['reviewApproverIds'] as List? ?? const []).isEmpty && (v['reviewApproverRoleIds'] as List? ?? const []).isEmpty) {
+    errors['reviewApprovers'] = 'Pick at least one OEE Review approver / higher authority';
   }
   if (v['plannedShiftLocked'] == true) {
     final raw = '${v['plannedShiftHours'] ?? ''}';
