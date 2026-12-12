@@ -37,7 +37,8 @@ const pathOf = (n) => {
       const q = new URLSearchParams({ entry: ref.entry || "", ...(ref.date ? { date: ref.date } : {}) });
       return `${SHEET_PATHS[ref.sheet]}?${q}`;
     }
-    return "/hqepl/production/oee-review";
+    // The review desk, opened on that very entry (ReviewsTab highlights it).
+    return ref?.entry ? `/hqepl/production/oee-review?${new URLSearchParams({ entry: ref.entry, ...(ref.sheet ? { sheet: ref.sheet } : {}) })}` : "/hqepl/production/oee-review";
   }
   if (/ticket|support/i.test(type)) return "/hqepl/support";
   return null;

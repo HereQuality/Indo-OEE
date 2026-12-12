@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Search, X } from "lucide-react";
+
 import { Col, Input, Row, Spinner } from "reactstrap";
 import { getReviews } from "../../api/oeeReview.api";
 import { displayDay } from "../../utils/productionSheet";
@@ -41,6 +42,26 @@ const STATUS_TABS = [
   { key: "rejected", label: "Rejected" },
   { key: "all", label: "All" },
 ];
+
+// How the list is ordered. The server sends pending first, newest flag first;
+// "Entry date" orders by the production day instead.
+const SORTS = [
+  { key: "flaggedDesc", label: "Newest flagged first" },
+  { key: "flaggedAsc", label: "Oldest flagged first" },
+  { key: "dateDesc", label: "Entry date — newest first" },
+  { key: "dateAsc", label: "Entry date — oldest first" },
+];
+const flaggedTime = (r) => new Date(r.review?.flaggedAt || 0).getTime();
+const dayTime = (r) => new Date(r.date || 0).getTime();
+export const sortRows = (rows, sort) => {
+  const by = {
+    flaggedDesc: (a, b) => flaggedTime(b) - flaggedTime(a),
+    flaggedAsc: (a, b) => flaggedTime(a) - flaggedTime(b),
+    dateDesc: (a, b) => dayTime(b) - dayTime(a) || flaggedTime(b) - flaggedTime(a),
+    dateAsc: (a, b) => dayTime(a) - dayTime(b) || flaggedTime(a) - flaggedTime(b),
+  }[sort];
+  return by ? [...rows].sort(by) : rows;
+};
 
 const EMPTY_TEXT = {
   pending: "Nothing to review — no entry is waiting for a decision.",
@@ -130,7 +151,11 @@ const OpenSheetLink = ({ row, roleSlug }) => {
   );
 };
 
-const ReviewTable = ({ rows, roleSlug, onDecide }) => (
+// The row a notification pointed at is outlined and scrolled to.
+const HIGHLIGHT_ROW = "table-primary";
+const HIGHLIGHT_CARD = "border-primary border-2 shadow-sm";
+
+const ReviewTable = ({ rows, roleSlug, onDecide, highlightId }) => (
   <div className="table-responsive">
     <table className="table table-sm table-hover align-middle mb-0 small">
       <thead className="text-muted">
@@ -151,7 +176,7 @@ const ReviewTable = ({ rows, roleSlug, onDecide }) => (
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={`${row.sheet}-${row._id}`}>
+          <tr key={`${row.sheet}-${row._id}`} data-entry={row._id} className={row._id === highlightId ? HIGHLIGHT_ROW : undefined}>
             <td>
               <span className="badge rounded-pill bg-body-secondary text-body border">{sheetName(row)}</span>
             </td>
@@ -208,11 +233,11 @@ const ReviewTable = ({ rows, roleSlug, onDecide }) => (
   </div>
 );
 
-const ReviewCards = ({ rows, roleSlug, onDecide }) => (
+const ReviewCards = ({ rows, roleSlug, onDecide, highlightId }) => (
   <Row className="g-2 g-md-3">
     {rows.map((row) => (
-      <Col xs={12} md={6} key={`${row.sheet}-${row._id}`}>
-        <div className="border rounded-3 p-3 h-100 d-flex flex-column">
+      <Col xs={12} md={6} key={`${row.sheet}-${row._id}`} data-entry={row._id}>
+        <div className={`border rounded-3 p-3 h-100 d-flex flex-column ${row._id === highlightId ? HIGHLIGHT_CARD : ""}`}>
           <div className="d-flex align-items-start justify-content-between gap-2">
             <div style={{ minWidth: 0 }}>
               <div className="fw-semibold">
@@ -282,7 +307,13 @@ export const pageOf = (rows, page, size) => {
 };
 
 const ReviewsTab = ({ roleSlug }) => {
-  const [status, setStatus] = useState("pending");
+  // A notification link opens the desk on one entry: ?entry=<id>[&sheet=].
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedEntry = searchParams.get("entry") || "";
+  const [status, setStatus] = useState(linkedEntry ? "all" : "pending");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [sort, setSort] = useState(SORTS[0].key);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [search, setSearch] = useState("");
@@ -308,7 +339,7 @@ const ReviewsTab = ({ roleSlug }) => {
     setLoading(true);
     setError("");
     try {
-      const res = await getReviews({ status });
+      const res = await getReviews({ status, from: from || undefined, to: to || undefined });
       if (request !== latest.current) return;
       setRows(res?.data?.data || []);
     } catch (err) {
@@ -318,7 +349,7 @@ const ReviewsTab = ({ roleSlug }) => {
     } finally {
       if (request === latest.current) setLoading(false);
     }
-  }, [status]);
+  }, [status, from, to]);
 
   useEffect(() => {
     load();
@@ -333,11 +364,30 @@ const ReviewsTab = ({ roleSlug }) => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const inProcess = processFilter ? rows.filter((r) => r.processName === processFilter) : rows;
-    if (!q) return inProcess;
-    return inProcess.filter((r) =>
-      [r.machineName, r.operator, r.itemName, r.drawingNo, r.processName].some((v) => String(v || "").toLowerCase().includes(q)),
-    );
-  }, [rows, search, processFilter]);
+    const matched = q
+      ? inProcess.filter((r) => [r.machineName, r.operator, r.itemName, r.drawingNo, r.processName].some((v) => String(v || "").toLowerCase().includes(q)))
+      : inProcess;
+    return sortRows(matched, sort);
+  }, [rows, search, processFilter, sort]);
+
+  // Land on the page that holds the linked entry, scroll to it, and say so;
+  // if it is not in the list (decided and filtered out, deleted, or another
+  // process's), say that instead. Declared after the page reset above so it wins.
+  const linkedIndex = linkedEntry ? filtered.findIndex((r) => r._id === linkedEntry) : -1;
+  useEffect(() => {
+    if (linkedIndex >= 0) setPage(Math.floor(linkedIndex / pageSize));
+  }, [linkedIndex, pageSize, rows]);
+  useEffect(() => {
+    if (linkedIndex < 0 || loading) return;
+    const el = hostRef.current?.querySelector(`[data-entry="${linkedEntry}"]`);
+    if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [linkedIndex, loading, page, wide, linkedEntry]);
+  const clearLinked = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("entry");
+    next.delete("sheet");
+    setSearchParams(next, { replace: true });
+  };
 
   const paged = useMemo(() => pageOf(filtered, page, pageSize), [filtered, page, pageSize]);
   const first = filtered.length ? paged.page * pageSize + 1 : 0;
@@ -429,6 +479,43 @@ const ReviewsTab = ({ roleSlug }) => {
           ))}
         </div>
       )}
+      <div className="d-flex flex-wrap align-items-center gap-2 mt-2" data-testid="review-filters">
+        <label className="d-inline-flex align-items-center gap-1 small text-muted mb-0">
+          From
+          <Input type="date" bsSize="sm" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="From date" style={{ width: 150 }} />
+        </label>
+        <label className="d-inline-flex align-items-center gap-1 small text-muted mb-0">
+          To
+          <Input type="date" bsSize="sm" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To date" style={{ width: 150 }} />
+        </label>
+        {(from || to) && (
+          <button type="button" className="btn btn-sm btn-link p-0 small" onClick={() => { setFrom(""); setTo(""); }}>
+            Clear dates
+          </button>
+        )}
+        <label className="d-inline-flex align-items-center gap-1 small text-muted mb-0 ms-md-auto">
+          Sort
+          <Input type="select" bsSize="sm" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort order" style={{ width: 210 }}>
+            {SORTS.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </Input>
+        </label>
+      </div>
+      {linkedEntry && !loading && (
+        <div className={`alert ${linkedIndex >= 0 ? "alert-primary" : "alert-warning"} d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mt-2 mb-0 small`} role="status" data-testid="linked-entry">
+          <span>
+            {linkedIndex >= 0
+              ? "Showing the entry from your notification — it is outlined below."
+              : "The entry from your notification is not in this list any more: it may have been decided, edited back within limits, deleted, or belong to a process you do not review."}
+          </span>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={clearLinked}>
+            Show all
+          </button>
+        </div>
+      )}
       <div className="small text-muted mt-2 mb-3" style={{ minHeight: "1.25rem" }}>
         {countText}
         {pageText}
@@ -452,13 +539,15 @@ const ReviewsTab = ({ roleSlug }) => {
           {search.trim()
             ? `No ${status === "all" ? "" : `${status} `}entries match “${search.trim()}”${processFilter ? ` in ${processFilter}` : ""}.`
             : processFilter
-              ? `Nothing ${status === "all" ? "flagged" : status} in ${processFilter}.`
-              : EMPTY_TEXT[status]}
+              ? `Nothing ${status === "all" ? "flagged" : status} in ${processFilter}${from || to ? " in these dates" : ""}.`
+              : from || to
+                ? `Nothing ${status === "all" ? "flagged" : status} between these dates.`
+                : EMPTY_TEXT[status]}
         </div>
       ) : !error && wide ? (
-        <ReviewTable rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} />
+        <ReviewTable rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} highlightId={linkedEntry} />
       ) : !error ? (
-        <ReviewCards rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} />
+        <ReviewCards rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} highlightId={linkedEntry} />
       ) : null}
 
       {!loading && !error && filtered.length > PAGE_SIZES[0] && (
