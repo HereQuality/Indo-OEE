@@ -6,6 +6,7 @@ import { getReviews } from "../../api/oeeReview.api";
 import { displayDay } from "../../utils/productionSheet";
 import { toRolePath } from "../../utils/roleUrl";
 import { useCanOpenPage } from "../../utils/notifications";
+import { useReviewAccess } from "../../hooks/useReviewAccess";
 import DecisionModal from "./DecisionModal";
 import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reasonText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
 
@@ -260,9 +261,24 @@ const ReviewCards = ({ rows, roleSlug, onDecide }) => (
   </Row>
 );
 
+// The process chips: "All processes" plus one per process — every process the
+// approver was picked for (even with nothing held right now, so they can see
+// it is clear) and any other process the rows name — with how many of the
+// listed rows each holds. Exported for the test.
+export const processChips = (rows, myProcesses = []) => {
+  const counts = {};
+  for (const r of rows) if (r.processName) counts[r.processName] = (counts[r.processName] || 0) + 1;
+  const names = [...new Set([...myProcesses.map((p) => p.processName).filter(Boolean), ...Object.keys(counts)])];
+  return names.map((name) => ({ name, count: counts[name] || 0 }));
+};
+
 const ReviewsTab = ({ roleSlug }) => {
   const [status, setStatus] = useState("pending");
   const [search, setSearch] = useState("");
+  // Which process to show — "" is all. An approver of several processes, or
+  // an admin, narrows the desk to one process at a time with the chips.
+  const [processFilter, setProcessFilter] = useState("");
+  const { processes: myProcesses } = useReviewAccess();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -297,13 +313,15 @@ const ReviewsTab = ({ roleSlug }) => {
     load();
   }, [load]);
 
+  const chips = useMemo(() => processChips(rows, myProcesses), [rows, myProcesses]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) =>
+    const inProcess = processFilter ? rows.filter((r) => r.processName === processFilter) : rows;
+    if (!q) return inProcess;
+    return inProcess.filter((r) =>
       [r.machineName, r.operator, r.itemName, r.drawingNo, r.processName].some((v) => String(v || "").toLowerCase().includes(q)),
     );
-  }, [rows, search]);
+  }, [rows, search, processFilter]);
 
   const openDecision = (row, kind) => {
     setDecision({ row, decision: kind });
@@ -317,8 +335,8 @@ const ReviewsTab = ({ roleSlug }) => {
 
   const countText = loading
     ? ""
-    : search.trim()
-      ? `${filtered.length} of ${rows.length} ${rows.length === 1 ? "entry" : "entries"} match`
+    : search.trim() || processFilter
+      ? `${filtered.length} of ${rows.length} ${rows.length === 1 ? "entry" : "entries"}${processFilter ? ` in ${processFilter}` : ""}${search.trim() ? " match" : ""}`
       : `${rows.length} ${status === "all" ? "flagged" : status} ${rows.length === 1 ? "entry" : "entries"}`;
 
   return (
@@ -365,6 +383,31 @@ const ReviewsTab = ({ roleSlug }) => {
           </button>
         </div>
       </div>
+      {chips.length > 1 && (
+        <div className="d-flex flex-wrap align-items-center gap-1 mt-2" role="group" aria-label="Process" data-testid="process-chips">
+          <span className="small text-muted me-1">Process:</span>
+          <button
+            type="button"
+            className={`btn btn-sm rounded-pill px-3 ${!processFilter ? "btn-dark" : "btn-outline-secondary"}`}
+            aria-pressed={!processFilter}
+            onClick={() => setProcessFilter("")}
+          >
+            All processes <span className="badge rounded-pill text-bg-light ms-1">{rows.length}</span>
+          </button>
+          {chips.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              className={`btn btn-sm rounded-pill px-3 ${processFilter === c.name ? "btn-dark" : "btn-outline-secondary"}`}
+              aria-pressed={processFilter === c.name}
+              onClick={() => setProcessFilter(processFilter === c.name ? "" : c.name)}
+              title={c.count ? `${c.count} ${status === "all" ? "flagged" : status} in ${c.name}` : `Nothing ${status === "all" ? "flagged" : status} in ${c.name}`}
+            >
+              {c.name} <span className={`badge rounded-pill ms-1 ${c.count ? (status === "pending" ? "text-bg-warning" : "text-bg-light") : "text-bg-light opacity-50"}`}>{c.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="small text-muted mt-2 mb-3" style={{ minHeight: "1.25rem" }}>
         {countText}
       </div>
@@ -384,7 +427,11 @@ const ReviewsTab = ({ roleSlug }) => {
         </div>
       ) : !error && filtered.length === 0 ? (
         <div className="text-center text-muted py-5">
-          {search.trim() ? `No ${status === "all" ? "" : `${status} `}entries match “${search.trim()}”.` : EMPTY_TEXT[status]}
+          {search.trim()
+            ? `No ${status === "all" ? "" : `${status} `}entries match “${search.trim()}”${processFilter ? ` in ${processFilter}` : ""}.`
+            : processFilter
+              ? `Nothing ${status === "all" ? "flagged" : status} in ${processFilter}.`
+              : EMPTY_TEXT[status]}
         </div>
       ) : !error && wide ? (
         <ReviewTable rows={filtered} roleSlug={roleSlug} onDecide={openDecision} />
