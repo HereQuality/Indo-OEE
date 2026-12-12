@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Check, ExternalLink, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Search, X } from "lucide-react";
 import { Col, Input, Row, Spinner } from "reactstrap";
 import { getReviews } from "../../api/oeeReview.api";
 import { displayDay } from "../../utils/productionSheet";
@@ -272,8 +272,19 @@ export const processChips = (rows, myProcesses = []) => {
   return names.map((name) => ({ name, count: counts[name] || 0 }));
 };
 
+// Rows to a page, and the sizes offered. The list is small (the server sends
+// at most 500), so paging is done here, after the process chips and search.
+const PAGE_SIZES = [10, 20, 50];
+export const pageOf = (rows, page, size) => {
+  const totalPages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(Math.max(0, page), totalPages - 1);
+  return { rows: rows.slice(current * size, current * size + size), page: current, totalPages };
+};
+
 const ReviewsTab = ({ roleSlug }) => {
   const [status, setStatus] = useState("pending");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [search, setSearch] = useState("");
   // Which process to show — "" is all. An approver of several processes, or
   // an admin, narrows the desk to one process at a time with the chips.
@@ -313,6 +324,11 @@ const ReviewsTab = ({ roleSlug }) => {
     load();
   }, [load]);
 
+  // Back to the first page whenever what is listed changes.
+  useEffect(() => {
+    setPage(0);
+  }, [status, search, processFilter, pageSize, rows]);
+
   const chips = useMemo(() => processChips(rows, myProcesses), [rows, myProcesses]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -322,6 +338,10 @@ const ReviewsTab = ({ roleSlug }) => {
       [r.machineName, r.operator, r.itemName, r.drawingNo, r.processName].some((v) => String(v || "").toLowerCase().includes(q)),
     );
   }, [rows, search, processFilter]);
+
+  const paged = useMemo(() => pageOf(filtered, page, pageSize), [filtered, page, pageSize]);
+  const first = filtered.length ? paged.page * pageSize + 1 : 0;
+  const last = Math.min(filtered.length, (paged.page + 1) * pageSize);
 
   const openDecision = (row, kind) => {
     setDecision({ row, decision: kind });
@@ -338,6 +358,7 @@ const ReviewsTab = ({ roleSlug }) => {
     : search.trim() || processFilter
       ? `${filtered.length} of ${rows.length} ${rows.length === 1 ? "entry" : "entries"}${processFilter ? ` in ${processFilter}` : ""}${search.trim() ? " match" : ""}`
       : `${rows.length} ${status === "all" ? "flagged" : status} ${rows.length === 1 ? "entry" : "entries"}`;
+  const pageText = !loading && filtered.length > pageSize ? ` · showing ${first}–${last}` : "";
 
   return (
     <div ref={hostRef}>
@@ -410,6 +431,7 @@ const ReviewsTab = ({ roleSlug }) => {
       )}
       <div className="small text-muted mt-2 mb-3" style={{ minHeight: "1.25rem" }}>
         {countText}
+        {pageText}
       </div>
 
       {error && (
@@ -434,10 +456,46 @@ const ReviewsTab = ({ roleSlug }) => {
               : EMPTY_TEXT[status]}
         </div>
       ) : !error && wide ? (
-        <ReviewTable rows={filtered} roleSlug={roleSlug} onDecide={openDecision} />
+        <ReviewTable rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} />
       ) : !error ? (
-        <ReviewCards rows={filtered} roleSlug={roleSlug} onDecide={openDecision} />
+        <ReviewCards rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} />
       ) : null}
+
+      {!loading && !error && filtered.length > PAGE_SIZES[0] && (
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top" data-testid="review-pager">
+          <label className="d-inline-flex align-items-center gap-2 small text-muted mb-0">
+            Per page
+            <Input type="select" bsSize="sm" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} style={{ width: 72 }} aria-label="Entries per page">
+              {PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Input>
+          </label>
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+              disabled={paged.page <= 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              <ChevronLeft size={14} /> Prev
+            </button>
+            <span className="text-muted small text-center">
+              Page {paged.page + 1} of {paged.totalPages}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+              disabled={paged.page >= paged.totalPages - 1}
+              onClick={() => setPage((p) => Math.min(paged.totalPages - 1, p + 1))}
+            >
+              Next <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       <DecisionModal
         isOpen={decisionOpen}
