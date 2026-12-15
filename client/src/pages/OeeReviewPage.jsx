@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { ClipboardCheck, History, ShieldAlert } from "lucide-react";
 import { Card, CardBody, CardHeader, Col, Container, Row, Spinner } from "reactstrap";
 import { useReviewAccess } from "../hooks/useReviewAccess";
+import { useLockedCard } from "../Components/Common/MasterTable";
 import ReviewsTab from "../Components/OeeReview/ReviewsTab";
 import AuditLogTab from "../Components/OeeReview/AuditLogTab";
 
@@ -31,6 +32,7 @@ const OeeReviewPage = () => {
   // An approver's desk covers only the processes they were picked for.
   const scopeText = !loading && canReview && !isAdmin && processes.length ? `You are the OEE review approver of: ${processes.map((p) => p.processName).join(", ")}.` : "";
   const [tab, setTab] = useState("reviews");
+  const cardRef = useLockedCard();
 
   useEffect(() => {
     document.title = `OEE Review | ${window.localStorage.getItem("companyName") || import.meta.env.VITE_APP_NAME}`;
@@ -42,7 +44,7 @@ const OeeReviewPage = () => {
         <Container fluid>
           <Row>
             <Col lg={12}>
-              <Card>
+              <Card innerRef={cardRef} className="master-locked">
                 <CardHeader>
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div style={{ minWidth: 0 }}>

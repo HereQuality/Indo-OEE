@@ -32,13 +32,13 @@ class ProcessMasterScreen extends StatefulWidget {
 }
 
 class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
-  static const _perPage = 100;
+  // 20 a page, paged by the bar pinned at the bottom — as on the web.
+  static const _perPage = 20;
 
   final List<Json> _rows = [];
   int _total = 0;
   int _page = 1;
   bool _loading = true;
-  bool _loadingMore = false;
   String? _error;
   String _query = '';
   bool _activeOnly = true;
@@ -71,20 +71,15 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
     super.dispose();
   }
 
-  Future<void> _fetch({bool more = false}) async {
+  Future<void> _fetch({int page = 1}) async {
     final token = ++_token;
     setState(() {
-      if (more) {
-        _loadingMore = true;
-      } else {
-        _loading = true;
-        _page = 1;
-      }
+      _loading = true;
       _error = null;
     });
     try {
-      final page = await widget.repo.search(
-        skip: more ? _page * _perPage : 0,
+      final res = await widget.repo.search(
+        skip: (page - 1) * _perPage,
         perPage: _perPage,
         sortOn: _sortOn,
         sortDir: _sortDir,
@@ -93,28 +88,24 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
       );
       if (!mounted || token != _token) return;
       setState(() {
-        if (more) {
-          _rows.addAll(page.rows);
-          _page++;
-        } else {
-          _rows
-            ..clear()
-            ..addAll(page.rows);
-        }
-        _total = page.total;
+        _rows
+          ..clear()
+          ..addAll(res.rows);
+        _total = res.total;
+        _page = page;
         _loading = false;
-        _loadingMore = false;
       });
     } catch (e) {
       if (!mounted || token != _token) return;
       setState(() {
-        if (!more) _rows.clear();
+        _rows.clear();
         _loading = false;
-        _loadingMore = false;
         _error = e is ApiException ? e.message : 'Failed to load processes';
       });
     }
   }
+
+  int get _pages => _total <= 0 ? 1 : ((_total + _perPage - 1) ~/ _perPage);
 
   void _onSearch(String q) {
     _debounce?.cancel();
@@ -135,7 +126,7 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
         ),
       ),
     );
-    if (saved == true && mounted) _fetch();
+    if (saved == true && mounted) _fetch(page: _page);
   }
 
   Future<void> _remove(Json row) async {
@@ -149,7 +140,7 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
     try {
       final msg = await widget.repo.delete('${row['_id']}');
       Alerts.success(msg ?? 'Process Removed Successfully!');
-      if (mounted) _fetch();
+      if (mounted) _fetch(page: _page);
     } catch (_) {
       Alerts.error('Failed to delete process. Please try again.');
     }
@@ -178,6 +169,7 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
           ],
         ),
       ],
+      bottomNavigationBar: !_loading && _error == null && _total > 0 ? _pager(context) : null,
       floatingActionButton: perms.create
           ? FloatingActionButton.extended(
               key: const ValueKey('process/add'),
@@ -230,33 +222,22 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
       ),
     );
     if (_loading) return const LoadingView();
-    if (_error != null) return roomy(ErrorView(message: _error!, onRetry: _fetch));
+    if (_error != null) return roomy(ErrorView(message: _error!, onRetry: () => _fetch(page: _page)));
     if (_rows.isEmpty) {
       return roomy(const EmptyView(message: 'No processes found.', icon: Icons.account_tree_outlined));
     }
     return RefreshIndicator(
-      onRefresh: _fetch,
+      onRefresh: () => _fetch(page: _page),
       child: ListView.separated(
         key: const ValueKey('process/list'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        itemCount: _rows.length + (_rows.length < _total ? 1 : 0),
+        itemCount: _rows.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (_, i) {
-          if (i >= _rows.length) {
-            return Center(
-              child: _loadingMore
-                  ? const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(strokeWidth: 2))
-                  : TextButton(
-                      key: const ValueKey('process/more'),
-                      onPressed: () => _fetch(more: true),
-                      child: Text('Load more (${_rows.length} of $_total)'),
-                    ),
-            );
-          }
           return _ProcessCard(
             row: _rows[i],
-            index: i + 1,
+            index: (_page - 1) * _perPage + i + 1,
             isAdmin: _isAdmin,
             canEdit: perms.edit,
             canDelete: perms.delete,
@@ -264,6 +245,47 @@ class _ProcessMasterScreenState extends State<ProcessMasterScreen> {
             onDelete: () => _remove(_rows[i]),
           );
         },
+      ),
+    );
+  }
+
+  // Page x of y · a–b of N, Prev / Next — the screen's bottom bar, so it
+  // stays put under the list and the Add button floats above it.
+  Widget _pager(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final from = (_page - 1) * _perPage + 1;
+    final to = (_page * _perPage).clamp(0, _total);
+    return Material(
+      color: s.surface,
+      elevation: 3,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Page $_page of $_pages · $from–$to of $_total',
+                  key: const ValueKey('process/page'),
+                  style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              OutlinedButton(
+                key: const ValueKey('process/prev'),
+                onPressed: _page > 1 ? () => _fetch(page: _page - 1) : null,
+                child: const Text('Prev'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                key: const ValueKey('process/next'),
+                onPressed: _page < _pages ? () => _fetch(page: _page + 1) : null,
+                child: const Text('Next'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

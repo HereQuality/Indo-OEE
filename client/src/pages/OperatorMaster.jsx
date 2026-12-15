@@ -10,6 +10,7 @@ import { useAlert } from "../context/AlertContext";
 import { MenuContext } from "../context/MenuContext";
 import { useInvalidateMachineOperators } from "../hooks/useMachineOperators";
 import { useProcesses } from "../hooks/useProcesses";
+import { MASTER_PER_PAGE, MasterPager, useLockedCard } from "../Components/Common/MasterTable";
 import {
   createMachineOperator,
   deleteMachineOperator,
@@ -60,7 +61,8 @@ const OperatorMaster = () => {
   const [pageNo, setPageNo] = useState(1);
   const [column, setcolumn] = useState();
   const [sortDirection, setsortDirection] = useState();
-  const perPage = 100;
+  const perPage = MASTER_PER_PAGE;
+  const cardRef = useLockedCard();
 
   const closeModal = () => {
     setModalMode(null);
@@ -224,7 +226,7 @@ const OperatorMaster = () => {
         <Container fluid>
           <Row>
             <Col lg={12}>
-              <Card>
+              <Card innerRef={cardRef} className="master-locked">
                 <CardHeader>
                   <FormsHeader
                     formName="Operator"
@@ -249,15 +251,12 @@ const OperatorMaster = () => {
                         setcolumn(c.sortField);
                         setsortDirection(dir);
                       }}
-                      pagination
-                      paginationServer
-                      paginationComponentOptions={{ noRowsPerPage: true }}
-                      paginationTotalRows={totalRows}
-                      paginationPerPage={perPage}
-                      onChangePage={setPageNo}
+                      fixedHeader
+                      fixedHeaderScrollHeight="100%"
                     />
                   </div>
                 </CardBody>
+                <MasterPager pageNo={pageNo} totalRows={totalRows} onPage={setPageNo} noun="operators" />
               </Card>
             </Col>
           </Row>

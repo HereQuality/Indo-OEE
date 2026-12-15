@@ -13,6 +13,7 @@ import { useInvalidateVendors } from "../hooks/useVendors";
 import { useProcesses } from "../hooks/useProcesses";
 import { createVendor, deleteVendor, getVendorById, updateVendor, searchVendors } from "../api/vendors.api";
 import { guardEscape } from "../utils/modalEscape";
+import { MASTER_PER_PAGE, MasterPager, useLockedCard } from "../Components/Common/MasterTable";
 
 /**
  * pages/VendorMaster.jsx
@@ -62,7 +63,8 @@ const VendorMaster = () => {
   const [pageNo, setPageNo] = useState(1);
   const [column, setcolumn] = useState();
   const [sortDirection, setsortDirection] = useState();
-  const perPage = 100;
+  const perPage = MASTER_PER_PAGE;
+  const cardRef = useLockedCard();
 
   const closeModal = () => {
     setModalMode(null);
@@ -226,7 +228,7 @@ const VendorMaster = () => {
         <Container fluid>
           <Row>
             <Col lg={12}>
-              <Card>
+              <Card innerRef={cardRef} className="master-locked">
                 <CardHeader>
                   <FormsHeader
                     formName="Vendor"
@@ -251,15 +253,12 @@ const VendorMaster = () => {
                         setcolumn(c.sortField);
                         setsortDirection(dir);
                       }}
-                      pagination
-                      paginationServer
-                      paginationComponentOptions={{ noRowsPerPage: true }}
-                      paginationTotalRows={totalRows}
-                      paginationPerPage={perPage}
-                      onChangePage={setPageNo}
+                      fixedHeader
+                      fixedHeaderScrollHeight="100%"
                     />
                   </div>
                 </CardBody>
+                <MasterPager pageNo={pageNo} totalRows={totalRows} onPage={setPageNo} noun="vendors" />
               </Card>
             </Col>
           </Row>

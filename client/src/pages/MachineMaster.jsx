@@ -15,6 +15,7 @@ import { useInvalidateMachines } from "../hooks/useMachines";
 import { PROCESSES_QUERY_KEY, useProcesses, useInvalidateProcesses } from "../hooks/useProcesses";
 import { createMachine, deleteMachine, getMachineById, updateMachine, searchMachines } from "../api/machines.api";
 import { searchProcesses } from "../api/processes.api";
+import { MASTER_PER_PAGE, MasterPager, useLockedCard } from "../Components/Common/MasterTable";
 
 const initialState = {
   machineName: "",
@@ -80,7 +81,8 @@ const MachineMaster = () => {
   const [pageNo, setPageNo] = useState(1);
   const [column, setcolumn] = useState();
   const [sortDirection, setsortDirection] = useState();
-  const perPage = 100;
+  const perPage = MASTER_PER_PAGE;
+  const cardRef = useLockedCard();
 
   const closeModal = () => {
     setModalMode(null);
@@ -275,7 +277,7 @@ const MachineMaster = () => {
         <Container fluid>
           <Row>
             <Col lg={12}>
-              <Card>
+              <Card innerRef={cardRef} className="master-locked">
                 <CardHeader>
                   <FormsHeader
                     formName="Machine"
@@ -313,15 +315,12 @@ const MachineMaster = () => {
                         setcolumn(c.sortField);
                         setsortDirection(dir);
                       }}
-                      pagination
-                      paginationServer
-                      paginationComponentOptions={{ noRowsPerPage: true }}
-                      paginationTotalRows={totalRows}
-                      paginationPerPage={perPage}
-                      onChangePage={setPageNo}
+                      fixedHeader
+                      fixedHeaderScrollHeight="100%"
                     />
                   </div>
                 </CardBody>
+                <MasterPager pageNo={pageNo} totalRows={totalRows} onPage={setPageNo} noun="machines" />
               </Card>
             </Col>
           </Row>

@@ -33,6 +33,7 @@ import { MFA_LABELS, isMfaProcess } from "../utils/mfaSheet";
 import { MFD_OPERATIONS, isMfdProcess } from "../utils/mfdSheet";
 import NumberInput from "../Components/Production/NumberInput";
 import ItemHistoryModal from "../Components/Production/ItemHistoryModal";
+import { MASTER_PER_PAGE, MasterPager, useLockedCard } from "../Components/Common/MasterTable";
 
 const emptyOps = () => Object.fromEntries(CYCLE_OP_FIELDS.map((f) => [f.key, ""]));
 const emptySpmOps = () => Object.fromEntries(SPM_OP_FIELDS.map((f) => [f.key, ""]));
@@ -410,28 +411,9 @@ const ItemMaster = () => {
   const [pageNo, setPageNo] = useState(1);
   const [column, setcolumn] = useState();
   const [sortDirection, setsortDirection] = useState();
-  // Paged the same way as the data entry sheets: Page x of y, Prev / Next,
-  // Go to, plus how many parts a page holds (25 to start).
-  const [perPage, setPerPage] = useState(25);
-  const [goTo, setGoTo] = useState("");
-  const totalPages = Math.max(1, Math.ceil(totalRows / perPage));
-
-  // A page that isn't there (0, or past the last) goes to the nearest one
-  // that is, and says so, instead of quietly doing nothing.
-  const goToPage = () => {
-    if (goTo === "") return;
-    const n = Number(goTo);
-    if (!Number.isInteger(n)) {
-      toast.warning(`Enter a page number from 1 to ${totalPages}.`);
-    } else if (n < 1 || n > totalPages) {
-      const nearest = Math.min(Math.max(n, 1), totalPages);
-      toast.warning(`There's no page ${n} — showing page ${nearest} of ${totalPages}.`);
-      setPageNo(nearest);
-    } else {
-      setPageNo(n);
-    }
-    setGoTo("");
-  };
+  // 20 parts a page, paged at the bottom (Components/Common/MasterTable.jsx).
+  const perPage = MASTER_PER_PAGE;
+  const cardRef = useLockedCard();
 
   const closeModal = () => {
     setModalMode(null);
@@ -700,7 +682,7 @@ const ItemMaster = () => {
         <Container fluid>
           <Row>
             <Col lg={12}>
-              <Card>
+              <Card innerRef={cardRef} className="master-locked">
                 <CardHeader>
                   <FormsHeader
                     formName="Part"
@@ -744,67 +726,6 @@ const ItemMaster = () => {
                     }
                   />
                 </CardHeader>
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                  <span className="small text-muted">
-                    Page {pageNo} of {totalPages}
-                    {totalRows > 0 && (
-                      <span className="ms-2">
-                        · {(pageNo - 1) * perPage + 1}–{Math.min(pageNo * perPage, totalRows)} of {totalRows} parts
-                      </span>
-                    )}
-                  </span>
-                  <div className="d-flex flex-wrap align-items-center gap-2">
-                    <select
-                      value={perPage}
-                      onChange={(e) => {
-                        setPerPage(Number(e.target.value));
-                        setPageNo(1);
-                      }}
-                      title="Parts per page"
-                      className="form-select form-select-sm"
-                      style={{ width: "auto" }}
-                    >
-                      {[10, 25, 50, 100].map((n) => (
-                        <option key={n} value={n}>
-                          {n} per page
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-primary"
-                      style={{ minWidth: "84px" }}
-                      disabled={pageNo <= 1}
-                      onClick={() => setPageNo((p) => Math.max(1, p - 1))}
-                    >
-                      Prev
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-primary"
-                      style={{ minWidth: "84px" }}
-                      disabled={pageNo >= totalPages}
-                      onClick={() => setPageNo((p) => Math.min(totalPages, p + 1))}
-                    >
-                      Next
-                    </button>
-                    <span className="small text-muted ms-2">Go to</span>
-                    <NumberInput
-                      name="goTo"
-                      decimals={false}
-                      maxLength={4}
-                      max={totalPages}
-                      placeholder={String(pageNo)}
-                      value={goTo}
-                      onChange={(e) => setGoTo(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && goToPage()}
-                      style={{ width: "64px" }}
-                    />
-                    <button type="button" className="btn btn-sm btn-primary" onClick={goToPage}>
-                      Go
-                    </button>
-                  </div>
-                </div>
                 <CardBody>
                   <div className="table-responsive table-card mt-1 mb-1 text-right">
                     <DataTable
@@ -816,9 +737,12 @@ const ItemMaster = () => {
                         setcolumn(c.sortField);
                         setsortDirection(dir);
                       }}
+                      fixedHeader
+                      fixedHeaderScrollHeight="100%"
                     />
                   </div>
                 </CardBody>
+                <MasterPager pageNo={pageNo} totalRows={totalRows} onPage={setPageNo} noun="parts" />
               </Card>
             </Col>
           </Row>

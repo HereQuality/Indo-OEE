@@ -163,7 +163,7 @@ void main() {
       await pumpScreen(t, const ProcessMasterScreen());
       var body = api.called('POST', '/api/v1/processes/search').last.body as Map;
       expect(body['isActive'], true);
-      expect(body['per_page'], 100);
+      expect(body['per_page'], 20);
       await t.enterText(find.byKey(const ValueKey('process/search')), 'pre');
       await t.pump(const Duration(milliseconds: 500));
       await t.pumpAndSettle();

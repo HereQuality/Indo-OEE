@@ -820,3 +820,84 @@ html:not(.dark) .nav-link[role="tab"]:not(.active) { color: #0a58ca; }
   background-color: rgba(239, 68, 68, 0.18) !important;
   color: #fecaca !important;
 }
+
+/* Master pages (Parts, Processes, Machines, Operators) on a desktop-size
+   window: the card fills the window (height set by useLockedCard in
+   Components/Common/MasterTable.jsx), its top bar and bottom pager stay put
+   and only the rows scroll between them, under a pinned column header. */
+.master-locked.is-locked {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+.master-locked.is-locked > .card-header,
+.master-locked.is-locked > .master-pager,
+.master-locked.is-locked > .master-bar {
+  flex: 0 0 auto;
+}
+.master-locked.is-locked > .card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.master-locked.is-locked > .card-body > .table-responsive {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.master-locked.is-locked > .card-body > .table-responsive > * {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.master-locked.is-locked .rdt_responsiveWrapperFixed {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+}
+.master-pager {
+  background: inherit;
+}
+
+/* A locked page whose body isn't one table (OEE Review's tabs): .master-fill
+   holds its filters, the .master-scroll list and the pager; only the list
+   scrolls, a table's header row stays pinned at its top. */
+.master-locked.is-locked > .card-body > .master-fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 1rem;
+}
+.master-locked.is-locked .master-fill > * {
+  flex-shrink: 0;
+}
+.master-locked.is-locked .master-fill > .master-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.master-locked.is-locked .master-scroll .table-responsive {
+  overflow: visible;
+}
+.master-locked.is-locked .master-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.dark .master-locked.is-locked .master-scroll thead th {
+  --bs-table-bg: #1c1c1e;
+}
+.master-fill > .master-pager {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}

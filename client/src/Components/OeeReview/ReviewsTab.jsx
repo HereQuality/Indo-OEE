@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, RefreshCw, Search, X } from "lucide-react";
 
 import { Col, Input, Row, Spinner } from "reactstrap";
 import { getReviews } from "../../api/oeeReview.api";
@@ -9,6 +9,7 @@ import { toRolePath } from "../../utils/roleUrl";
 import { useCanOpenPage } from "../../utils/notifications";
 import { useReviewAccess } from "../../hooks/useReviewAccess";
 import DecisionModal from "./DecisionModal";
+import { MasterPager } from "../Common/MasterTable";
 import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reasonText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
 
 /**
@@ -315,7 +316,7 @@ const ReviewsTab = ({ roleSlug }) => {
   const [to, setTo] = useState("");
   const [sort, setSort] = useState(SORTS[0].key);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [pageSize, setPageSize] = useState(20);
   const [search, setSearch] = useState("");
   // Which process to show — "" is all. An approver of several processes, or
   // an admin, narrows the desk to one process at a time with the chips.
@@ -411,7 +412,7 @@ const ReviewsTab = ({ roleSlug }) => {
   const pageText = !loading && filtered.length > pageSize ? ` · showing ${first}–${last}` : "";
 
   return (
-    <div ref={hostRef}>
+    <div ref={hostRef} className="master-fill">
       {/* The search drops onto its own line when it can't sit beside the
           status pills with room to type (a tablet with the sidebar open). */}
       <div className="d-flex flex-column flex-md-row flex-md-wrap align-items-md-center gap-2">
@@ -530,6 +531,7 @@ const ReviewsTab = ({ roleSlug }) => {
         </div>
       )}
 
+      <div className="master-scroll">
       {loading ? (
         <div className="text-center py-5">
           <Spinner size="sm" /> <span className="text-muted small ms-2">Loading…</span>
@@ -549,10 +551,11 @@ const ReviewsTab = ({ roleSlug }) => {
       ) : !error ? (
         <ReviewCards rows={paged.rows} roleSlug={roleSlug} onDecide={openDecision} highlightId={linkedEntry} />
       ) : null}
+      </div>
 
-      {!loading && !error && filtered.length > PAGE_SIZES[0] && (
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top" data-testid="review-pager">
-          <label className="d-inline-flex align-items-center gap-2 small text-muted mb-0">
+      {!loading && !error && filtered.length > 0 && (
+        <MasterPager pageNo={paged.page + 1} totalRows={filtered.length} perPage={pageSize} onPage={(n) => setPage(n - 1)} noun="entries">
+          <label className="d-inline-flex align-items-center gap-2 small text-muted mb-0" data-testid="review-pager">
             Per page
             <Input type="select" bsSize="sm" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} style={{ width: 72 }} aria-label="Entries per page">
               {PAGE_SIZES.map((n) => (
@@ -562,28 +565,7 @@ const ReviewsTab = ({ roleSlug }) => {
               ))}
             </Input>
           </label>
-          <div className="d-flex align-items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-              disabled={paged.page <= 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-            >
-              <ChevronLeft size={14} /> Prev
-            </button>
-            <span className="text-muted small text-center">
-              Page {paged.page + 1} of {paged.totalPages}
-            </span>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-              disabled={paged.page >= paged.totalPages - 1}
-              onClick={() => setPage((p) => Math.min(paged.totalPages - 1, p + 1))}
-            >
-              Next <ChevronRight size={14} />
-            </button>
-          </div>
-        </div>
+        </MasterPager>
       )}
 
       <DecisionModal

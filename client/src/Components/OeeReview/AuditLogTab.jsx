@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { Input, Spinner } from "reactstrap";
 import { getAuditLogs } from "../../api/oeeReview.api";
 import { LogRow } from "../AuditTrail/AuditLogList";
 import { AUDIT_ACTIONS } from "./reviewShared";
+import { MASTER_PER_PAGE, MasterPager } from "../Common/MasterTable";
 
 /**
  * Components/OeeReview/AuditLogTab.jsx
  * ──────────────────────────────────────
- * The audit log (server models/AuditLog.js), newest first, 50 to a page:
+ * The audit log (server models/AuditLog.js), newest first, 20 to a page:
  * every create / edit / delete of an entry with each changed field's old →
  * new value, every time an entry went over 100% (or came back under), every
  * review decision, every unlock and every process setting change. Filtered
@@ -17,7 +18,7 @@ import { AUDIT_ACTIONS } from "./reviewShared";
  * component the Logs page and the per-record History modal use.
  */
 
-const PAGE = 50;
+const PAGE = MASTER_PER_PAGE;
 
 const AuditLogTab = () => {
   const [action, setAction] = useState("");
@@ -55,7 +56,7 @@ const AuditLogTab = () => {
   const totalPages = Math.max(1, Math.ceil(total / PAGE));
 
   return (
-    <>
+    <div className="master-fill">
       {/* The filter box drops onto its own line when it can't sit beside the
           action picker with room to type (a tablet with the sidebar open). */}
       <div className="d-flex flex-column flex-md-row flex-md-wrap align-items-md-center gap-2">
@@ -122,6 +123,7 @@ const AuditLogTab = () => {
         </div>
       )}
 
+      <div className="master-scroll">
       {loading ? (
         <div className="text-center py-5">
           <Spinner size="sm" /> <span className="text-muted small ms-2">Loading…</span>
@@ -137,31 +139,12 @@ const AuditLogTab = () => {
       ) : !error ? (
         filtered.map((log) => <LogRow key={log._id} log={log} showModule={false} />)
       ) : null}
+      </div>
 
-      {!loading && !error && total > PAGE && (
-        <div className="d-flex align-items-center justify-content-between gap-2 pt-3 border-top">
-          <button
-            type="button"
-            className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-            disabled={page <= 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-          >
-            <ChevronLeft size={14} /> Prev
-          </button>
-          <span className="text-muted small text-center">
-            Page {page + 1} of {totalPages}
-          </span>
-          <button
-            type="button"
-            className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-            disabled={page >= totalPages - 1}
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-          >
-            Next <ChevronRight size={14} />
-          </button>
-        </div>
+      {!loading && !error && total > 0 && (
+        <MasterPager pageNo={page + 1} totalRows={total} perPage={PAGE} onPage={(n) => setPage(n - 1)} noun="records" />
       )}
-    </>
+    </div>
   );
 };
 
