@@ -2,7 +2,16 @@
 library;
 
 const kpiMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const kpiUoms = ['Qty', '%'];
+// The units a figure can be in (server/utils/kpiStandard.js UNITS). An entries
+// objective (OK Qty from the data entries) uses Qty / %; a typed one any of them.
+const kpiUoms = ['Qty', '%', 'Nos.', 'Ratio', 'Rs', 'Days', 'Yes/No'];
+const kpiEntryUoms = ['Qty', '%'];
+const kpiSources = ['manual', 'entries'];
+const kpiDirections = ['up', 'down'];
+const kpiRollups = ['sum', 'avg'];
+
+/// A % / ratio / day-count / yes-no averages over the year; a count or an amount adds up.
+String defaultRollup(String unit) => const ['%', 'Ratio', 'Days', 'Yes/No'].contains(unit) ? 'avg' : 'sum';
 const kpiTargetPeriods = ['Monthly', 'Yearly'];
 
 double? _num(dynamic v) {
@@ -27,8 +36,10 @@ class Measure {
 }
 
 class KpiMonth {
-  const KpiMonth({required this.month, required this.okQty, required this.cumulative, this.rejectedQty = 0, this.qualityPct, this.pctOfTarget, this.status, this.source});
+  const KpiMonth({required this.month, required this.okQty, required this.cumulative, this.value, this.rejectedQty = 0, this.qualityPct, this.pctOfTarget, this.status, this.source});
   final int month;
+  /// The month's figure (OK Qty, or the typed figure); null when the month is blank.
+  final double? value;
   final double okQty;
   final double rejectedQty;
   /// OK ÷ (OK + Rejected) from the entries; null when nothing was produced or the month came from Excel.
@@ -36,10 +47,13 @@ class KpiMonth {
   final double cumulative;
   final double? pctOfTarget;
   final String? status;
-  final String? source; // "entries" | "excel" | null
+  final String? source; // "entries" | "manual" | "excel" | null
+
+  bool get has => value != null;
 
   factory KpiMonth.from(Map j) => KpiMonth(
         month: (_num(j['month']) ?? 0).toInt(),
+        value: j.containsKey('value') ? _num(j['value']) : ((_num(j['okQty']) ?? 0) > 0 ? _num(j['okQty']) : null),
         okQty: _num(j['okQty']) ?? 0,
         rejectedQty: _num(j['rejectedQty']) ?? 0,
         qualityPct: _num(j['qualityPct']),
@@ -77,6 +91,12 @@ class KpiObjective {
     required this.yearStatus,
     this.yearRejectedQty = 0,
     this.yearQualityPct,
+    this.source = 'entries',
+    this.unit = 'Qty',
+    this.direction = 'up',
+    this.rollup = 'sum',
+    this.yearValue,
+    this.monthsWithData = 0,
   });
 
   final String id;
@@ -84,6 +104,15 @@ class KpiObjective {
   final String departmentId;
   final String departmentName;
   final int year;
+  /// "entries": OK Qty summed from the processes' data entries · "manual": typed each month.
+  final String source;
+  /// A typed objective's unit, which way is good ("up" / "down") and how the year adds up ("sum" / "avg").
+  final String unit;
+  final String direction;
+  final String rollup;
+  /// The year's figure: the OK Qty total, or a typed objective's sum / average (null = no figure yet).
+  final double? yearValue;
+  final int monthsWithData;
   final List<KpiProcessRef> processes;
   final Measure baseline;
   final Measure target;
@@ -100,8 +129,12 @@ class KpiObjective {
   final String? yearStatus;
 
   bool get yearly => targetPeriod == 'Yearly';
+  bool get manual => source == 'manual';
+  bool get lowerIsBetter => manual && direction == 'down';
   /// A % target is measured on Quality %, a Qty target on OK Qty.
-  bool get pctTarget => target.uom == '%';
+  bool get pctTarget => !manual && target.uom == '%';
+  /// The figure's unit: a typed one's own, an entries one in Qty (or Quality %).
+  String get figureUnit => manual ? unit : (okQtyUom == '%' ? '%' : 'Qty');
 
   factory KpiObjective.from(Map j) {
     final dept = j['department'];
@@ -126,6 +159,12 @@ class KpiObjective {
       yearQualityPct: _num(j['yearQualityPct']),
       yearPct: _num(j['yearPct']),
       yearStatus: j['yearStatus'] == null ? null : '${j['yearStatus']}',
+      source: j['source'] == 'manual' ? 'manual' : 'entries',
+      unit: kpiUoms.contains(j['unit']) ? '${j['unit']}' : 'Qty',
+      direction: j['direction'] == 'down' ? 'down' : 'up',
+      rollup: j['rollup'] == 'avg' ? 'avg' : 'sum',
+      yearValue: _num(j['yearValue']),
+      monthsWithData: (_num(j['monthsWithData']) ?? 0).toInt(),
     );
   }
 }
@@ -138,13 +177,14 @@ class KpiDepartment {
 
 /// How one department's year stands (the "Departments at a glance" lines).
 class DepartmentSummary {
-  const DepartmentSummary({required this.id, required this.name, required this.objectives, required this.onTrack, required this.near, required this.behind, required this.okQty, this.avgPct});
+  const DepartmentSummary({required this.id, required this.name, required this.objectives, required this.onTrack, required this.near, required this.behind, required this.okQty, this.avgPct, this.noData = 0});
   final String id;
   final String name;
   final int objectives;
   final int onTrack;
   final int near;
   final int behind;
+  final int noData;
   final double okQty;
   final double? avgPct;
 
@@ -157,17 +197,64 @@ class DepartmentSummary {
         onTrack: (_num(j['onTrack']) ?? 0).toInt(),
         near: (_num(j['near']) ?? 0).toInt(),
         behind: (_num(j['behind']) ?? 0).toInt(),
+        noData: (_num(j['noData']) ?? 0).toInt(),
         okQty: _num(j['okQty']) ?? 0,
         avgPct: _num(j['avgPct']),
       );
 }
 
+/// What "Load from KPI sheet" would still add for the year.
+class KpiStandardMissing {
+  const KpiStandardMissing({this.departments = 0, this.objectives = 0});
+  final int departments;
+  final int objectives;
+  int get total => departments + objectives;
+  factory KpiStandardMissing.from(dynamic j) => j is! Map ? const KpiStandardMissing() : KpiStandardMissing(departments: (_num(j['missingDepartments']) ?? 0).toInt(), objectives: (_num(j['missingObjectives']) ?? 0).toInt());
+}
+
+/// One objective the standard set would add (GET /kpi/objectives/standard).
+class KpiStandardObjective {
+  const KpiStandardObjective(this.department, this.objective, this.unit);
+  final String department;
+  final String objective;
+  final String unit;
+}
+
+class KpiStandardPlan {
+  const KpiStandardPlan({required this.departments, required this.objectives, this.setDepartments = 0, this.setObjectives = 0});
+  final List<String> departments;
+  final List<KpiStandardObjective> objectives;
+  final int setDepartments;
+  final int setObjectives;
+  bool get isEmpty => departments.isEmpty && objectives.isEmpty;
+  /// The objectives by department, in the set's order.
+  Map<String, List<KpiStandardObjective>> get byDepartment {
+    final out = <String, List<KpiStandardObjective>>{};
+    for (final o in objectives) {
+      (out[o.department] ??= []).add(o);
+    }
+    return out;
+  }
+
+  factory KpiStandardPlan.from(Map j) {
+    final set = (j['set'] as List? ?? const []);
+    return KpiStandardPlan(
+      departments: [for (final d in (j['departments'] as List? ?? const [])) '$d'],
+      objectives: [for (final o in (j['objectives'] as List? ?? const [])) if (o is Map) KpiStandardObjective(_str(o['department']), _str(o['objective']), _str(o['unit']))],
+      setDepartments: set.length,
+      setObjectives: set.fold<int>(0, (a, d) => a + (d is Map ? (_num(d['objectives']) ?? 0).toInt() : 0)),
+    );
+  }
+}
+
 class KpiPage {
-  const KpiPage({required this.objectives, required this.departments, required this.canAddAnyDepartment, this.byDepartment = const []});
+  const KpiPage({required this.objectives, required this.departments, required this.canAddAnyDepartment, this.byDepartment = const [], this.units = kpiUoms, this.standard = const KpiStandardMissing()});
   final List<KpiObjective> objectives;
   final List<KpiDepartment> departments;
   final bool canAddAnyDepartment;
   final List<DepartmentSummary> byDepartment;
+  final List<String> units;
+  final KpiStandardMissing standard;
 }
 
 class CompanyObjective {

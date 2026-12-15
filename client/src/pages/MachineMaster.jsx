@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { FileSpreadsheet, Pencil, Trash2 } from "lucide-react";
 import { Card, CardBody, CardHeader, Col, Container, Modal, ModalBody, ModalFooter, ModalHeader, Label, Input, Row } from "reactstrap";
 import DataTable from "react-data-table-component";
 import DeleteModal from "../Components/Common/DeleteModal";
 import ReferenceErrorModal from "../Components/Common/ReferenceErrorModal";
+import MachineImportModal from "../Components/MachineImport/MachineImportModal";
 import FormsHeader from "../Components/Common/FormsModalHeader";
 import FormsFooter from "../Components/Common/FormAddFooter";
 import FormUpdateFooter from "../Components/Common/FormUpdateFooter";
@@ -72,6 +73,7 @@ const MachineMaster = () => {
   // null = closed, "add" or "edit"
   const [modalMode, setModalMode] = useState(null);
   const [modal_delete, setmodal_delete] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [totalRows, setTotalRows] = useState(0);
@@ -285,6 +287,19 @@ const MachineMaster = () => {
                     tog_list={openAdd}
                     setQuery={setQuery}
                     showAddButton={currentPagePermissions.create}
+                    extraControls={
+                      currentPagePermissions.create && (
+                        <button
+                          type="button"
+                          onClick={() => setImportOpen(true)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold px-4 py-2.5 shadow-sm transition-colors shrink-0 w-full sm:w-auto"
+                          data-testid="machine-import-open"
+                        >
+                          <FileSpreadsheet size={16} className="text-success" />
+                          Upload Excel
+                        </button>
+                      )
+                    }
                   />
                 </CardHeader>
                 <CardBody>
@@ -381,6 +396,17 @@ const MachineMaster = () => {
           </ModalFooter>
         </form>
       </Modal>
+
+      <MachineImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        showSequence={!!isAdmin}
+        onImported={() => {
+          fetchMachines();
+          invalidateMachines();
+          invalidateProcesses();
+        }}
+      />
 
       <DeleteModal
         show={modal_delete}

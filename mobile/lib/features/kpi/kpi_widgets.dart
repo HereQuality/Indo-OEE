@@ -416,3 +416,27 @@ class HowItWorks extends StatelessWidget {
         ),
       );
 }
+
+/// A small unit / direction chip ("%", "Nos.", "↓ lower", "auto").
+class UnitChip extends StatelessWidget {
+  const UnitChip(this.text, {super.key, this.tone});
+  final String text;
+  final Color? tone;
+  @override
+  Widget build(BuildContext context) {
+    final c = tone ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: c.withValues(alpha: .12), borderRadius: BorderRadius.circular(6)),
+      child: Text(text, style: TextStyle(fontSize: 11, color: c, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+/// The soft background of a sheet cell for its month's status (null = none).
+Color? statusTint(String? status) => switch (status) {
+      'On track' => AppColors.ok.withValues(alpha: .12),
+      'Near' => AppColors.warn.withValues(alpha: .16),
+      'Behind' => AppColors.critical.withValues(alpha: .12),
+      _ => null,
+    };

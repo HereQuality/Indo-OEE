@@ -1,0 +1,36 @@
+/**
+ * Machines › Upload Excel — the small rules the upload window follows, kept
+ * apart from the window so they can be tested (machineImport.test.mjs). The
+ * server (server/utils/machineImport.js) does the real checking; these only
+ * catch a wrong file early and word the results.
+ */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+export const IMPORT_ACCEPT = ".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
+
+// null when the file can be sent, otherwise the reason it can't.
+export const importFileProblem = (file) => {
+  if (!file) return "Pick the filled Excel file first.";
+  if (!/\.xlsx?$/i.test(file.name || "")) return "Pick an Excel file (.xlsx). Save the template as Excel, not CSV.";
+  if (file.size > IMPORT_MAX_BYTES) return "That file is over 5 MB. Split it into smaller files.";
+  return null;
+};
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// "3 machines ready to add, 2 rows will be skipped" for the preview.
+export const previewSummary = ({ ready = [], errors = [] } = {}) => {
+  if (!ready.length && !errors.length) return "No filled rows found in this file.";
+  const parts = [`${plural(ready.length, "machine")} ready to add`];
+  if (errors.length) parts.push(`${plural(errors.length, "row")} will be skipped`);
+  return parts.join(", ");
+};
+
+// Toast after the real upload.
+export const resultSummary = ({ imported = 0, errors = [] } = {}) => {
+  const added = imported ? `${plural(imported, "machine")} added` : "No machines added";
+  return errors.length ? `${added}, ${plural(errors.length, "row")} skipped` : added;
+};
+
+// Is Active / Sequence as the preview table shows them.
+export const activeText = (v) => (v === false ? "No" : "Yes");
+export const sequenceText = (v) => (v == null || v === "" ? "Last" : String(v));

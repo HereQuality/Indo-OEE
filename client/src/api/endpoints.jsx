@@ -80,6 +80,8 @@ export const ENDPOINTS = {
         BASE: `${V1}/machines`,
         BY_ID: (id) => `${V1}/machines/${id}`,
         SEARCH: `${V1}/machines/search`,
+        IMPORT: `${V1}/machines/import`,
+        IMPORT_TEMPLATE: `${V1}/machines/import/template`,
     },
 
     // Process master endpoints (Production > Processes) + dashboard data
@@ -98,6 +100,10 @@ export const ENDPOINTS = {
         OBJECTIVES: `${V1}/kpi/objectives`,
         OBJECTIVE: (id) => `${V1}/kpi/objectives/${id}`,
         OBJECTIVES_IMPORT: `${V1}/kpi/objectives/import`,
+        OBJECTIVES_BULK: `${V1}/kpi/objectives/bulk`,
+        OBJECTIVES_MONTHLY: `${V1}/kpi/objectives/monthly`,
+        OBJECTIVES_STANDARD: `${V1}/kpi/objectives/standard`,
+        OBJECTIVES_CARRY: `${V1}/kpi/objectives/carry`,
         COMPANY_IMPORT: `${V1}/kpi/company/import`,
         COMPANY_MONTHLY: `${V1}/kpi/company/monthly`,
         COMPANY: `${V1}/kpi/company`,

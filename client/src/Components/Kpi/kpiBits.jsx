@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, TrendingDown, TrendingUp } from "lucide-react";
 import "./kpi.css";
 import { Card, CardBody, Col, Input, Label } from "reactstrap";
-import { MONTHS, UOMS, fmtPct } from "../../utils/kpi";
+import { ENTRY_UOMS, MONTHS, fmtPct } from "../../utils/kpi";
 
 // Pieces the KPI and Company Level Objective pages share — built for a
 // director-level read: big figures, one glance, no native dropdowns (their
@@ -111,14 +111,14 @@ export const YearSelect = ({ id, years, value, onChange }) => (
   </Input>
 );
 
-// A value with its own unit (Qty or %).
-export const MeasureInput = ({ id, label, value, onChange, hint, required }) => (
+// A value with its own unit (Qty or % unless `units` says otherwise).
+export const MeasureInput = ({ id, label, value, onChange, hint, required, units = ENTRY_UOMS }) => (
   <div className="mb-3">
     <Label htmlFor={id} className="mb-1">{label}{required && <span className="text-danger"> *</span>}</Label>
     <div className="d-flex gap-2">
       <Input id={id} type="number" inputMode="decimal" min="0" step="any" className="flex-grow-1" value={value.value} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => onChange({ ...value, value: e.target.value })} placeholder="Value" />
       <div className="btn-group" role="group" aria-label={`${label} unit`}>
-        {UOMS.map((u) => (
+        {units.map((u) => (
           <button key={u} type="button" className={`btn ${value.uom === u ? "btn-primary" : "btn-outline-secondary"}`} onClick={() => onChange({ ...value, uom: u })} aria-pressed={value.uom === u}>{u}</button>
         ))}
       </div>

@@ -1,0 +1,321 @@
+/// The KPI screen's pure helpers (client/src/utils/kpi.js and kpiDashboard.js):
+/// figures in their unit, the target the right way round, the sheet grid's
+/// typed cells and the dashboard's filters — no widgets, so they test alone.
+library;
+
+import 'package:intl/intl.dart';
+
+import 'kpi_models.dart';
+
+final _qty = NumberFormat('#,##,##0.##', 'en_IN');
+
+String _pct(num n) => '${n.toStringAsFixed(1)}%';
+
+/// A figure in its unit: "85.0%", "₹ 60,000", "1.25", "Yes", "12" (Nos. / Days / Qty).
+String fmtValue(num? n, String unit) {
+  if (n == null) return '—';
+  switch (unit) {
+    case '%':
+      return _pct(n);
+    case 'Rs':
+      return '₹ ${_qty.format(n)}';
+    case 'Ratio':
+      return n.toStringAsFixed(2);
+    case 'Yes/No':
+      return n >= 1 ? 'Yes' : 'No';
+    default:
+      return _qty.format(n);
+  }
+}
+
+/// The objective's unit: a typed one has `unit`, an entries one is in Qty (or Quality %).
+String unitOf(KpiObjective o) => o.figureUnit;
+
+/// The short unit shown inside a figure box: Rs → "₹", else the unit itself ("%", "Nos.", "Days").
+String unitSuffix(String unit) => unit == 'Rs' ? '₹' : unit;
+
+/// Whether a department starts folded to one line: only when more than one is listed and nothing is being searched / filtered.
+bool foldable({required int groups, required String status, required String q}) => groups > 1 && status == 'All' && q.trim().isEmpty;
+
+/// "Target ≥ 95.0%" / "Target ≤ 2" / "No target" — the target, the objective's way round.
+String targetText(KpiObjective o) {
+  final t = o.target.value;
+  if (t == null) return 'No target';
+  final sign = o.lowerIsBetter ? '≤' : '≥';
+  return 'Target $sign ${fmtValue(t, o.target.uom)}${o.yearly ? ' / year' : ''}';
+}
+
+/// The last month that has a figure, or null.
+KpiMonth? latestMonth(KpiObjective o) {
+  for (var i = o.months.length - 1; i >= 0; i--) {
+    if (o.months[i].has) return o.months[i];
+  }
+  return null;
+}
+
+/// "Oct · 85.0%" for the dashboard's Latest column.
+String latestText(KpiObjective o) {
+  final m = latestMonth(o);
+  return m == null ? '—' : '${kpiMonths[m.month - 1]} · ${fmtValue(m.value, unitOf(o))}';
+}
+
+/// The year's figure in the objective's unit.
+String yearText(KpiObjective o) => o.yearValue == null ? '—' : fmtValue(o.yearValue, unitOf(o));
+
+const kpiStatusFilters = ['All', 'On track', 'Near', 'Behind', 'No data'];
+
+/// The dashboard's status chips and search box.
+List<KpiObjective> filterObjectives(Iterable<KpiObjective> objectives, {String status = 'All', String q = ''}) {
+  final needle = q.trim().toLowerCase();
+  return [
+    for (final o in objectives)
+      if (!(status == 'No data' && o.monthsWithData > 0) &&
+          !(const ['On track', 'Near', 'Behind'].contains(status) && o.yearStatus != status) &&
+          (needle.isEmpty || '${o.objective} ${o.owner} ${o.departmentName}'.toLowerCase().contains(needle)))
+        o,
+  ];
+}
+
+/// Counts for the chips.
+Map<String, int> statusCounts(Iterable<KpiObjective> objectives) {
+  final list = objectives.toList();
+  return {
+    'All': list.length,
+    'On track': list.where((o) => o.yearStatus == 'On track').length,
+    'Near': list.where((o) => o.yearStatus == 'Near').length,
+    'Behind': list.where((o) => o.yearStatus == 'Behind').length,
+    'No data': list.where((o) => o.monthsWithData == 0).length,
+  };
+}
+
+// ── the graph ─────────────────────────────────────────────────────────────
+
+/// The lines drawn by default: every objective when there are [max] or fewer, else the
+/// first [max] of "the ones with a figure, then the others", each in list order.
+List<String> defaultGraphPick(List<KpiObjective> objectives, {int max = 6}) {
+  if (objectives.length <= max) return [for (final o in objectives) o.id];
+  return [
+    for (final o in objectives) if (o.monthsWithData > 0) o.id,
+    for (final o in objectives) if (o.monthsWithData == 0) o.id,
+  ].take(max).toList();
+}
+
+/// "Department · Objective (unit)" — the department only when the objective carries one.
+String graphLineName(KpiObjective o) => '${o.departmentName.isEmpty ? '' : '${o.departmentName} · '}${o.objective} (${unitSuffix(unitOf(o))})';
+
+// ── the sheet grid's typed cells ──────────────────────────────────────────
+
+String cellKey(String id, int month) => '$id:$month';
+
+/// The number as it stands on the server — a typed figure as text, else "".
+/// An Excel-loaded month shows its figure but isn't a typed one.
+String serverCellText(KpiObjective o, int month) {
+  if (month < 1 || month > o.months.length) return '';
+  final m = o.months[month - 1];
+  return m.has && m.source == 'manual' ? _plain(m.value!) : '';
+}
+
+String _plain(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+class CellChange {
+  const CellChange(this.id, this.month, this.text);
+  final String id;
+  final int month;
+  /// null = clear the month.
+  final String? text;
+}
+
+/// The edits that differ from what the server has (`{ "id:month": text }`).
+List<CellChange> dirtyCells(Map<String, String> edits, Iterable<KpiObjective> objectives) {
+  final byId = {for (final o in objectives) o.id: o};
+  final out = <CellChange>[];
+  for (final e in edits.entries) {
+    final i = e.key.lastIndexOf(':');
+    if (i < 0) continue;
+    final o = byId[e.key.substring(0, i)];
+    final month = int.tryParse(e.key.substring(i + 1));
+    if (o == null || month == null) continue;
+    final text = e.value.trim();
+    if (text == serverCellText(o, month)) continue;
+    out.add(CellChange(o.id, month, text.isEmpty ? null : text));
+  }
+  return out;
+}
+
+/// What's wrong with a typed cell, or null: a number of 0 or more; Yes/No takes 1 / 0 / yes / no.
+String? cellProblem(String? text, String unit) {
+  final t = (text ?? '').trim();
+  if (t.isEmpty) return null;
+  if (unit == 'Yes/No') return const ['1', '0', 'yes', 'no', 'y', 'n'].contains(t.toLowerCase()) ? null : 'Type Yes or No';
+  final n = double.tryParse(t.replaceAll(',', ''));
+  if (n == null || n < 0) return 'Type a number of 0 or more';
+  if (unit == '%' && n > 100) return "A % can't be over 100";
+  return null;
+}
+
+/// The text as the number the server stores (Yes → 1, No → 0); null when blank.
+double? cellValue(String? text, String unit) {
+  final t = (text ?? '').trim();
+  if (t.isEmpty) return null;
+  if (unit == 'Yes/No') return const ['1', 'yes', 'y'].contains(t.toLowerCase()) ? 1 : 0;
+  return double.tryParse(t.replaceAll(',', ''));
+}
+
+/// The body of one cell for PUT /kpi/objectives/monthly.
+Map<String, dynamic> cellBody(String id, int month, String? text, String unit) => {'id': id, 'month': month, 'value': text == null ? null : cellValue(text, unit)};
+
+// ── the Add Objectives form rows ──────────────────────────────────────────
+
+/// One row of the Add Objectives form (client AddObjectivesModal.jsx blankRow / rowToBody).
+class ObjectiveDraft {
+  ObjectiveDraft({
+    this.objective = '',
+    this.source = 'manual',
+    this.unit = '%',
+    this.direction = 'up',
+    String? rollup,
+    Set<String>? processes,
+    this.okQtyUom = 'Qty',
+    this.target = '',
+    this.targetUom = 'Qty',
+    this.baseline = '',
+    this.baselineUom = 'Qty',
+    this.targetPeriod = 'Monthly',
+    this.owner = '',
+    this.remarks = '',
+    this.more = false,
+  })  : rollup = rollup ?? defaultRollup(unit),
+        processes = processes ?? <String>{};
+
+  String objective;
+  String source;
+  String unit;
+  String direction;
+  String rollup;
+  Set<String> processes;
+  String okQtyUom;
+  String target;
+  String targetUom;
+  String baseline;
+  String baselineUom;
+  String targetPeriod;
+  String owner;
+  String remarks;
+  bool more;
+
+  bool get manual => source == 'manual';
+
+  factory ObjectiveDraft.from(KpiObjective o) => ObjectiveDraft(
+        objective: o.objective,
+        source: o.manual ? 'manual' : 'entries',
+        unit: o.manual ? o.unit : 'Nos.',
+        direction: o.direction,
+        rollup: o.rollup,
+        processes: {for (final p in o.processes) p.id},
+        okQtyUom: o.okQtyUom,
+        target: o.target.value == null ? '' : _plain(o.target.value!),
+        targetUom: o.target.uom,
+        baseline: o.baseline.value == null ? '' : _plain(o.baseline.value!),
+        baselineUom: o.baseline.uom,
+        targetPeriod: o.targetPeriod,
+        owner: o.owner,
+        remarks: o.remarks,
+        more: o.owner.isNotEmpty || o.remarks.isNotEmpty || o.yearly,
+      );
+
+  ObjectiveDraft copy({bool blankName = false}) => ObjectiveDraft(
+        objective: blankName ? '' : objective,
+        source: source,
+        unit: unit,
+        direction: direction,
+        rollup: rollup,
+        processes: {...processes},
+        okQtyUom: okQtyUom,
+        target: target,
+        targetUom: targetUom,
+        baseline: baseline,
+        baselineUom: baselineUom,
+        targetPeriod: targetPeriod,
+        owner: owner,
+        remarks: remarks,
+        more: more,
+      );
+
+  /// What's wrong with the row before it's sent, or null.
+  String? get problem {
+    if (objective.trim().isEmpty) return 'Type the objective';
+    if (!manual && processes.isEmpty) return 'Tick at least one process — its OK Qty is what the objective counts';
+    if (!manual && target.trim().isEmpty) return 'Type the Target — Achievement is measured against it';
+    for (final (label, v) in [('Target', target), ('Baseline', baseline)]) {
+      if (v.trim().isEmpty) continue;
+      final n = double.tryParse(v.trim());
+      if (n == null || n < 0) return '$label must be a number of 0 or more';
+      if (manual && unit == 'Yes/No' && n != 0 && n != 1) return '$label: a Yes/No figure is 1 (Yes) or 0 (No)';
+      if (manual && unit == '%' && n > 100) return "$label: a % can't be over 100";
+    }
+    return null;
+  }
+
+  /// The body the server's pickObjective reads.
+  Map<String, dynamic> toBody() => {
+        'objective': objective.trim(),
+        'source': source,
+        'unit': manual ? unit : 'Qty',
+        'direction': manual ? direction : 'up',
+        'rollup': manual ? rollup : 'sum',
+        'processes': manual ? <String>[] : processes.toList(),
+        'okQtyUom': manual ? unit : okQtyUom,
+        'target': {'value': target.trim(), 'uom': manual ? unit : targetUom},
+        'baseline': {'value': baseline.trim(), 'uom': manual ? unit : baselineUom},
+        'targetPeriod': targetPeriod,
+        'owner': owner.trim(),
+        'remarks': remarks.trim(),
+      };
+}
+
+/// The first row that's wrong, with its message — or null when all pass (a name typed twice counts).
+(int, String)? draftsProblem(List<ObjectiveDraft> rows) {
+  for (var i = 0; i < rows.length; i++) {
+    final p = rows[i].problem;
+    if (p != null) return (i, p);
+  }
+  final names = [for (final r in rows) r.objective.trim().toLowerCase()];
+  for (var i = 0; i < names.length; i++) {
+    if (names.indexOf(names[i]) != i) return (i, '"${rows[i].objective.trim()}" is typed twice');
+  }
+  return null;
+}
+
+/// A department card's small facts: months filled of N×12, and how many objectives are on track / near / behind.
+({int filled, int onTrack, int near, int behind, int total}) departmentFacts(Iterable<KpiObjective> objectives) {
+  final list = objectives.toList();
+  return (
+    filled: list.fold<int>(0, (a, o) => a + o.monthsWithData),
+    onTrack: list.where((o) => o.yearStatus == 'On track').length,
+    near: list.where((o) => o.yearStatus == 'Near').length,
+    behind: list.where((o) => o.yearStatus == 'Behind').length,
+    total: list.length * 12,
+  );
+}
+
+/// How many department cards fit side by side.
+int departmentColumns(double width) => width < 360 ? 1 : width < 600 ? 2 : width < 900 ? 3 : 4;
+
+// ── the dashboard's groups ────────────────────────────────────────────────
+
+/// A department with its objectives for the year (and its summary line, when the server sent one).
+class KpiGroup {
+  const KpiGroup({required this.department, required this.objectives, this.summary});
+  final KpiDepartment department;
+  final List<KpiObjective> objectives;
+  final DepartmentSummary? summary;
+}
+
+/// Objectives under their department, in the departments' order; a department with none still gets a group.
+List<KpiGroup> groupByDepartment(Iterable<KpiObjective> objectives, Iterable<KpiDepartment> departments, Iterable<DepartmentSummary> byDepartment) {
+  final summary = {for (final d in byDepartment) d.id: d};
+  return [
+    for (final d in departments)
+      KpiGroup(department: d, summary: summary[d.id], objectives: [for (final o in objectives) if (o.departmentId == d.id) o]),
+  ];
+}

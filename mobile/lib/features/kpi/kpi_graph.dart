@@ -1,0 +1,337 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_colors.dart';
+import 'kpi_logic.dart';
+import 'kpi_models.dart';
+import 'kpi_widgets.dart';
+
+const kpiLineColors = [Color(0xFF2563EB), Color(0xFF16A34A), Color(0xFFDC2626), Color(0xFFD97706), Color(0xFF7C3AED), Color(0xFF0891B2), Color(0xFFBE185D), Color(0xFF4D7C0F), Color(0xFF0F766E), Color(0xFFB45309), Color(0xFF6D28D9), Color(0xFF9F1239)];
+
+/// The Graph view (client KpiGraphPanel.jsx): a line per picked objective. With
+/// "All departments" there can be well over a hundred objectives, so the first
+/// six with figures draw by themselves and a picker above the chart adds or
+/// removes lines. The legend wraps under the chart; the table shows the picked
+/// lines' exact figures. Give it a key that changes with the year / department
+/// so the pick starts over with a new list.
+class KpiGraphCard extends StatefulWidget {
+  const KpiGraphCard({super.key, required this.year, required this.month, required this.objectives});
+  final int year;
+  final int month;
+  final List<KpiObjective> objectives;
+  @override
+  State<KpiGraphCard> createState() => _KpiGraphCardState();
+}
+
+class _KpiGraphCardState extends State<KpiGraphCard> {
+  late Set<String> _picked = defaultGraphPick(widget.objectives).toSet();
+
+  @override
+  void didUpdateWidget(KpiGraphCard old) {
+    super.didUpdateWidget(old);
+    final oldIds = old.objectives.map((o) => o.id).toList();
+    final ids = widget.objectives.map((o) => o.id).toList();
+    if (oldIds.length != ids.length || !oldIds.asMap().entries.every((e) => ids[e.key] == e.value)) {
+      _picked = defaultGraphPick(widget.objectives).toSet();
+    }
+  }
+
+  List<KpiObjective> get _lines => [for (final o in widget.objectives) if (_picked.contains(o.id)) o];
+
+  Future<void> _pick() async {
+    final result = await showModalBottomSheet<Set<String>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _LinePicker(objectives: widget.objectives, picked: _picked),
+    );
+    if (result != null && mounted) setState(() => _picked = result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final muted = TextStyle(fontSize: 12, color: s.onSurfaceVariant);
+    final lines = _lines;
+    final units = {for (final o in lines) unitOf(o)};
+    final maxY = lines.fold<double>(0, (a, o) => o.months.fold(a, (b, m) => m.has && (m.value ?? m.okQty) > b ? (m.value ?? m.okQty) : b));
+    final anyFigure = lines.any((o) => o.monthsWithData > 0 || o.months.any((m) => m.has));
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: s.outlineVariant)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('Figures by month · ${widget.year}', style: const TextStyle(fontWeight: FontWeight.w700))),
+            OutlinedButton.icon(
+              onPressed: _pick,
+              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.checklist, size: 18),
+              label: Text('Lines on the graph · ${lines.length} of ${widget.objectives.length}'),
+            ),
+          ]),
+          if (widget.objectives.length > 6) Padding(padding: const EdgeInsets.only(top: 4), child: Text('The first 6 objectives with figures draw by themselves — add or remove any here.', style: muted)),
+          if (units.length > 1) Padding(padding: const EdgeInsets.only(top: 2), child: Text('Each line reads in its own unit (${units.map(unitSuffix).join(', ')}); the table under the graph shows the exact figures.', style: muted)),
+          const SizedBox(height: 10),
+          if (lines.isEmpty)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 32), child: Center(child: Text('Pick at least one objective above to draw its line.', style: muted)))
+          else ...[
+            if (!anyFigure)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text("No figure typed yet for these lines — the graphs fill in as this year's figures are typed on the Dashboard or the Sheet.", style: muted),
+              ),
+            SizedBox(
+              height: 260,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: LineChart(
+                  LineChartData(
+                    minX: 1,
+                    maxX: 12,
+                    minY: 0,
+                    maxY: maxY <= 0 ? 100 : maxY * 1.1,
+                    gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: s.outlineVariant, strokeWidth: 1, dashArray: [4, 4])),
+                    borderData: FlBorderData(show: false),
+                    titlesData: FlTitlesData(
+                      topTitles: const AxisTitles(),
+                      rightTitles: const AxisTitles(),
+                      bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, reservedSize: 24, getTitlesWidget: (v, _) => Padding(padding: const EdgeInsets.only(top: 4), child: Text(kpiMonths[(v.toInt() - 1).clamp(0, 11)], style: TextStyle(fontSize: 10, fontWeight: v.toInt() == widget.month ? FontWeight.w800 : null))))),
+                      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 44, getTitlesWidget: (v, _) => Text(fmtQty(v), style: const TextStyle(fontSize: 10)))),
+                    ),
+                    lineTouchData: LineTouchData(touchTooltipData: LineTouchTooltipData(getTooltipItems: (spots) => [
+                      for (final sp in spots) LineTooltipItem('${graphLineName(lines[sp.barIndex])}\n${kpiMonths[sp.x.toInt() - 1]}: ${fmtValue(sp.y, unitOf(lines[sp.barIndex]))}', TextStyle(color: kpiLineColors[sp.barIndex % kpiLineColors.length], fontSize: 11, fontWeight: FontWeight.w600)),
+                    ])),
+                    lineBarsData: [
+                      for (var i = 0; i < lines.length; i++)
+                        LineChartBarData(
+                          spots: [for (final m in lines[i].months) if (m.has) FlSpot(m.month.toDouble(), m.value ?? m.okQty)],
+                          color: kpiLineColors[i % kpiLineColors.length],
+                          barWidth: 2.5,
+                          isCurved: true,
+                          curveSmoothness: .25,
+                          preventCurveOverShooting: true,
+                          dotData: const FlDotData(show: true),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Wrap(spacing: 12, runSpacing: 4, children: [
+                  for (var i = 0; i < lines.length; i++)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(width: 10, height: 10, decoration: BoxDecoration(color: kpiLineColors[i % kpiLineColors.length], shape: BoxShape.circle)),
+                      const SizedBox(width: 4),
+                      Text(graphLineName(lines[i]), style: const TextStyle(fontSize: 12)),
+                    ]),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 36,
+                dataRowMinHeight: 32,
+                dataRowMaxHeight: 36,
+                columnSpacing: 18,
+                headingTextStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                columns: [const DataColumn(label: Text('Month')), for (final o in lines) DataColumn(label: Text(o.objective), numeric: true, tooltip: graphLineName(o))],
+                rows: [
+                  for (var m = 0; m < 12; m++)
+                    DataRow(color: m + 1 == widget.month ? WidgetStatePropertyAll(AppColors.brand600.withValues(alpha: .06)) : null, cells: [
+                      DataCell(Text('${kpiMonths[m]} ${widget.year}', style: m + 1 == widget.month ? const TextStyle(fontWeight: FontWeight.w700) : null)),
+                      for (final o in lines) DataCell(Text(o.months.length > m && o.months[m].has ? fmtValue(o.months[m].value ?? o.months[m].okQty, unitOf(o)) : '—')),
+                    ]),
+                  DataRow(color: WidgetStatePropertyAll(s.surfaceContainerHighest.withValues(alpha: .5)), cells: [
+                    const DataCell(Text('Year', style: TextStyle(fontWeight: FontWeight.w700))),
+                    for (final o in lines) DataCell(Text(o.yearValue == null ? '—' : yearText(o), style: const TextStyle(fontWeight: FontWeight.w700))),
+                  ]),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text('One graph per objective · the target is the dashed line', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            LayoutBuilder(builder: (context, c) {
+              final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 640 ? 2 : 1;
+              final w = (c.maxWidth - (cols - 1) * 10) / cols;
+              return Wrap(spacing: 10, runSpacing: 10, children: [
+                for (var i = 0; i < lines.length; i++) SizedBox(width: w, child: _SmallGraph(objective: lines[i], color: kpiLineColors[i % kpiLineColors.length], year: widget.year)),
+              ]);
+            }),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// One objective's twelve months in its own colour, with its target as a dashed line.
+class _SmallGraph extends StatelessWidget {
+  const _SmallGraph({required this.objective, required this.color, required this.year});
+  final KpiObjective objective;
+  final Color color;
+  final int year;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = objective;
+    final s = Theme.of(context).colorScheme;
+    final muted = TextStyle(fontSize: 11, color: s.onSurfaceVariant);
+    final unit = unitOf(o);
+    final target = o.target.value;
+    final values = [for (final m in o.months) if (m.has) m.value ?? m.okQty];
+    var top = values.fold<double>(0, (a, v) => v > a ? v : a);
+    if (target != null && target > top) top = target;
+    final maxY = top <= 0 ? 100.0 : top * 1.15;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+      decoration: BoxDecoration(border: Border.all(color: s.outlineVariant), borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 4, right: 6), child: Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle))),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(o.objective, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text('${o.departmentName.isEmpty ? '' : '${o.departmentName} · '}${targetText(o)}', style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('Year ${o.yearValue == null ? '—' : yearText(o)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            if (o.yearPct != null)
+              Row(mainAxisSize: MainAxisSize.min, children: [Text(fmtPct(o.yearPct), style: muted), const SizedBox(width: 4), StatusPill(o.yearStatus)])
+            else
+              Text(target == null ? 'No target' : 'No figure yet', style: muted),
+          ]),
+        ]),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 170,
+          child: LineChart(
+            LineChartData(
+              minX: 1,
+              maxX: 12,
+              minY: 0,
+              maxY: maxY,
+              gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: s.outlineVariant.withValues(alpha: .6), strokeWidth: 1)),
+              borderData: FlBorderData(show: false),
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(),
+                rightTitles: const AxisTitles(),
+                bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, reservedSize: 18, getTitlesWidget: (v, _) => Text(kpiMonths[(v.toInt() - 1).clamp(0, 11)][0], style: const TextStyle(fontSize: 9)))),
+                leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 36, getTitlesWidget: (v, _) => Text(fmtQty(v), style: const TextStyle(fontSize: 9)))),
+              ),
+              extraLinesData: target == null
+                  ? null
+                  : ExtraLinesData(horizontalLines: [
+                      HorizontalLine(
+                        y: target,
+                        color: s.onSurfaceVariant,
+                        strokeWidth: 1.2,
+                        dashArray: [6, 4],
+                        label: HorizontalLineLabel(show: true, alignment: Alignment.topRight, padding: const EdgeInsets.only(right: 4, bottom: 2), style: TextStyle(fontSize: 9, color: s.onSurfaceVariant), labelResolver: (_) => 'Target ${fmtValue(target, o.target.uom)}'),
+                      ),
+                    ]),
+              lineTouchData: LineTouchData(touchTooltipData: LineTouchTooltipData(getTooltipItems: (spots) => [
+                for (final sp in spots) LineTooltipItem('${kpiMonths[sp.x.toInt() - 1]} $year: ${fmtValue(sp.y, unit)}', TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+              ])),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: [for (final m in o.months) if (m.has) FlSpot(m.month.toDouble(), m.value ?? m.okQty)],
+                  color: color,
+                  barWidth: 2.2,
+                  isCurved: true,
+                  curveSmoothness: .25,
+                  preventCurveOverShooting: true,
+                  dotData: const FlDotData(show: true),
+                  belowBarData: BarAreaData(show: true, color: color.withValues(alpha: .08)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The picker: a search box and a checkbox per objective, "k/12" months with figures beside each.
+class _LinePicker extends StatefulWidget {
+  const _LinePicker({required this.objectives, required this.picked});
+  final List<KpiObjective> objectives;
+  final Set<String> picked;
+  @override
+  State<_LinePicker> createState() => _LinePickerState();
+}
+
+class _LinePickerState extends State<_LinePicker> {
+  late final Set<String> _picked = {...widget.picked};
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final needle = _q.trim().toLowerCase();
+    final shown = [for (final o in widget.objectives) if (needle.isEmpty || graphLineName(o).toLowerCase().contains(needle)) o];
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .8,
+      maxChildSize: .95,
+      builder: (context, controller) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+          child: Row(children: [
+            Expanded(child: Text('Lines on the graph · ${_picked.length} of ${widget.objectives.length}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+            TextButton(onPressed: () => setState(() => _picked.addAll(shown.map((o) => o.id))), child: const Text('All shown')),
+            TextButton(onPressed: () => setState(_picked.clear), child: const Text('None')),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: TextField(
+            autofocus: false,
+            decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search, size: 18), hintText: 'Search department or objective…', contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
+            onChanged: (v) => setState(() => _q = v),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            controller: controller,
+            itemCount: shown.length,
+            itemBuilder: (_, i) {
+              final o = shown[i];
+              return CheckboxListTile(
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _picked.contains(o.id),
+                onChanged: (on) => setState(() => on == true ? _picked.add(o.id) : _picked.remove(o.id)),
+                title: Text(graphLineName(o), style: const TextStyle(fontSize: 13)),
+                secondary: Text('${o.monthsWithData}/12', style: TextStyle(fontSize: 12, color: o.monthsWithData == 0 ? s.outline : s.onSurfaceVariant)),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Row(children: [
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))),
+              const SizedBox(width: 12),
+              Expanded(child: FilledButton(onPressed: () => Navigator.pop(context, _picked), child: Text('Draw ${_picked.length} line${_picked.length == 1 ? '' : 's'}'))),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}

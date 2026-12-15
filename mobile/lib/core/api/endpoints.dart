@@ -85,6 +85,11 @@ class Endpoints {
   // KPI (department objectives with their months) and Company Level Objective.
   static const kpiObjectives = '$v1/kpi/objectives';
   static String kpiObjectiveById(String id) => '$v1/kpi/objectives/$id';
+  // Many objectives of one department at once; the sheet grid's typed figures;
+  // the company's standard set (the KPI sheet): what's missing, and load it.
+  static const kpiObjectivesBulk = '$v1/kpi/objectives/bulk';
+  static const kpiObjectivesMonthly = '$v1/kpi/objectives/monthly';
+  static const kpiObjectivesStandard = '$v1/kpi/objectives/standard';
   static const kpiCompany = '$v1/kpi/company';
   static String kpiCompanyById(String id) => '$v1/kpi/company/$id';
   static const kpiCompanyMonthly = '$v1/kpi/company/monthly';

@@ -258,3 +258,115 @@ exports.listMachineByParams = async (req, res) => {
     sendError(res, error);
   }
 };
+
+// ── Excel upload (utils/machineImport.js) ────────────────────────────────
+
+const { buildTemplate, readUpload, parseActive, MAX_ROWS } = require("../utils/machineImport");
+
+// GET /machines/import/template — the .xlsx to fill: the Add Machine form's
+// columns, compulsory ones in red, the Process column offering every process.
+exports.machineImportTemplate = async (req, res) => {
+  try {
+    const processes = await Process.find({}).select("processName isActive").sort({ processName: 1 }).lean();
+    const machines = await Machine.find(NOT_DELETED).select("machineName").lean();
+    const buffer = await buildTemplate({
+      superAdmin: isSuperAdmin(req),
+      processNames: processes.map((p) => p.processName),
+      machineNames: machines.map((m) => String(m.machineName)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="Machines-template.xlsx"');
+    res.send(buffer);
+  } catch (error) {
+    console.error("Error building the machine template:", error);
+    res.status(500).json({ isOk: false, message: error.message });
+  }
+};
+
+/**
+ * Each uploaded row checked against the form's own rules and the database:
+ * Machine No. compulsory, at most 20 characters, not already a machine and not
+ * twice in the file; Process a known process name (any case) or blank;
+ * Description at most 200; Is Active Yes / No; Sequence a whole number ≥ 1
+ * (Super Admin only). Returns { ready: [...], errors: [{ row, message }] }.
+ */
+const checkImportRows = async (req, rows) => {
+  const processes = await Process.find({}).select("processName").lean();
+  const processByName = new Map(processes.map((p) => [String(p.processName).trim().toLowerCase(), p]));
+  const existing = await Machine.find(NOT_DELETED).select("machineName").lean();
+  const taken = new Set(existing.map((m) => String(m.machineName).trim().toLowerCase()));
+  const seen = new Map();
+  const ready = [];
+  const errors = [];
+  for (const r of rows) {
+    const problems = [];
+    const name = r.machineName;
+    const key = name.toLowerCase();
+    if (!name) problems.push("Machine No. is blank (compulsory)");
+    else if (name.length > 20) problems.push("Machine No. must be 20 characters or fewer");
+    else if (taken.has(key)) problems.push(`Machine "${name}" already exists`);
+    else if (seen.has(key)) problems.push(`Machine "${name}" is also on row ${seen.get(key)}`);
+    let process = null;
+    if (r.process) {
+      process = processByName.get(r.process.toLowerCase()) || null;
+      if (!process) problems.push(`Process "${r.process}" not found`);
+    }
+    if (r.description.length > 200) problems.push("Description must be 200 characters or fewer");
+    const isActive = parseActive(r.isActive);
+    if (isActive === null) problems.push(`Is Active must be Yes or No (not "${r.isActive}")`);
+    let sequence = null;
+    if (isSuperAdmin(req) && r.sequence) {
+      const n = Number(r.sequence);
+      if (!Number.isInteger(n) || n < 1) problems.push("Sequence must be a whole number, 1 or more");
+      else sequence = n;
+    }
+    if (name && !seen.has(key)) seen.set(key, r.row);
+    if (problems.length) errors.push({ row: r.row, message: problems.join("; ") });
+    else ready.push({ row: r.row, machineName: name, process: process ? String(process._id) : null, processName: process?.processName || "", description: r.description, isActive, sequence });
+  }
+  return { ready, errors };
+};
+
+// POST /machines/import (multipart "file"; dryRun=true to only check)
+// The same file is sent twice: first to preview what will load and what
+// can't, then to import. Rows with a problem are skipped and listed; the good
+// ones are created in file order, each logged in the audit trail.
+exports.importMachines = async (req, res) => {
+  try {
+    if (!req.file?.buffer) return res.status(400).json({ isOk: false, message: "Choose an Excel file (.xlsx) to upload" });
+    const { rows, error } = await readUpload(req.file.buffer, { superAdmin: isSuperAdmin(req) });
+    if (error) return res.status(400).json({ isOk: false, message: error });
+    if (!rows.length) return res.status(400).json({ isOk: false, message: "The file has no machines below the headings" });
+    const { ready, errors } = await checkImportRows(req, rows);
+    const dryRun = String(req.body?.dryRun ?? req.query?.dryRun ?? "") === "true";
+    if (dryRun) return res.status(200).json({ isOk: true, data: { ready, errors, total: rows.length } });
+
+    let imported = 0;
+    for (const r of ready) {
+      try {
+        // Checked again here: someone may have added the same machine meanwhile.
+        if (await isDuplicateName(r.machineName)) {
+          errors.push({ row: r.row, message: `Machine "${r.machineName}" already exists` });
+          continue;
+        }
+        const created = await Machine.create({ machineName: r.machineName, description: r.description, isActive: r.isActive, process: r.process, sequence: 0 });
+        await placeMachine(created._id, r.sequence ?? Infinity);
+        const machine = await Machine.findById(created._id).lean();
+        await auditMachine(req, "create", null, machine, "Added from the Excel upload");
+        imported += 1;
+      } catch (e) {
+        errors.push({ row: r.row, message: e.message });
+      }
+    }
+    errors.sort((a, b) => a.row - b.row);
+    res.status(200).json({
+      isOk: true,
+      data: { imported, errors, total: rows.length },
+      message: `${imported} machine${imported === 1 ? "" : "s"} added${errors.length ? `, ${errors.length} row${errors.length === 1 ? "" : "s"} skipped` : ""}`,
+    });
+  } catch (error) {
+    console.error("Error importing machines:", error);
+    res.status(500).json({ isOk: false, message: error.message });
+  }
+};
+exports.MACHINE_IMPORT_MAX_ROWS = MAX_ROWS;
