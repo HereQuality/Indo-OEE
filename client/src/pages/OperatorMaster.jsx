@@ -10,7 +10,6 @@ import { useAlert } from "../context/AlertContext";
 import { MenuContext } from "../context/MenuContext";
 import { useInvalidateMachineOperators } from "../hooks/useMachineOperators";
 import { useProcesses } from "../hooks/useProcesses";
-import { useProcessAccess } from "../utils/processAccess";
 import {
   createMachineOperator,
   deleteMachineOperator,
@@ -44,9 +43,9 @@ const OperatorMaster = () => {
   const [operators, setOperators] = useState([]);
   const invalidateOperators = useInvalidateMachineOperators();
   const { data: processes = [] } = useProcesses();
-  // Only the processes this role can view (the server limits the list and saves the same way).
-  const { canView } = useProcessAccess();
-  const activeProcesses = processes.filter((p) => p.isActive !== false && canView(p));
+  // Every active process, for every login: the Operators page is not limited by
+  // the role's data-entry pages (the server lists and saves the same way).
+  const activeProcesses = processes.filter((p) => p.isActive !== false);
   const [query, setQuery] = useState("");
 
   const [_id, set_Id] = useState("");

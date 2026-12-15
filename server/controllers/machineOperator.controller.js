@@ -14,7 +14,6 @@ const mongoose = require("mongoose");
 const MachineOperator = require("../models/MachineOperator");
 const Process = require("../models/Process");
 const { sendError, pageParams } = require("../utils/httpErrors");
-const { viewableProcessIds } = require("../utils/processAccess");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
 
 // The audit trail's view of a shop-floor operator: their processes by name.
@@ -27,11 +26,12 @@ const operatorView = async (o) => {
 const auditOperator = async (req, action, before, after, remark) =>
   recordAudit({ req, entityType: "machineOperator", entity: (after || before)?._id, label: (after || before)?.name || "", action, before: await operatorView(before), after: await operatorView(after), fields: OPERATOR_FIELDS, remark });
 
-// The processes this person's role can see (utils/processAccess.js) as a Set of
-// id strings, or null when there is no limit (Super Admin, or a role that sees
-// every process). Operators of a process they can't see are kept out of view.
-const visibleProcesses = async (req) =>
-  viewableProcessIds(req, await Process.find().select("processName dataEntryMenu isActive").lean());
+// The processes this person may pick and see on the Operators page, as a Set
+// of id strings, or null when there is no limit. The Operators page is open to
+// every process for every login (user decision 2026-12-15): it lists and saves
+// all of them, whatever data-entry pages the role can view. Kept as a helper so
+// the checks below stay in one place if a limit is ever wanted again.
+const visibleProcesses = async () => null;
 
 // Is this operator (its `processes` ids or populated docs) in a process they may see?
 const inScope = (operator, allowed) =>
