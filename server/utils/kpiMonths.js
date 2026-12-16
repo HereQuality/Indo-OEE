@@ -11,6 +11,8 @@
  *   "manual"   the month's figure is typed on the KPI page (the KPI sheet's
  *              way: %, Nos., Ratio, Rs, Days, Yes/No). `direction` says which
  *              way is good: "up" = higher is better, "down" = lower is better.
+ *              A month nobody typed takes the software's own figure where the
+ *              objective names one (utils/kpiAuto.js), else Excel's.
  *
  * Achievement %  up:   figure ÷ target
  *                down: 100 when the figure is at or under the target, else
@@ -96,8 +98,13 @@ const entriesMonths = (objective, byProcess) => {
 };
 
 // ── manual: the figure typed each month ──────────────────────────────────
+// A month nobody typed takes the software's own figure when the objective
+// names one (utils/kpiAuto.js attachAuto → objective.auto.months), else the
+// figure uploaded from Excel. `auto` goes out without its months: { kind, key, label }.
 const manualMonths = (objective) => {
   const typed = new Map((objective.monthly || []).filter((m) => m.value !== null && m.value !== undefined).map((m) => [m.month, Number(m.value)]));
+  const autoList = objective.auto?.months || [];
+  const auto = new Map(autoList.map((v, i) => [i + 1, v]).filter(([, v]) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(([m, v]) => [m, Number(v)]));
   const uploaded = new Map((objective.uploadedMonths || []).map((m) => [m.month, m.okQty]));
   const rollup = objective.rollup || defaultRollup(objective.unit);
   const direction = objective.direction === "down" ? "down" : "up";
@@ -105,8 +112,8 @@ const manualMonths = (objective) => {
   const soFar = [];
   const rows = Array.from({ length: 12 }, (_, i) => {
     const month = i + 1;
-    const value = typed.has(month) ? typed.get(month) : uploaded.has(month) ? uploaded.get(month) : null;
-    const source = typed.has(month) ? "manual" : uploaded.has(month) ? "excel" : null;
+    const value = typed.has(month) ? typed.get(month) : auto.has(month) ? auto.get(month) : uploaded.has(month) ? uploaded.get(month) : null;
+    const source = typed.has(month) ? "manual" : auto.has(month) ? "auto" : uploaded.has(month) ? "excel" : null;
     if (value !== null) soFar.push(value);
     const cumulative = rollupOf(soFar, rollup);
     const pct = value === null ? null : yearly ? manualAchievement(cumulative, objective.target, direction) : manualAchievement(value, objective.target, direction);
@@ -115,7 +122,8 @@ const manualMonths = (objective) => {
   const yearValue = rollupOf(rows.map((r) => r.value), rollup);
   const withData = rows.filter((r) => r.pctOfTarget !== null);
   const yearPct = yearly ? manualAchievement(yearValue, objective.target, direction) : average(withData.map((r) => r.pctOfTarget));
-  return { ...objective, source: "manual", direction, rollup, processes: [], months: rows, yearOkQty: yearValue ?? 0, yearRejectedQty: 0, yearQualityPct: null, yearValue, yearPct, yearStatus: statusOf(yearPct), monthsWithData: rows.filter((r) => r.value !== null).length };
+  const autoInfo = objective.auto ? { kind: objective.auto.kind, key: objective.auto.key, label: objective.auto.label } : null;
+  return { ...objective, source: "manual", direction, rollup, processes: [], auto: autoInfo, months: rows, yearOkQty: yearValue ?? 0, yearRejectedQty: 0, yearQualityPct: null, yearValue, yearPct, yearStatus: statusOf(yearPct), monthsWithData: rows.filter((r) => r.value !== null).length };
 };
 
 const withMonths = (objective, byProcess) => (objective.source === "manual" ? manualMonths(objective) : entriesMonths(objective, byProcess));

@@ -216,6 +216,14 @@ String serverCellText(KpiObjective o, int month) {
 
 String _plain(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
+/// A month nobody typed that the software filled (server utils/kpiAuto.js): its
+/// figure as plain text, shown in the box until someone types over it; else "".
+String autoCellText(KpiObjective o, int month) {
+  if (month < 1 || month > o.months.length) return '';
+  final m = o.months[month - 1];
+  return m.has && m.auto ? _plain(m.value!) : '';
+}
+
 class CellChange {
   const CellChange(this.id, this.month, this.text);
   final String id;

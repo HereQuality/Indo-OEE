@@ -22,6 +22,13 @@ double? _num(dynamic v) {
 
 String _str(dynamic v) => v == null ? '' : '$v';
 
+/// A unit as the server sends it: a standard one, or a custom one typed on the
+/// form ("Kg", "Hours") — up to 20 characters (server utils/kpiStandard.js cleanUnit).
+String _unit(dynamic v) {
+  final t = v == null ? '' : '$v'.trim();
+  return t.isEmpty || t.length > 20 ? 'Qty' : t;
+}
+
 /// A value with its own unit: "Qty" (a count) or "%".
 class Measure {
   const Measure({this.value, this.uom = 'Qty'});
@@ -30,7 +37,7 @@ class Measure {
 
   factory Measure.from(dynamic j) {
     if (j is! Map) return const Measure();
-    return Measure(value: _num(j['value']), uom: kpiUoms.contains(j['uom']) ? '${j['uom']}' : 'Qty');
+    return Measure(value: _num(j['value']), uom: _unit(j['uom']));
   }
   Map<String, dynamic> toJson() => {'value': value ?? '', 'uom': uom};
 }
@@ -47,9 +54,11 @@ class KpiMonth {
   final double cumulative;
   final double? pctOfTarget;
   final String? status;
-  final String? source; // "entries" | "manual" | "excel" | null
+  /// "entries" | "manual" (typed) | "auto" (the software's own figure, server utils/kpiAuto.js) | "excel" | null
+  final String? source;
 
   bool get has => value != null;
+  bool get auto => source == 'auto';
 
   factory KpiMonth.from(Map j) => KpiMonth(
         month: (_num(j['month']) ?? 0).toInt(),
@@ -98,6 +107,7 @@ class KpiObjective {
     this.rollup = 'sum',
     this.yearValue,
     this.monthsWithData = 0,
+    this.autoLabel,
   });
 
   final String id;
@@ -130,6 +140,9 @@ class KpiObjective {
   final double? yearQualityPct;
   final double? yearPct;
   final String? yearStatus;
+  /// Where a typed objective's untyped months are filled from — the software's own
+  /// figure of the same name and logic ("Company Level Objective › Sales"); null = typed only.
+  final String? autoLabel;
 
   bool get yearly => targetPeriod == 'Yearly';
   bool get manual => source == 'manual';
@@ -157,7 +170,7 @@ class KpiObjective {
       baseline: Measure.from(j['baseline']),
       target: Measure.from(j['target']),
       targetPeriod: kpiTargetPeriods.contains(j['targetPeriod']) ? '${j['targetPeriod']}' : 'Monthly',
-      okQtyUom: kpiUoms.contains(j['okQtyUom']) ? '${j['okQtyUom']}' : 'Qty',
+      okQtyUom: _unit(j['okQtyUom']),
       owner: _str(j['owner']),
       remarks: _str(j['remarks']),
       createdByName: _str(j['createdByName']),
@@ -168,11 +181,12 @@ class KpiObjective {
       yearPct: _num(j['yearPct']),
       yearStatus: j['yearStatus'] == null ? null : '${j['yearStatus']}',
       source: j['source'] == 'manual' ? 'manual' : 'entries',
-      unit: kpiUoms.contains(j['unit']) ? '${j['unit']}' : 'Qty',
+      unit: _unit(j['unit']),
       direction: j['direction'] == 'down' ? 'down' : 'up',
       rollup: j['rollup'] == 'avg' ? 'avg' : 'sum',
       yearValue: _num(j['yearValue']),
       monthsWithData: (_num(j['monthsWithData']) ?? 0).toInt(),
+      autoLabel: j['auto'] is Map && _str(j['auto']['label']).isNotEmpty ? _str(j['auto']['label']) : null,
     );
   }
 }

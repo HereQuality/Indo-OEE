@@ -18,6 +18,8 @@ import { downloadKpiExcel } from "../../utils/kpiExcel";
  *   onCell    (objective, month, text)
  */
 const TINT = { "On track": "kpi-cell--ok", Near: "kpi-cell--near", Behind: "kpi-cell--behind" };
+// Where an auto-filled objective's figures come from (server utils/kpiAuto.js).
+const autoNote = (o) => `Auto-filled from ${o.auto.label} — a month you type keeps your figure`;
 
 const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null, department, objectives: given, edits = {}, onCell, canEdit, onEdit, onAdd, collapsed = false, onToggle }) => {
   const name = department?.departmentName || "";
@@ -40,7 +42,7 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
   // An objective's column head: its name (under its KPI) and the pencil.
   const headCell = (o, rowSpan) => (
     <th scope="col" rowSpan={rowSpan > 1 ? rowSpan : undefined} className={`kpi-sheet__head${canEdit ? " has-edit" : ""}`}>
-                      <div className="kpi-sheet__name" title={`${kpiTitle(o)}${kpiSub(o) ? `\n${kpiSub(o)}` : ""}\nMOU: ${unitOf(o)} · ${o.source === "manual" ? (o.direction === "down" ? "lower is better" : "higher is better") : "auto from the entries"}\n${targetText(o)}`}>{banded && o.kpi ? o.objective : kpiTitle(o)}</div>
+                      <div className="kpi-sheet__name" title={`${kpiTitle(o)}${kpiSub(o) ? `\n${kpiSub(o)}` : ""}\nMOU: ${unitOf(o)} · ${o.source === "manual" ? (o.direction === "down" ? "lower is better" : "higher is better") : "auto from the entries"}\n${targetText(o)}${o.auto ? `\n${autoNote(o)}` : ""}`}>{banded && o.kpi ? o.objective : kpiTitle(o)}{o.auto && <span className="kpi-cell__tag kpi-cell__tag--auto" data-testid="kpi-auto-tag">Auto</span>}</div>
                       {canEdit && (
                         <button type="button" className="kpi-sheet__tool kpi-sheet__edit" aria-label={`Edit ${o.objective}`} title="Edit (KPI, objective, MOU, target)" onClick={() => onEdit(o)}><Pencil size={13} /></button>
                       )}
@@ -60,7 +62,7 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
           )}
           <div className="min-w-0" role={onToggle ? "button" : undefined} onClick={onToggle ? () => onToggle(department) : undefined}>
             <h6 className="mb-0 text-truncate">{name} <span className="text-muted fw-normal">· {year}</span></h6>
-            <div className="text-muted small">{objectives.length} objective{objectives.length === 1 ? "" : "s"}{collapsed ? ` · ${filled} month figure${filled === 1 ? "" : "s"} typed · click to open` : canEdit && objectives.some((o) => o.source === "manual") ? " · type a month's figure in its box, then Save" : ""}</div>
+            <div className="text-muted small">{objectives.length} objective{objectives.length === 1 ? "" : "s"}{collapsed ? ` · ${filled} month figure${filled === 1 ? "" : "s"} filled · click to open` : canEdit && objectives.some((o) => o.source === "manual") ? " · type a month's figure in its box, then Save" : ""}</div>
           </div>
         </div>
         <div className="d-flex flex-wrap gap-2">
@@ -122,11 +124,14 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
                         const problem = cellProblem(text, unit);
                         const shown = m.value !== null && m.value !== undefined;
                         const tint = dirty ? "kpi-cell--dirty" : shown ? TINT[m.status] || "" : "";
+                        // A month nobody typed, filled from the software (the box shows it; typing over it keeps yours).
+                        const auto = m.source === "auto" && !dirty;
+                        const autoTitle = auto ? `${m.pctOfTarget === null || m.pctOfTarget === undefined ? "" : `${fmtPct(m.pctOfTarget)} of target · `}Auto-filled from ${o.auto?.label || "the software"}` : "";
                         if (!canEdit) {
-                          return <td key={o._id} className={`text-center ${shown ? tint : "kpi-cell--blank"}`} title={shown ? `${fmtPct(m.pctOfTarget)} of target` : ""}>{shown ? fmtValue(m.value, unit) : <span className="text-muted">—</span>}</td>;
+                          return <td key={o._id} className={`text-center ${shown ? tint : "kpi-cell--blank"}`} title={auto ? autoTitle : shown ? `${fmtPct(m.pctOfTarget)} of target` : ""}>{shown ? <>{fmtValue(m.value, unit)}{m.source === "auto" && <span className="kpi-cell__tag kpi-cell__tag--auto">Auto</span>}</> : <span className="text-muted">—</span>}</td>;
                         }
                         return (
-                          <td key={o._id} className={`p-0 ${tint} ${problem ? "kpi-cell--bad" : ""}`} title={problem || (shown && !dirty ? `${fmtPct(m.pctOfTarget)} of target` : "")}>
+                          <td key={o._id} className={`p-0 ${tint} ${problem ? "kpi-cell--bad" : ""} ${auto ? "kpi-cell--auto" : ""}`} title={problem || (auto ? `${autoTitle} — type to use your own figure` : shown && !dirty ? `${fmtPct(m.pctOfTarget)} of target` : "")}>
                             {unit === "Yes/No" ? (
                               <select className="kpi-cell__input kpi-cell__select" aria-label={`${o.objective} ${label}`} value={text === "" ? "" : Number(text) >= 1 || /^y/i.test(text) ? "1" : "0"} onChange={(e) => onCell(o, month, e.target.value)}>
                                 <option value="">—</option>
@@ -140,10 +145,11 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
                                   aria-label={`${o.objective} ${label} (${unit})`}
                                   inputMode="decimal"
                                   value={text}
-                                  placeholder={m.source === "excel" && !dirty ? `${m.value} (Excel)` : ""}
+                                  placeholder={m.source === "excel" && !dirty ? `${m.value} (Excel)` : auto ? String(m.value) : ""}
                                   onChange={(e) => { if (typedOk(e.target.value, unit)) onCell(o, month, e.target.value); }}
                                   title={problem || ""}
                                 />
+                                {auto && <span className="kpi-cell__auto" aria-hidden="true">Auto</span>}
                                 <span className="kpi-cell__unit" aria-hidden="true">{unitLabel(unit)}</span>
                               </div>
                             )}

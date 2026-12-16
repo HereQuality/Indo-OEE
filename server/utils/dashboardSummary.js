@@ -136,8 +136,10 @@ const summarizeRows = (rows, { from, to } = {}) => {
  * applyFilters): an entry stays when its Operator / Part Name / date
  * (YYYY-MM-DD) / month (YYYY-MM) is one of the picked values; "" is the
  * "(no operator)" / "(no part)" bucket. Empty = no filter on that one.
+ * `loadRangeRows` returns those rows (the KPI page's OEE by month,
+ * utils/kpiAuto.js); `summarizeRange` adds them up.
  */
-const summarizeRange = async (from, to, { processIds = null, machineIds = [], operators = [], items = [], dates = [], months = [] } = {}) => {
+const loadRangeRows = async (from, to, { processIds = null, machineIds = [], operators = [], items = [], dates = [], months = [] } = {}) => {
   const { DASHBOARD_SHEETS } = require("../controllers/process.controller");
   const Machine = require("../models/Machine");
   const MachineOperator = require("../models/MachineOperator");
@@ -187,7 +189,9 @@ const summarizeRange = async (from, to, { processIds = null, machineIds = [], op
       }),
     )
   ).flat();
-  return summarizeRows(rows, { from, to });
+  return rows;
 };
 
-module.exports = { summarizeRows, summarizeRange, figuresOf };
+const summarizeRange = async (from, to, opts = {}) => summarizeRows(await loadRangeRows(from, to, opts), { from, to });
+
+module.exports = { summarizeRows, summarizeRange, loadRangeRows, figuresOf };

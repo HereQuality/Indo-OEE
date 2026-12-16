@@ -26,6 +26,7 @@ const Operator = require("../models/Operator");
 const { sendError } = require("../utils/httpErrors");
 const { okQtyByProcessMonth, okQtyAllByYearMonth } = require("../utils/kpiOkQty");
 const { planCarry } = require("../utils/kpiCarry");
+const { attachAuto } = require("../utils/kpiAuto");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
 
 // The audit trail's view of an objective: department and processes by name,
@@ -119,7 +120,7 @@ exports.listObjectives = async (req, res) => {
     }
     if (scope) query.department = { $in: [...scope] };
 
-    const [all, byProcess, departments, previous] = await Promise.all([
+    const [found, byProcess, departments, previous] = await Promise.all([
       KpiObjective.find(query).populate("department", "departmentName").populate("processes", "processName").sort({ createdAt: 1 }).lean(),
       okQtyByProcessMonth(year),
       // Active departments only (an inactive one keeps its old objectives under "All").
@@ -127,6 +128,8 @@ exports.listObjectives = async (req, res) => {
       // Last year's objectives — what "Copy from last year" would bring over.
       KpiObjective.find({ year: year - 1, isActive: { $ne: false }, ...(scope ? { department: { $in: [...scope] } } : {}) }).select("department objective hiddenFor").lean(),
     ]);
+    // Figures the software already has (Company Level Objective, the entries) fill the untyped months.
+    const all = await attachAuto(found, { year, byProcess });
     const carryMissing = planCarry(previous.filter((o) => !hiddenFrom(req, o.hiddenFor)), all, year, { departments: new Set(departments.map((d) => String(d._id))) });
     // What this login deleted from its own page stays for everyone else (and still counts
     // for Copy, so it isn't made twice).
@@ -585,7 +588,7 @@ exports.companySummary = async (req, res) => {
       CompanyObjective.find({ year, isActive: { $ne: false } }).sort({ createdAt: 1 }).lean(),
       okQtyAllByYearMonth(),
       CompanyHistory.find().select("year month okQty").lean(),
-      KpiObjective.find({ year, isActive: { $ne: false } }).select("processes target targetPeriod source unit direction rollup monthly uploadedMonths").lean(),
+      KpiObjective.find({ year, isActive: { $ne: false } }).select("kpi objective processes target targetPeriod source unit direction rollup monthly uploadedMonths").lean(),
       okQtyByProcessMonth(year),
       // This year's business figures and last year's, for the comparisons.
       CompanyMonthly.find({ year: { $in: [year, year - 1] } }).lean(),
@@ -604,7 +607,7 @@ exports.companySummary = async (req, res) => {
     const yearOkQty = byMonth.reduce((a, m) => a + m.okQty, 0);
     // Average achievement %: each department objective's own year achievement
     // (withMonths), averaged over the objectives that have one.
-    const pcts = kpis.map((k) => withMonths(k, byProcess).yearPct).filter((p) => p !== null);
+    const pcts = (await attachAuto(kpis, { year, byProcess })).map((k) => withMonths(k, byProcess).yearPct).filter((p) => p !== null);
     const avgAchievementPct = pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
     const onTrack = pcts.filter((p) => p >= 100).length;
     res.status(200).json({

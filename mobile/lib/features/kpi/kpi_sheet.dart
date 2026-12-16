@@ -221,7 +221,8 @@ class KpiSheetCard extends StatelessWidget {
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Flexible(child: Tooltip(message: '${o.kpi.isEmpty ? '' : 'KPI: ${o.kpi}\n'}${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}', child: Text(label, softWrap: true, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
+            Flexible(child: Tooltip(message: '${o.kpi.isEmpty ? '' : 'KPI: ${o.kpi}\n'}${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}${o.autoLabel == null ? '' : '\nAuto-filled from ${o.autoLabel} — a month you type keeps your figure'}', child: Text(label, softWrap: true, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
+            if (o.autoLabel != null) Padding(padding: const EdgeInsets.only(top: 3), child: KpiAutoChip(key: ValueKey('kpi/sheet/auto/${o.id}'))),
           ]),
         ),
         if (canEdit)
@@ -244,13 +245,14 @@ class KpiSheetCard extends StatelessWidget {
       final has = m?.has == true;
       final shown = has ? fmtValue(o.okQtyUom == '%' && !o.manual ? m!.qualityPct : m!.value, unit) : '—';
       return Tooltip(
-        message: has ? '${fmtPct(m!.pctOfTarget)} of target${m.source == 'excel' ? ' · loaded from Excel' : ''}' : (o.manual ? 'No figure this month' : 'No entries this month'),
+        message: has ? '${m!.pctOfTarget == null ? '' : '${fmtPct(m.pctOfTarget)} of target'}${m.source == 'excel' ? ' · loaded from Excel' : ''}${m.auto ? '${m.pctOfTarget == null ? '' : ' · '}Auto-filled from ${o.autoLabel ?? 'the software'}' : ''}' : (o.manual ? 'No figure this month' : 'No entries this month'),
         child: _box(
           _colW,
           _rowH,
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(shown, style: TextStyle(fontWeight: has ? FontWeight.w600 : FontWeight.w400, color: has ? null : Theme.of(context).colorScheme.outline)),
             if (m?.source == 'excel') Padding(padding: const EdgeInsets.only(left: 4), child: Text('Excel', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+            if (m?.auto == true) const Padding(padding: EdgeInsets.only(left: 4), child: KpiAutoChip()),
           ]),
           color: has ? statusTint(m!.status) : (picked ? AppColors.brand600.withValues(alpha: .05) : null),
           border: border,
@@ -265,7 +267,9 @@ class KpiSheetCard extends StatelessWidget {
     final problem = cellProblem(text, unit);
     final shown = m?.has == true;
     final tint = dirty ? AppColors.brand600.withValues(alpha: .14) : shown ? statusTint(m!.status) : (picked ? AppColors.brand600.withValues(alpha: .05) : null);
-    return Container(
+    // A month nobody typed, filled from the software: the box shows its figure; typing over it keeps yours.
+    final auto = m?.auto == true && !dirty;
+    final cell = Container(
       width: _colW,
       height: _rowH,
       decoration: BoxDecoration(color: tint, border: Border(right: border, bottom: border)),
@@ -276,11 +280,27 @@ class KpiSheetCard extends StatelessWidget {
               fieldKey: key,
               text: text,
               label: '${o.objective} ${kpiMonths[month - 1]}',
-              placeholder: m?.source == 'excel' && !dirty ? '${m!.value} (Excel)' : '',
+              placeholder: m?.source == 'excel' && !dirty ? '${m!.value} (Excel)' : (auto ? autoCellText(o, month) : ''),
+              auto: auto,
               suffix: unitSuffix(unit),
               unit: unit,
               onChanged: (v) => onCell(o, month, v),
             ),
+    );
+    return auto ? Tooltip(message: '${m!.pctOfTarget == null ? '' : '${fmtPct(m.pctOfTarget)} of target · '}Auto-filled from ${o.autoLabel ?? 'the software'} — type to use your own figure', child: cell) : cell;
+  }
+}
+
+/// The small "Auto" mark: a column / month filled from the software's own figure.
+class KpiAutoChip extends StatelessWidget {
+  const KpiAutoChip({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      decoration: BoxDecoration(color: (dark ? const Color(0xFF6EA8FE) : const Color(0xFF0D6EFD)).withValues(alpha: dark ? .18 : .12), borderRadius: BorderRadius.circular(4)),
+      child: Text('Auto', style: TextStyle(fontSize: 9.5, height: 1.2, fontWeight: FontWeight.w700, color: dark ? const Color(0xFF9EC5FE) : const Color(0xFF0B5ED7))),
     );
   }
 }
@@ -289,7 +309,9 @@ class KpiSheetCard extends StatelessWidget {
 /// by rebuilds; takes the outside text when it changes while the box isn't focused
 /// (Discard, a reload).
 class CellField extends StatefulWidget {
-  const CellField({super.key, required this.fieldKey, required this.text, required this.label, required this.onChanged, this.placeholder = '', this.suffix = '', this.onDone, this.enabled = true, this.unit = ''});
+  const CellField({super.key, required this.fieldKey, required this.text, required this.label, required this.onChanged, this.placeholder = '', this.suffix = '', this.onDone, this.enabled = true, this.unit = '', this.auto = false});
+  /// The placeholder is the software's own figure (an auto-filled month): shown as a figure, marked "Auto".
+  final bool auto;
   final String fieldKey;
   /// The MOU — a keystroke its rule refuses (a % over 100, a decimal in Nos.) is not taken.
   final String unit;
@@ -347,7 +369,11 @@ class _CellFieldState extends State<CellField> {
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           hintText: widget.placeholder,
-          hintStyle: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.outline),
+          hintStyle: widget.auto
+              ? TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .9))
+              : TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.outline),
+          prefixIcon: widget.auto ? const Padding(padding: EdgeInsets.only(left: 6), child: KpiAutoChip()) : null,
+          prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
           suffixText: widget.suffix.isEmpty ? null : widget.suffix,
           suffixStyle: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
           semanticCounterText: widget.label,
