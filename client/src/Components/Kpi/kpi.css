@@ -391,3 +391,111 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 
 /* Figures by month: the "Counted as" line under Year, quiet */
 .kpi-figs tfoot tr.kpi-figs__how > * { border-top: 1px solid #e3e8f6; font-weight: 500; font-size: .78rem; color: #5b6b99; white-space: nowrap; }
+
+/* ───────── Dark theme: every KPI surface, text and button ───────── */
+html.dark .kpi-hero { color: #e5e7eb; border-color: #2f2f33; box-shadow: none;
+  background: radial-gradient(circle at 0% 0%, rgba(79, 70, 229, .22) 0%, transparent 45%), radial-gradient(circle at 100% 100%, rgba(147, 51, 234, .16) 0%, transparent 50%), linear-gradient(120deg, #1c1c22 0%, #1a1a1f 55%, #1d1a24 100%); }
+html.dark .kpi-hero h4, html.dark .kpi-hero__title { color: #f3f4f6; }
+html.dark .kpi-hero__sub, html.dark .kpi-hero__title-sub, html.dark .kpi-hero__note, html.dark .kpi-hero__stats span, html.dark .kpi-hero__stats .kpi-hero__tip, html.dark .kpi-hero .kpi-period__label { color: #a1a7b8; }
+html.dark .kpi-hero__stats strong { color: #a5b4fc; }
+html.dark .kpi-hero__avatar { border-color: #3a3a40; }
+html.dark .kpi-hero .kpi-year { color: #e5e7eb; background: #26262b; border-color: #3a3a40; box-shadow: none; }
+
+/* department pills */
+html.dark .kpi-hero__dept { --c: #6366f1; background: #232328; border-color: #36363d; color: #e5e7eb; }
+html.dark .kpi-hero__dept span { background: #2f2f45; color: #c7d2fe; }
+html.dark .kpi-hero__dept:hover { border-color: #5b5fc7; }
+html.dark .kpi-hero__dept.is-active { background: var(--c); border-color: var(--c); color: #fff; }
+html.dark .kpi-hero__dept.is-active span { background: #fff; color: #4338ca; }
+html.dark .kpi-hero__dept-edit { background: #2a2a31; border-color: #3f3f48; color: #a5b4fc; }
+html.dark .kpi-hero__dept-edit:hover { background: #34343e; }
+html.dark .kpi-hero__dept-del { color: #f87171; }
+html.dark .kpi-hero__dept-del:hover { background: #3b1d1f; }
+
+/* hero buttons */
+html.dark .kpi-hero__actions .btn-group .btn, html.dark .kpi-hero__actions > .btn-outline-secondary, html.dark .kpi-hero__actions > .btn-success, html.dark .kpi-hero__top-actions > .btn-success, html.dark .kpi-hero__top-actions > .btn { background: #26262b; color: #d1d5db; border-color: #3a3a40; }
+html.dark .kpi-hero__actions .btn-group .btn:hover, html.dark .kpi-hero__actions > .btn-outline-secondary:hover, html.dark .kpi-hero__actions > .btn-success:hover, html.dark .kpi-hero__top-actions > .btn:hover { background: #2f2f45; color: #fff; border-color: #5b5fc7; }
+html.dark .kpi-hero__actions .btn-group .btn.btn-primary { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+html.dark .kpi-hero__actions > .btn-outline-danger { background: #26262b; color: #f87171; border-color: #5b2a2f; }
+
+/* date button and its calendar */
+html.dark .kpi-date__btn { background: #26262b; border-color: #3a3a40; color: #e5e7eb; }
+html.dark .kpi-date__cap { color: #9ca3af; }
+html.dark .kpi-date__pop { background: #1f1f24; border-color: #36363d; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+html.dark .kpi-date__nav { background: #26262b; border-color: #3a3a40; color: #e5e7eb; }
+html.dark .kpi-date__month { background: #2a2a30; color: #e5e7eb; }
+html.dark .kpi-date__month:hover { background: #34343e; }
+html.dark .kpi-date__month.is-now { border-color: #818cf8; }
+html.dark .kpi-date__month.is-picked { background: #4f46e5; color: #fff; }
+html.dark .kpi-date__today { color: #a5b4fc; }
+html.dark .kpi-date__today:hover { background: #2a2a30; }
+
+/* cards and their header bar */
+html.dark .kpi-page .card { background: #1c1c1e; border-color: #2f2f33 !important; }
+html.dark .kpi-page .card > .card-header { background: linear-gradient(180deg, #232328, #1f1f24) !important; border-bottom-color: #2f2f33; }
+html.dark .kpi-page .card > .card-header h6 { color: #f3f4f6; }
+html.dark .kpi-page .card .btn-outline-success, html.dark .kpi-page .card .btn-outline-primary, html.dark .kpi-page .card .btn-outline-secondary { background: #26262b; }
+html.dark .kpi-page .card .btn-outline-secondary { color: #d1d5db; border-color: #4a4a52; }
+html.dark .kpi-page .card .btn-outline-success { color: #4ade80; border-color: #22603a; }
+html.dark .kpi-page .card .btn-outline-primary { color: #a5b4fc; border-color: #4048a0; }
+html.dark .kpi-page .card .btn-outline-secondary:hover, html.dark .kpi-page .card .btn-outline-secondary:focus-visible { background: #34343b; color: #fff; border-color: #6b6b75; }
+html.dark .kpi-page .card .btn-outline-success:hover, html.dark .kpi-page .card .btn-outline-success:focus-visible { background: #16301f; color: #86efac; }
+html.dark .kpi-page .card .btn-outline-primary:hover, html.dark .kpi-page .card .btn-outline-primary:focus-visible { background: #24264a; color: #c7d2fe; }
+html.dark .kpi-page .card .btn:disabled { opacity: .45; }
+html.dark .kpi-page .alert-light.border { background: #1f1f26; border-color: #36363d !important; color: #c3c8d6; }
+
+/* the sheet */
+html.dark .kpi-sheet__table { --bs-table-border-color: #333338; color: #e5e7eb; }
+html.dark .kpi-sheet__table th, html.dark .kpi-sheet__table td { border-color: #333338 !important; }
+html.dark body .kpi-sheet__table > thead > tr > th, html.dark body .kpi-sheet__table > tfoot > tr > th, html.dark body .kpi-sheet__table > tfoot > tr > td { background-color: #242429 !important; }
+html.dark .kpi-sheet__name { color: #f3f4f6; }
+html.dark .kpi-sheet__table > thead .kpi-sheet__month, html.dark .kpi-sheet__table > tfoot > tr > th { color: #9ca3af; }
+html.dark .kpi-sheet__table > tbody > tr > .kpi-sheet__month { color: #d1d5db; background-color: #1f1f23 !important; border-right-color: #3a3a40 !important; }
+html.dark .kpi-sheet__table > tbody > tr > td:not([class*="kpi-cell--"]) { background-color: #1c1c1e; }
+html.dark .kpi-sheet__table > tbody > tr:nth-child(even) > td:not([class*="kpi-cell--"]) { background-color: #202024; }
+html.dark .kpi-sheet__table > tbody > tr:hover > td:not([class*="kpi-cell--"]) { background-color: #26262e; }
+html.dark .kpi-sheet__table > tfoot > tr > td { color: #f3f4f6; }
+html.dark .kpi-sheet__table > tfoot > tr:first-child > * { border-top-color: #4048a0 !important; }
+html.dark .kpi-sheet__foot-how, html.dark .kpi-sheet__foot-note { color: #a1a7b8; }
+html.dark .kpi-cell__input { color: #f3f4f6; }
+html.dark .kpi-cell__input:focus { background: #26262e; box-shadow: inset 0 0 0 2px #818cf8; }
+html.dark .kpi-cell__select option { background: #1f1f24; color: #f3f4f6; }
+html.dark .kpi-cell__unit { color: #8b90a0; }
+html.dark .kpi-sheet__tool { color: #a1a7b8; }
+html.dark .kpi-sheet__tool:hover { background: #2f2f3a; color: #fff; }
+html.dark .kpi-sheet__scroll { border-top-color: #2f2f33; scrollbar-color: #4a4a55 transparent; }
+html.dark .kpi-sheet__scroll::-webkit-scrollbar-thumb { background: #4a4a55; }
+html.dark .kpi-cell--ok { background: rgba(34, 197, 94, .16); }
+html.dark .kpi-cell--near { background: rgba(234, 179, 8, .18); }
+html.dark .kpi-cell--behind { background: rgba(239, 68, 68, .18); }
+html.dark .kpi-cell--dirty { background: rgba(99, 102, 241, .25); }
+
+/* graph view */
+html.dark .kpi-graph__mini { background: linear-gradient(180deg, #202024, #1c1c1f); border-color: #2f2f33; }
+html.dark .kpi-graph__legend li { background: #26262b; border-color: #36363d; color: #d1d5db; }
+html.dark .kpi-graph__tile { background: #232328; border-color: #36363d; color: #d1d5db; }
+html.dark .kpi-graph__tile.is-yes { background: #15301f; border-color: #1f5a35; color: #86efac; }
+html.dark .kpi-graph__tile.is-no { background: #3a1a1f; border-color: #6b2630; color: #fca5a5; }
+html.dark .kpi-figs thead th, html.dark .kpi-figs thead .kpi-figs__month { background: #242429; border-bottom-color: #3a3a40; }
+html.dark .kpi-figs__name { color: #f3f4f6; }
+html.dark .kpi-figs__meta, html.dark .kpi-figs thead .kpi-figs__month, html.dark .kpi-figs tfoot .kpi-figs__month { color: #9ca3af; }
+html.dark .kpi-figs td, html.dark .kpi-figs th { border-color: #2f2f33; }
+html.dark .kpi-figs tbody td { background: #1c1c1e; }
+html.dark .kpi-figs__month { background: #1f1f23; color: #d1d5db; }
+html.dark .kpi-figs__num { color: #f3f4f6; }
+html.dark .kpi-figs__empty { color: #5b5f6b; }
+html.dark .kpi-figs tbody tr:hover > * { background: #26262e; }
+html.dark .kpi-figs tfoot > tr > * { background: #242429; border-top-color: #3a3a40; }
+html.dark .kpi-figs tfoot tr.kpi-figs__how > * { color: #a1a7b8; border-top-color: #333338; }
+
+/* department cards, chips, access modal */
+html.dark .kpi-dept-card { background: linear-gradient(180deg, #202024 0%, #1c1c20 100%); border-color: #2f2f33; }
+html.dark .kpi-dept-card__name { color: #f3f4f6; }
+html.dark .kpi-dept-card__bar, html.dark .kpi-dept-card__split { background: #2f2f36; }
+html.dark .kpi-chip--ok { background: #15301f; color: #86efac; }
+html.dark .kpi-chip--near { background: #3a2e0f; color: #fcd34d; }
+html.dark .kpi-chip--bad { background: #3a1a1f; color: #fca5a5; }
+html.dark .kpi-access__box { background: #1f1f24; border-color: #36363d; }
+html.dark .kpi-access__box-icon, html.dark .kpi-access__count { background: #2a2b4a; color: #c7d2fe; }
+html.dark .kpi-access__row.is-locked { background: #232328; }
+html.dark .kpi-hero__depts, html.dark .kpi-hero--dept .kpi-hero__actions { border-top-color: #3a3a44; }
