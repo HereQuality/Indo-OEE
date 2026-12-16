@@ -102,9 +102,12 @@ void main() {
     final r = ObjectiveDraft();
     expect(r.problem, 'Type the objective');
     r.objective = '5S';
-    expect(r.problem, isNull); // a typed objective needs no target
+    expect(r.problem, startsWith('Pick the MOU')); // MOU starts empty and must be picked
+    r.unit = '%';
+    r.rollup = defaultRollup(r.unit); // what tapping a MOU chip does in the form
+    expect(r.problem, startsWith('Type the Target')); // Target is compulsory too
     r.target = '120';
-    expect(r.problem, "Target: a % can't be over 100");
+    expect(r.problem, "Target: A % can't be over 100");
     r.unit = 'Yes/No';
     r.target = '2';
     expect(r.problem, 'Target: a Yes/No figure is 1 (Yes) or 0 (No)');
@@ -176,5 +179,41 @@ void main() {
     expect(groups.map((g) => g.objectives.length), [1, 0]);
     expect(groups.first.summary!.avgPct, 96.9);
     expect(groups.last.summary, isNull);
+  });
+
+  test('Who can see / Who can edit: an editor sees it too, and view-only departments', () {
+    final d = KpiAccessDraft(viewers: {'a'}, editors: {'b'});
+    expect(d.viewers, {'a', 'b'}); // an editor sees it
+    d.setEditors({'b', 'c'});
+    expect(d.viewers, {'a', 'b', 'c'});
+    d.setViewers({'a', 'c'}); // taking b off "see" takes b off "edit"
+    expect(d.editors, {'c'});
+    d.setViewers(<String>{});
+    expect(d.editors, isEmpty);
+    const all = KpiPage(objectives: [], departments: [KpiDepartment('d1', 'HR'), KpiDepartment('d2', 'QC')], canAddAnyDepartment: true);
+    expect(all.mayChange('d2'), isTrue); // null = may change every department it sees
+    const some = KpiPage(objectives: [], departments: [KpiDepartment('d1', 'HR'), KpiDepartment('d2', 'QC')], canAddAnyDepartment: false, editableDepartmentIds: ['d1']);
+    expect(some.mayChange('d2'), isFalse);
+    expect(some.editableDepartments.map((x) => x.name), ['HR']);
+  });
+
+  test('each MOU has its rule, and a refused keystroke is not taken', () {
+    expect(mouProblem(100, '%'), isNull);
+    expect(mouProblem(100.5, '%'), contains('over 100'));
+    expect(mouProblem(2.5, 'Nos.'), contains('whole number'));
+    expect(mouProblem(12.75, 'Rs'), isNull);
+    expect(mouProblem(12.755, 'Rs'), contains('2 decimals'));
+    expect(mouProblem(400, 'Days'), contains('366'));
+    expect(mouProblem(2, 'Yes/No'), contains('Yes or No'));
+    expect(cellProblem('150', '%'), contains('over 100'));
+    expect(cellProblem('abc', 'Rs'), isNotNull);
+    expect(typedOk('99.5', '%'), isTrue);
+    expect(typedOk('150', '%'), isFalse);
+    expect(typedOk('99.567', '%'), isFalse);
+    expect(typedOk('2.', 'Nos.'), isFalse);
+    expect(typedOk('12a', 'Rs'), isFalse);
+    expect(typedOk('1,20,000.50', 'Rs'), isTrue);
+    final r = ObjectiveDraft()..objective = 'X'..unit = '%'..target = '120';
+    expect(r.problem, contains('over 100'));
   });
 }

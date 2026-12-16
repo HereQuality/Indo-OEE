@@ -136,6 +136,10 @@ class KpiObjective {
   /// The figure's unit: a typed one's own, an entries one in Qty (or Quality %).
   String get figureUnit => manual ? unit : (okQtyUom == '%' ? '%' : 'Qty');
 
+  /// The month's figure exactly as the Sheet shows it (an entries objective in % shows
+  /// its Quality %) — the graphs draw this, so Sheet and Graph always agree.
+  double? figure(KpiMonth m) => !m.has ? null : (!manual && okQtyUom == '%' ? m.qualityPct : (m.value ?? m.okQty));
+
   factory KpiObjective.from(Map j) {
     final dept = j['department'];
     final procs = (j['processes'] as List? ?? const []);
@@ -248,13 +252,19 @@ class KpiStandardPlan {
 }
 
 class KpiPage {
-  const KpiPage({required this.objectives, required this.departments, required this.canAddAnyDepartment, this.byDepartment = const [], this.units = kpiUoms, this.standard = const KpiStandardMissing()});
+  const KpiPage({required this.objectives, required this.departments, required this.canAddAnyDepartment, this.byDepartment = const [], this.units = kpiUoms, this.standard = const KpiStandardMissing(), this.editableDepartmentIds});
   final List<KpiObjective> objectives;
   final List<KpiDepartment> departments;
   final bool canAddAnyDepartment;
   final List<DepartmentSummary> byDepartment;
   final List<String> units;
   final KpiStandardMissing standard;
+  /// KPI › Who can edit: null = this login may change every department it sees;
+  /// else the ids it may change (the others it was only picked to see).
+  final List<String>? editableDepartmentIds;
+
+  bool mayChange(String departmentId) => editableDepartmentIds == null || editableDepartmentIds!.contains(departmentId);
+  List<KpiDepartment> get editableDepartments => [for (final d in departments) if (mayChange(d.id)) d];
 }
 
 class CompanyObjective {
@@ -434,3 +444,34 @@ class CompanySummary {
 
 /// % change from [prev] to [cur]; null when there is nothing to compare with.
 double? deltaPct(double cur, double? prev) => (prev ?? 0) > 0 ? (cur - prev!) / prev * 100 : null;
+
+/// One login in KPI › Who can see (GET /kpi/departments/:id/access).
+class KpiAccessPerson {
+  const KpiAccessPerson({required this.id, required this.name, this.code = '', this.username = '', this.role = '', this.seesAll = false, this.fromRecord = false, this.granted = false, this.canEdit = false});
+  final String id;
+  final String name;
+  final String code;
+  final String username;
+  final String role;
+  final bool seesAll;
+  final bool fromRecord;
+  /// Picked in Who can see (or Who can edit — an editor sees it too).
+  final bool granted;
+  /// Picked in Who can edit.
+  final bool canEdit;
+
+  /// Sees and edits it whatever is picked: Super Admin / Full access, or the Employee record.
+  bool get locked => seesAll || fromRecord;
+
+  factory KpiAccessPerson.from(Map p) => KpiAccessPerson(
+        id: '${p['_id']}',
+        name: '${p['employeeName'] ?? ''}',
+        code: '${p['employeeCode'] ?? ''}',
+        username: '${p['username'] ?? ''}',
+        role: '${p['role'] ?? ''}',
+        seesAll: p['seesAll'] == true,
+        fromRecord: p['fromRecord'] == true,
+        granted: p['granted'] == true,
+        canEdit: p['canEdit'] == true,
+      );
+}

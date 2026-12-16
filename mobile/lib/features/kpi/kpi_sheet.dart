@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import 'kpi_logic.dart';
@@ -21,9 +22,7 @@ class KpiSheetCard extends StatelessWidget {
     required this.edits,
     required this.onCell,
     required this.canEdit,
-    required this.canDelete,
     required this.onEdit,
-    required this.onDelete,
     this.onAdd,
     this.onLoadStandard,
     this.standardMissing = false,
@@ -40,9 +39,7 @@ class KpiSheetCard extends StatelessWidget {
   final Map<String, String> edits;
   final void Function(KpiObjective o, int month, String text) onCell;
   final bool canEdit;
-  final bool canDelete;
   final ValueChanged<KpiObjective> onEdit;
-  final ValueChanged<KpiObjective> onDelete;
   final ValueChanged<KpiDepartment>? onAdd;
   final ValueChanged<KpiDepartment>? onLoadStandard;
   final bool standardMissing;
@@ -50,11 +47,10 @@ class KpiSheetCard extends StatelessWidget {
   final bool? folded;
   final VoidCallback? onToggle;
 
-  static const _monthW = 64.0;
+  static const _monthW = 84.0;
   static const _colW = 150.0;
-  static const _headH = 108.0;
+  static const _headH = 150.0;
   static const _rowH = 40.0;
-  static const _footH = [40.0, 48.0, 40.0, 36.0];
 
   @override
   Widget build(BuildContext context) {
@@ -113,8 +109,7 @@ class KpiSheetCard extends StatelessWidget {
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Column(children: [
         _box(_monthW, _headH, const Text('Month', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), color: head, border: border),
-        for (var i = 0; i < 12; i++) _box(_monthW, _rowH, Text(kpiMonths[i], style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: i + 1 == month ? AppColors.brand600 : null)), color: i + 1 == month ? AppColors.brand600.withValues(alpha: .08) : null, border: border),
-        for (final (i, label) in ['Year', 'Target', 'Achieve.', 'Status'].indexed) _box(_monthW, _footH[i], Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), color: head, border: border),
+        for (var i = 0; i < 12; i++) _box(_monthW, _rowH, Text('${kpiMonths[i]} - $year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: i + 1 == month ? AppColors.brand600 : null)), color: i + 1 == month ? AppColors.brand600.withValues(alpha: .08) : null, border: border),
       ]),
       Expanded(
         child: SingleChildScrollView(
@@ -122,35 +117,6 @@ class KpiSheetCard extends StatelessWidget {
           child: Column(children: [
             Row(children: [for (final o in objectives) _head(context, o, head, border)]),
             for (var i = 0; i < 12; i++) Row(children: [for (final o in objectives) _cell(context, o, i + 1, border)]),
-            Row(children: [for (final o in objectives) _box(_colW, _footH[0], Text(yearText(o), style: const TextStyle(fontWeight: FontWeight.w700)), color: head, border: border, align: Alignment.centerRight)]),
-            Row(children: [
-              for (final o in objectives)
-                _box(
-                  _colW,
-                  _footH[1],
-                  Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(measureText(o.target)),
-                    if (o.baseline.value != null) Text('base ${measureText(o.baseline)}', style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
-                  ]),
-                  color: head,
-                  border: border,
-                  align: Alignment.centerRight,
-                ),
-            ]),
-            Row(children: [
-              for (final o in objectives)
-                _box(
-                  _colW,
-                  _footH[2],
-                  Row(children: [
-                    SizedBox(width: 48, child: Text(fmtPct(o.yearPct), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
-                    Expanded(child: AchievementBar(pct: o.yearPct, status: o.yearStatus)),
-                  ]),
-                  color: head,
-                  border: border,
-                ),
-            ]),
-            Row(children: [for (final o in objectives) _box(_colW, _footH[3], StatusPill(o.yearStatus), color: head, border: border)]),
           ]),
         ),
       ),
@@ -166,6 +132,16 @@ class KpiSheetCard extends StatelessWidget {
         child: child,
       );
 
+  // One label · value line of the header's Year / Achieved box.
+  Widget _statLine(BuildContext context, String label, String value, Key? key) {
+    final s = Theme.of(context).colorScheme;
+    return Row(children: [
+      Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant)),
+      const SizedBox(width: 4),
+      Expanded(child: Text(value, key: key, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: value == '—' ? s.outline : null))),
+    ]);
+  }
+
   Widget _head(BuildContext context, KpiObjective o, Color color, BorderSide border) {
     final s = Theme.of(context).colorScheme;
     return _box(
@@ -174,20 +150,26 @@ class KpiSheetCard extends StatelessWidget {
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(o.objective, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)),
-            const SizedBox(height: 3),
-            Wrap(spacing: 4, runSpacing: 2, children: [
-              UnitChip(unitOf(o)),
-              if (o.manual) UnitChip(o.lowerIsBetter ? '↓ lower' : '↑ higher', tone: s.onSurfaceVariant) else UnitChip('auto', tone: AppColors.brand600),
-            ]),
-            const SizedBox(height: 2),
-            Text(targetText(o), style: TextStyle(fontSize: 11, color: s.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Flexible(child: Tooltip(message: '${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}', child: Text(o.objective, softWrap: true, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
+            const Spacer(),
+            Container(
+              key: ValueKey('kpi/sheet/ach/${o.id}'),
+              padding: const EdgeInsets.only(top: 4),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: s.outlineVariant))),
+              child: Column(children: [
+                _statLine(context, o.manual && o.rollup == 'avg' ? 'YEAR AVG' : 'YEAR', yearText(o), ValueKey('kpi/sheet/year/${o.id}')),
+                if (o.yearPct != null) ...[
+                  _statLine(context, 'ACHIEVED', fmtPct(o.yearPct), null),
+                  const SizedBox(height: 2),
+                  SizedBox(height: 3, child: AchievementBar(pct: o.yearPct, status: o.yearStatus)),
+                ],
+              ]),
+            ),
           ]),
         ),
-        if (canEdit || canDelete)
+        if (canEdit)
           Column(mainAxisSize: MainAxisSize.min, children: [
             if (canEdit) InkWell(onTap: () => onEdit(o), child: Tooltip(message: 'Edit', child: Padding(padding: const EdgeInsets.all(3), child: Icon(Icons.edit_outlined, size: 16, color: s.onSurfaceVariant)))),
-            if (canDelete) InkWell(onTap: () => onDelete(o), child: const Tooltip(message: 'Delete', child: Padding(padding: EdgeInsets.all(3), child: Icon(Icons.delete_outline, size: 16, color: AppColors.critical)))),
           ]),
       ]),
       color: color,
@@ -209,13 +191,13 @@ class KpiSheetCard extends StatelessWidget {
         child: _box(
           _colW,
           _rowH,
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(shown, style: TextStyle(fontWeight: has ? FontWeight.w600 : FontWeight.w400, color: has ? null : Theme.of(context).colorScheme.outline)),
             if (m?.source == 'excel') Padding(padding: const EdgeInsets.only(left: 4), child: Text('Excel', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant))),
           ]),
           color: has ? statusTint(m!.status) : (picked ? AppColors.brand600.withValues(alpha: .05) : null),
           border: border,
-          align: Alignment.centerRight,
+          align: Alignment.center,
         ),
       );
     }
@@ -239,6 +221,7 @@ class KpiSheetCard extends StatelessWidget {
               label: '${o.objective} ${kpiMonths[month - 1]}',
               placeholder: m?.source == 'excel' && !dirty ? '${m!.value} (Excel)' : '',
               suffix: unitSuffix(unit),
+              unit: unit,
               onChanged: (v) => onCell(o, month, v),
             ),
     );
@@ -249,8 +232,10 @@ class KpiSheetCard extends StatelessWidget {
 /// by rebuilds; takes the outside text when it changes while the box isn't focused
 /// (Discard, a reload).
 class CellField extends StatefulWidget {
-  const CellField({super.key, required this.fieldKey, required this.text, required this.label, required this.onChanged, this.placeholder = '', this.suffix = '', this.onDone, this.enabled = true});
+  const CellField({super.key, required this.fieldKey, required this.text, required this.label, required this.onChanged, this.placeholder = '', this.suffix = '', this.onDone, this.enabled = true, this.unit = ''});
   final String fieldKey;
+  /// The MOU — a keystroke its rule refuses (a % over 100, a decimal in Nos.) is not taken.
+  final String unit;
   final String text;
   final String label;
   final String placeholder;
@@ -294,8 +279,9 @@ class _CellFieldState extends State<CellField> {
         controller: _c,
         focusNode: _focus,
         enabled: widget.enabled,
-        textAlign: TextAlign.right,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textAlign: TextAlign.center,
+        keyboardType: TextInputType.numberWithOptions(decimal: (mouRules[widget.unit]?.dp ?? 1) > 0),
+        inputFormatters: [TextInputFormatter.withFunction((before, after) => typedOk(after.text, widget.unit) ? after : before)],
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => widget.onDone?.call(),
         style: const TextStyle(fontSize: 14),
@@ -327,7 +313,8 @@ class _YesNoCell extends StatelessWidget {
         isExpanded: true,
         isDense: true,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        items: const [DropdownMenuItem(value: '', child: Text('—')), DropdownMenuItem(value: '1', child: Text('Yes')), DropdownMenuItem(value: '0', child: Text('No'))],
+        alignment: Alignment.center,
+        items: const [DropdownMenuItem(alignment: Alignment.center, value: '', child: Text('—')), DropdownMenuItem(alignment: Alignment.center, value: '1', child: Text('Yes')), DropdownMenuItem(alignment: Alignment.center, value: '0', child: Text('No'))],
         onChanged: (v) => onChanged(v ?? ''),
       ),
     );

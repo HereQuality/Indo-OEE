@@ -31,6 +31,10 @@ String fmtValue(num? n, String unit) {
 /// The objective's unit: a typed one has `unit`, an entries one is in Qty (or Quality %).
 String unitOf(KpiObjective o) => o.figureUnit;
 
+/// Which mini graph an objective gets, by its MOU (client utils/kpi.js chartKindOf):
+/// bars for counts and money, a filled area for %, a line for ratio and days, month tiles for Yes/No.
+String chartKindOf(String unit) => unit == 'Yes/No' ? 'tiles' : unit == '%' ? 'area' : (unit == 'Ratio' || unit == 'Days') ? 'line' : 'bar';
+
 /// The short unit shown inside a figure box: Rs → "₹", else the unit itself ("%", "Nos.", "Days").
 String unitSuffix(String unit) => unit == 'Rs' ? '₹' : unit;
 
@@ -143,14 +147,56 @@ List<CellChange> dirtyCells(Map<String, String> edits, Iterable<KpiObjective> ob
 }
 
 /// What's wrong with a typed cell, or null: a number of 0 or more; Yes/No takes 1 / 0 / yes / no.
+/// The rule for each MOU (client utils/kpi.js MOU_RULES, server utils/kpiStandard.js):
+/// the most decimals it takes and its top value. Every figure is 0 or more.
+const mouRules = <String, ({int dp, double? max})>{
+  'Qty': (dp: 0, max: null),
+  'Nos.': (dp: 0, max: null),
+  '%': (dp: 2, max: 100),
+  'Ratio': (dp: 2, max: null),
+  'Rs': (dp: 2, max: null),
+  'Days': (dp: 1, max: 366),
+};
+
+int _decimals(double n) {
+  final t = n.toString();
+  if (t.contains('e')) return 0;
+  final parts = t.split('.');
+  return parts.length < 2 || parts[1] == '0' ? 0 : parts[1].length;
+}
+
+/// What's wrong with figure [n] in this MOU, or null. Yes/No is 1 or 0.
+String? mouProblem(double n, String unit) {
+  if (!n.isFinite || n < 0) return 'Type a number of 0 or more';
+  if (unit == 'Yes/No') return n == 0 || n == 1 ? null : 'Pick Yes or No';
+  final rule = mouRules[unit];
+  if (rule == null) return null;
+  if (rule.max != null && n > rule.max!) return unit == '%' ? "A % can't be over 100" : "$unit can't be over ${rule.max!.toStringAsFixed(0)}";
+  if (_decimals(n) > rule.dp) return rule.dp == 0 ? '$unit is a whole number — no decimals' : '$unit takes up to ${rule.dp} decimal${rule.dp == 1 ? '' : 's'}';
+  return null;
+}
+
+/// May the box hold this text while typing? Digits (and commas), one point when the
+/// MOU takes decimals, no more decimals than it takes, never over its top value.
+bool typedOk(String text, String unit) {
+  final t = text.replaceAll(',', '');
+  if (t.isEmpty) return true;
+  final rule = mouRules[unit];
+  if (rule == null) return RegExp(r'^\d*\.?\d*$').hasMatch(t);
+  final shape = rule.dp > 0 ? RegExp('^\\d*(\\.\\d{0,${rule.dp}})?\$') : RegExp(r'^\d*$');
+  if (!shape.hasMatch(t)) return false;
+  final n = double.tryParse(t);
+  return !(rule.max != null && n != null && n > rule.max!);
+}
+
 String? cellProblem(String? text, String unit) {
   final t = (text ?? '').trim();
   if (t.isEmpty) return null;
   if (unit == 'Yes/No') return const ['1', '0', 'yes', 'no', 'y', 'n'].contains(t.toLowerCase()) ? null : 'Type Yes or No';
+  if (!RegExp(r'^[\d,]*\.?\d*$').hasMatch(t)) return 'Type a number of 0 or more';
   final n = double.tryParse(t.replaceAll(',', ''));
-  if (n == null || n < 0) return 'Type a number of 0 or more';
-  if (unit == '%' && n > 100) return "A % can't be over 100";
-  return null;
+  if (n == null) return 'Type a number of 0 or more';
+  return mouProblem(n, unit);
 }
 
 /// The text as the number the server stores (Yes → 1, No → 0); null when blank.
@@ -171,7 +217,7 @@ class ObjectiveDraft {
   ObjectiveDraft({
     this.objective = '',
     this.source = 'manual',
-    this.unit = '%',
+    this.unit = '',
     this.direction = 'up',
     String? rollup,
     Set<String>? processes,
@@ -245,13 +291,15 @@ class ObjectiveDraft {
   String? get problem {
     if (objective.trim().isEmpty) return 'Type the objective';
     if (!manual && processes.isEmpty) return 'Tick at least one process — its OK Qty is what the objective counts';
-    if (!manual && target.trim().isEmpty) return 'Type the Target — Achievement is measured against it';
+    if (manual && unit.isEmpty) return 'Pick the MOU — %, Nos., Ratio, Rs, Days or Yes/No';
+    if (target.trim().isEmpty) return 'Type the Target — Achievement is measured against it';
     for (final (label, v) in [('Target', target), ('Baseline', baseline)]) {
       if (v.trim().isEmpty) continue;
       final n = double.tryParse(v.trim());
       if (n == null || n < 0) return '$label must be a number of 0 or more';
       if (manual && unit == 'Yes/No' && n != 0 && n != 1) return '$label: a Yes/No figure is 1 (Yes) or 0 (No)';
-      if (manual && unit == '%' && n > 100) return "$label: a % can't be over 100";
+      final bad = mouProblem(n, manual ? unit : (label == 'Target' ? targetUom : baselineUom));
+      if (bad != null) return '$label: $bad';
     }
     return null;
   }
@@ -318,4 +366,30 @@ List<KpiGroup> groupByDepartment(Iterable<KpiObjective> objectives, Iterable<Kpi
     for (final d in departments)
       KpiGroup(department: d, summary: summary[d.id], objectives: [for (final o in objectives) if (o.departmentId == d.id) o]),
   ];
+}
+
+/// KPI › Who can see / Who can edit: the logins picked for one department.
+/// An editor sees it too — picking an editor adds them to "see", and taking
+/// someone off "see" takes them off "edit". Fixed logins (Super Admin / Full
+/// access, the Employee record) are never stored here.
+class KpiAccessDraft {
+  KpiAccessDraft({Set<String>? viewers, Set<String>? editors})
+      : editors = {...?editors},
+        viewers = {...?viewers, ...?editors};
+  final Set<String> viewers;
+  final Set<String> editors;
+
+  void setViewers(Iterable<String> ids) {
+    viewers
+      ..clear()
+      ..addAll(ids);
+    editors.removeWhere((id) => !viewers.contains(id));
+  }
+
+  void setEditors(Iterable<String> ids) {
+    editors
+      ..clear()
+      ..addAll(ids);
+    viewers.addAll(editors);
+  }
 }

@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, TrendingDown, TrendingUp } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, TrendingDown, TrendingUp } from "lucide-react";
 import "./kpi.css";
 import { Card, CardBody, Col, Input, Label } from "reactstrap";
 import { ENTRY_UOMS, MONTHS, fmtPct } from "../../utils/kpi";
@@ -103,6 +103,61 @@ export const PeriodPicker = ({ years, year, onYear, month, onMonth, hasData, all
     {onMonth && <MonthSegments value={month} onChange={onMonth} hasData={hasData} allLabel={allLabel} />}
   </div>
 );
+
+// The Date filter: one button showing "Nov 2026" that opens a month calendar —
+// the year with ‹ › and its twelve months. A dot marks the shown year's months
+// that have figures (hasData, 12 booleans for `year`).
+export const DatePicker = ({ year, month, years = [], onPick, hasData = [], compact = false }) => {
+  const [open, setOpen] = useState(false);
+  const [viewYear, setViewYear] = useState(year);
+  const box = useRef(null);
+  useEffect(() => { if (open) setViewYear(year); }, [open, year]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const lo = Math.min(...years, year);
+  const hi = Math.max(...years, year);
+  const today = new Date();
+  return (
+    <div className={`kpi-date ${compact ? "kpi-date--compact" : ""}`} ref={box}>
+      {!compact && <div className="kpi-period__label">Date</div>}
+      <button type="button" className="kpi-date__btn" aria-haspopup="dialog" aria-expanded={open} data-testid="kpi-date" onClick={() => setOpen((v) => !v)}>
+        <CalendarDays size={16} aria-hidden="true" />
+        {compact && <span className="kpi-date__cap">Date</span>}
+        <span className="fw-semibold">{MONTHS[month - 1]} {year}</span>
+        <ChevronDown size={14} className="ms-auto text-muted" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="kpi-date__pop" role="dialog" aria-label="Pick a month">
+          <div className="kpi-date__head">
+            <button type="button" className="kpi-date__nav" aria-label="Previous year" disabled={viewYear <= lo} onClick={() => setViewYear((y) => y - 1)}><ChevronLeft size={16} /></button>
+            <span className="fw-bold" data-testid="kpi-date-year">{viewYear}</span>
+            <button type="button" className="kpi-date__nav" aria-label="Next year" disabled={viewYear >= hi} onClick={() => setViewYear((y) => y + 1)}><ChevronRight size={16} /></button>
+          </div>
+          <div className="kpi-date__grid">
+            {MONTHS.map((label, i) => {
+              const m = i + 1;
+              const picked = viewYear === year && m === month;
+              const now = viewYear === today.getFullYear() && m === today.getMonth() + 1;
+              return (
+                <button key={label} type="button" data-testid={`kpi-date-m${m}`} className={`kpi-date__month ${picked ? "is-picked" : ""} ${now ? "is-now" : ""}`} aria-pressed={picked} onClick={() => { setOpen(false); onPick(viewYear, m); }}>
+                  {label}
+                  {viewYear === year && hasData[i] && <span className="kpi-date__dot" title="Has figures" />}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); onPick(today.getFullYear(), today.getMonth() + 1); }}>This month</button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 // The forms' Year box: a dropdown over the given years (utils/kpi.js yearRange).
 export const YearSelect = ({ id, years, value, onChange }) => (

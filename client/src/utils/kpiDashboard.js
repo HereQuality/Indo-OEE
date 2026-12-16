@@ -1,6 +1,6 @@
 // The KPI page's Dashboard and Sheet views — pure helpers over the objectives
 // the server sends (each with its 12 `months`), so they can be tested alone.
-import { MONTHS, fmtValue, unitOf } from "./kpi";
+import { MONTHS, figureOf, fmtValue, mouProblem, unitOf } from "./kpi";
 
 // The last month that has a figure: { month, value, status, pctOfTarget } or null.
 export const latestMonth = (o) => {
@@ -78,10 +78,8 @@ export const cellProblem = (text, unit) => {
   const t = String(text ?? "").trim();
   if (t === "") return null;
   if (unit === "Yes/No") return ["1", "0", "yes", "no", "y", "n"].includes(t.toLowerCase()) ? null : "Type Yes or No";
-  const n = Number(t.replace(/,/g, ""));
-  if (!Number.isFinite(n) || n < 0) return "Type a number of 0 or more";
-  if (unit === "%" && n > 100) return "A % can't be over 100";
-  return null;
+  if (!/^[\d,]*\.?\d*$/.test(t)) return "Type a number of 0 or more";
+  return mouProblem(Number(t.replace(/,/g, "")), unit);
 };
 
 // The text as the number the server stores (Yes → 1, No → 0).
@@ -115,4 +113,60 @@ export const defaultGraphPick = (objectives, max = GRAPH_MAX_DEFAULT) => {
   const withData = objectives.filter((o) => (o.monthsWithData || 0) > 0);
   const rest = objectives.filter((o) => !((o.monthsWithData || 0) > 0));
   return [...withData, ...rest].slice(0, max).map((o) => String(o._id));
+};
+
+// ---- Excel report -------------------------------------------------------
+// Plain words for the downloaded report, so anyone can read it without the app.
+export const RESULT_WORDS = { "On track": "Target met", Near: "Close to target", Behind: "Below target" };
+const AVG_UNITS = ["%", "Ratio", "Days", "Yes/No"];
+
+// The year's figure as the Sheet means it (an entries objective in % → its Quality %).
+export const yearFigure = (o) => {
+  const v = o?.source !== "manual" && o?.okQtyUom === "%" ? o.yearQualityPct : o?.yearValue;
+  return v === null || v === undefined ? null : v;
+};
+
+/**
+ * Everything the Excel report shows, worked out once: a line per objective in
+ * plain words, the month grid (figure + how it did against target), and the
+ * counts for the tiles. No styling here — kpiExcel.js dresses it up.
+ */
+export const kpiReport = (objectives, year) => {
+  const lines = objectives.map((o, idx) => {
+    const unit = unitOf(o);
+    const down = o.source === "manual" && o.direction === "down";
+    const figures = (o.months || []).map((m) => figureOf(o, m));
+    const filled = figures.map((v, i) => ({ v, i })).filter((x) => x.v !== null);
+    const hasTarget = !(o.target?.value === null || o.target?.value === undefined || o.target?.value === "");
+    const pick = (better) => (filled.length < 2 || unit === "Yes/No" ? null : filled.reduce((a, b) => (better(b.v, a.v) ? b : a)));
+    const best = pick((a, b) => (down ? a < b : a > b));
+    const worst = pick((a, b) => (down ? a > b : a < b));
+    const latest = filled.length ? filled[filled.length - 1] : null;
+    const result = !hasTarget ? "No target set" : o.yearPct === null || o.yearPct === undefined ? "No figures yet" : RESULT_WORDS[o.yearStatus] || "No figures yet";
+    const avg = AVG_UNITS.includes(unit) || o.rollup === "avg";
+    return {
+      no: idx + 1,
+      objective: o.objective,
+      unit,
+      goodWhen: down ? "Lower is better" : "Higher is better",
+      target: hasTarget ? Number(o.target.value) : null,
+      targetFor: hasTarget ? (o.targetPeriod === "Yearly" ? "Whole year" : "Every month") : "",
+      year: yearFigure(o),
+      yearHow: avg ? "Average of filled months" : "Total of filled months",
+      achieved: o.yearPct === null || o.yearPct === undefined ? null : Number(o.yearPct.toFixed(1)),
+      result,
+      status: hasTarget ? o.yearStatus || null : null,
+      monthsFilled: `${filled.length} of 12`,
+      best: best ? `${MONTHS[best.i]}: ${fmtValue(best.v, unit)}` : "",
+      worst: worst ? `${MONTHS[worst.i]}: ${fmtValue(worst.v, unit)}` : "",
+      latest: latest ? `${MONTHS[latest.i]}: ${fmtValue(latest.v, unit)}` : "",
+      months: figures.map((v, i) => ({ v, status: v === null ? null : o.months?.[i]?.status || null })),
+    };
+  });
+  const count = (r) => lines.filter((l) => l.result === r).length;
+  return {
+    year,
+    lines,
+    counts: { total: lines.length, met: count("Target met"), close: count("Close to target"), below: count("Below target"), noTarget: count("No target set"), noFigures: lines.filter((l) => l.monthsFilled === "0 of 12").length },
+  };
 };

@@ -17,6 +17,7 @@ class AppScaffold extends StatelessWidget {
   const AppScaffold({
     super.key,
     required this.title,
+    this.subtitle,
     required this.body,
     this.actions = const [],
     this.floatingActionButton,
@@ -27,6 +28,9 @@ class AppScaffold extends StatelessWidget {
   });
 
   final String title;
+
+  /// Optional text after the title, shown smaller: "KPI · Account".
+  final String? subtitle;
   final Widget body;
   final List<Widget> actions;
   final Widget? floatingActionButton;
@@ -40,7 +44,18 @@ class AppScaffold extends StatelessWidget {
     return Scaffold(
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
       appBar: AppBar(
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: subtitle == null
+            ? Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)
+            : Text.rich(
+                TextSpan(text: title, children: [
+                  TextSpan(
+                    text: '  ·  $subtitle',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
         centerTitle: false,
         actions: [
           ...actions,

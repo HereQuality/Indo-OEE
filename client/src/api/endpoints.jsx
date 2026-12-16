@@ -104,6 +104,8 @@ export const ENDPOINTS = {
         OBJECTIVES_MONTHLY: `${V1}/kpi/objectives/monthly`,
         OBJECTIVES_STANDARD: `${V1}/kpi/objectives/standard`,
         OBJECTIVES_CARRY: `${V1}/kpi/objectives/carry`,
+        DEPARTMENT_ACCESS: (id) => `${V1}/kpi/departments/${id}/access`,
+        DEPARTMENT_HIDE: (id) => `${V1}/kpi/departments/${id}/hide`,
         COMPANY_IMPORT: `${V1}/kpi/company/import`,
         COMPANY_MONTHLY: `${V1}/kpi/company/monthly`,
         COMPANY: `${V1}/kpi/company`,

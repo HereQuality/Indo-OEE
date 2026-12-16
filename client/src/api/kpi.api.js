@@ -20,6 +20,11 @@ export const applyKpiStandard = async (data) => api.post(ENDPOINTS.KPI.OBJECTIVE
 export const getKpiCarryPlan = async (params) => api.get(ENDPOINTS.KPI.OBJECTIVES_CARRY, { params });
 export const applyKpiCarry = async (data) => api.post(ENDPOINTS.KPI.OBJECTIVES_CARRY, data);
 
+// KPI › Who can see (Super Admin / Full access): the logins that see a department's KPI.
+export const getKpiDepartmentAccess = async (id) => api.get(ENDPOINTS.KPI.DEPARTMENT_ACCESS(id));
+// { viewerIds, editorIds } — the logins picked to see the department's KPI, and to edit it.
+export const saveKpiDepartmentAccess = async (id, { viewerIds, editorIds }) => api.put(ENDPOINTS.KPI.DEPARTMENT_ACCESS(id), { viewerIds, editorIds });
+
 export const getCompanySummary = async (year) => api.get(ENDPOINTS.KPI.COMPANY, { params: { year } });
 export const createCompanyObjective = async (data) => api.post(ENDPOINTS.KPI.COMPANY, data);
 export const updateCompanyObjective = async (id, data) => api.put(ENDPOINTS.KPI.COMPANY_ONE(id), data);
@@ -30,3 +35,6 @@ export const importKpiObjectives = async (rows) => api.post(ENDPOINTS.KPI.OBJECT
 export const importCompanyHistory = async (rows) => api.post(ENDPOINTS.KPI.COMPANY_IMPORT, { rows });
 // One month's business figures: { year, month, values: { sales, salary, … } }.
 export const saveCompanyMonthly = async (data) => api.put(ENDPOINTS.KPI.COMPANY_MONTHLY, data);
+
+// Delete Department on the KPI page: off this login's page only — others still see it.
+export const hideKpiDepartment = async (id) => api.post(ENDPOINTS.KPI.DEPARTMENT_HIDE(id));

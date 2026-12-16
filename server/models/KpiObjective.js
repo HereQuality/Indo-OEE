@@ -52,6 +52,9 @@ const KpiObjectiveSchema = new mongoose.Schema(
     owner: { type: String, trim: true, maxlength: 100 },
     remarks: { type: String, trim: true, maxlength: 500 },
     isActive: { type: Boolean, default: true },
+    // Delete on the KPI page: the logins that took it off their own page. Only
+    // theirs — everyone else still sees it, figures and all.
+    hiddenFor: [{ type: mongoose.Schema.Types.ObjectId }],
     createdByName: { type: String, trim: true },
   },
   { timestamps: true },

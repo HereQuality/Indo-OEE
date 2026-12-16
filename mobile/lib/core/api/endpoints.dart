@@ -90,6 +90,8 @@ class Endpoints {
   static const kpiObjectivesBulk = '$v1/kpi/objectives/bulk';
   static const kpiObjectivesMonthly = '$v1/kpi/objectives/monthly';
   static const kpiObjectivesStandard = '$v1/kpi/objectives/standard';
+  static String kpiDepartmentAccess(String id) => '$v1/kpi/departments/$id/access';
+  static String kpiDepartmentHide(String id) => '$v1/kpi/departments/$id/hide';
   static const kpiCompany = '$v1/kpi/company';
   static String kpiCompanyById(String id) => '$v1/kpi/company/$id';
   static const kpiCompanyMonthly = '$v1/kpi/company/monthly';

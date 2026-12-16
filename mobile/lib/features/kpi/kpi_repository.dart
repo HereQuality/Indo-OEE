@@ -18,6 +18,7 @@ class KpiRepository {
       byDepartment: [for (final d in (r['byDepartment'] as List? ?? const [])) if (d is Map) DepartmentSummary.from(d)],
       units: r['units'] is List && (r['units'] as List).isNotEmpty ? [for (final u in r['units'] as List) '$u'] : kpiUoms,
       standard: KpiStandardMissing.from(r['standard']),
+      editableDepartmentIds: r['editableDepartmentIds'] is List ? [for (final d in r['editableDepartmentIds'] as List) '$d'] : null,
     );
   }
 
@@ -49,6 +50,19 @@ class KpiRepository {
 
   Future<void> deleteObjective(String id) => Api.delete(Endpoints.kpiObjectiveById(id));
 
+  /// KPI › Who can see (Super Admin / Full access): every active login and whether it sees the department.
+  Future<List<KpiAccessPerson>> departmentAccess(String departmentId) async {
+    final r = await Api.get(Endpoints.kpiDepartmentAccess(departmentId));
+    final data = r['data'] as Map? ?? const {};
+    return [for (final p in (data['people'] as List? ?? const [])) if (p is Map) KpiAccessPerson.from(p)];
+  }
+
+  /// The logins picked to see the department's KPI, and those picked to edit it.
+  Future<String> saveDepartmentAccess(String departmentId, {required List<String> viewerIds, required List<String> editorIds}) async {
+    final r = await Api.put(Endpoints.kpiDepartmentAccess(departmentId), body: {'viewerIds': viewerIds, 'editorIds': editorIds});
+    return '${r['message'] ?? 'Saved'}';
+  }
+
   Future<CompanySummary> company(int year) async {
     final r = await Api.get(Endpoints.kpiCompany, query: {'year': year});
     return CompanySummary.from(r['data'] as Map? ?? const {});
@@ -73,7 +87,8 @@ class KpiRepository {
   /// Removes a department from the KPI page and every department dropdown (the
   /// server deactivates it the first time; Operator Management › Department can
   /// make it Active again or delete it for good). Its objectives stay stored.
-  Future<void> deleteDepartment(String id) => Api.delete(Endpoints.departmentById(id));
+  /// Delete Department on the KPI page: off this login's page only — others still see it.
+  Future<void> deleteDepartment(String id) => Api.post(Endpoints.kpiDepartmentHide(id));
 
   /// Active processes for the objective form: [{ _id, processName }].
   Future<List<KpiProcessRef>> processes() async {

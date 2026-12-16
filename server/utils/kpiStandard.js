@@ -17,6 +17,30 @@ const UNITS = ["Qty", "%", "Nos.", "Ratio", "Rs", "Days", "Yes/No"];
 const DIRECTIONS = ["up", "down"];
 const ROLLUPS = ["sum", "avg"];
 
+// The rule for each MOU (client utils/kpi.js MOU_RULES, mobile kpi_logic.dart mouRules):
+// the most decimals it takes and its top value. Every figure is 0 or more.
+const MOU_RULES = {
+  Qty: { dp: 0, max: null },
+  "Nos.": { dp: 0, max: null },
+  "%": { dp: 2, max: 100 },
+  Ratio: { dp: 2, max: null },
+  Rs: { dp: 2, max: null },
+  Days: { dp: 1, max: 366 },
+};
+
+// What's wrong with figure n in this MOU, or null (blank is fine). Yes/No is 1 or 0.
+const mouProblem = (n, unit) => {
+  if (n === null || n === undefined) return null;
+  if (!Number.isFinite(n) || n < 0) return "must be a number of 0 or more";
+  if (unit === "Yes/No") return n === 0 || n === 1 ? null : "is Yes/No — 1 for Yes or 0 for No";
+  const rule = MOU_RULES[unit];
+  if (!rule) return null;
+  if (rule.max !== null && n > rule.max) return unit === "%" ? "can't be over 100%" : `can't be over ${rule.max} ${unit}`;
+  const decimals = (String(n).split(".")[1] || "").length;
+  if (decimals > rule.dp) return rule.dp === 0 ? `is ${unit} — a whole number, no decimals` : `takes up to ${rule.dp} decimal${rule.dp === 1 ? "" : "s"} in ${unit}`;
+  return null;
+};
+
 // A % / ratio / day-count / yes-no averages over the months; a count or an amount adds up.
 const defaultRollup = (unit) => (["%", "Ratio", "Days", "Yes/No"].includes(unit) ? "avg" : "sum");
 
@@ -233,4 +257,4 @@ const planStandard = (departments, existing, { onlyDepartment = null } = {}) => 
   return plan;
 };
 
-module.exports = { STANDARD, UNITS, DIRECTIONS, ROLLUPS, defaultRollup, standardDepartments, standardObjectives, planStandard, norm };
+module.exports = { MOU_RULES, mouProblem, STANDARD, UNITS, DIRECTIONS, ROLLUPS, defaultRollup, standardDepartments, standardObjectives, planStandard, norm };

@@ -335,7 +335,8 @@ class _ObjectiveRowState extends State<_ObjectiveRow> {
                     isExpanded: true,
                     isDense: true,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    items: const [DropdownMenuItem(value: '', child: Text('—')), DropdownMenuItem(value: '1', child: Text('Yes')), DropdownMenuItem(value: '0', child: Text('No'))],
+                    alignment: Alignment.center,
+                    items: const [DropdownMenuItem(alignment: Alignment.center, value: '', child: Text('—')), DropdownMenuItem(alignment: Alignment.center, value: '1', child: Text('Yes')), DropdownMenuItem(alignment: Alignment.center, value: '0', child: Text('No'))],
                     onChanged: _saving ? null : (v) { _text = v ?? ''; _save(); },
                   ),
                 )
@@ -345,6 +346,7 @@ class _ObjectiveRowState extends State<_ObjectiveRow> {
                   label: '${o.objective} $monthLabel',
                   placeholder: m?.source == 'excel' ? '${m!.value} (Excel)' : 'type figure',
                   suffix: unitSuffix(unit),
+                  unit: unit,
                   onChanged: _typed,
                   onDone: _save,
                 ),

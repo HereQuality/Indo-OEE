@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { Card, CardBody, CardHeader } from "reactstrap";
 import Select from "react-select";
-import { Area, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
 import { StatusBadge } from "./kpiBits";
-import { LINE_COLORS, MONTHS, fmtPct, fmtQty, fmtValue, targetText, unitLabel, unitOf } from "../../utils/kpi";
+import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, targetText, unitLabel, unitOf } from "../../utils/kpi";
 import { GRAPH_MAX_DEFAULT, defaultGraphPick, yearText } from "../../utils/kpiDashboard";
 
 /**
@@ -42,7 +42,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const rows = MONTHS.map((m, i) => {
     const row = { month: m };
     // An empty month stays empty (null) — never a 0 that would draw a false dip.
-    shown.forEach((o) => { const x = o.months[i]; const v = x?.value; row[o._id] = v === null || v === undefined ? null : v; });
+    shown.forEach((o) => { row[o._id] = figureOf(o, o.months[i]); });
     row._scale = i === 0 ? 0 : i === 11 ? 100 : null; // invisible line that keeps an empty chart's axes at 0–100
     return row;
   });
@@ -152,16 +152,16 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                   )}
                   <div ref={chartRef} style={{ width: "100%", height: "min(55vh, 380px)", minHeight: 240 }}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                      <ComposedChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }} barCategoryGap="18%" barGap={2}>
                         <CartesianGrid {...GRID} />
                         <XAxis dataKey="month" {...AXIS} />
                         <YAxis type="number" tickFormatter={(v) => fmtQty(v)} width={56} domain={[0, "auto"]} {...AXIS} />
-                        <Tooltip {...TIP} formatter={(v, name, item) => [cellText(v, series.find((s) => s.key === item?.dataKey)?.unit), name]} />
+                        <Tooltip {...TIP} cursor={{ fill: "rgba(79, 70, 229, .06)" }} formatter={(v, name, item) => [cellText(v, series.find((s) => s.key === item?.dataKey)?.unit), name]} />
                         {noData && <Line dataKey="_scale" stroke="none" dot={false} activeDot={false} legendType="none" tooltipType="none" isAnimationActive={false} />}
                         {series.map((s) => (
-                          <Line key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={3} strokeLinecap="round" dot={dot(s.color)} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />
+                          <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} />
                         ))}
-                      </LineChart>
+                      </ComposedChart>
                     </ResponsiveContainer>
                   </div>
                   <ul className="kpi-graph__legend" aria-label="Lines" data-testid="kpi-graph-legend">
@@ -178,7 +178,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
 
       {series.length > 0 && (
         <Card className="mb-3 border-0 shadow-sm">
-          <CardHeader className="bg-transparent"><h6 className="mb-0">One graph per objective · the target is the dashed line</h6></CardHeader>
+          <CardHeader className="bg-transparent"><h6 className="mb-0">One graph per objective · bars for counts and ₹, area for %, line for ratio and days, tiles for Yes/No · the target is the dashed line</h6></CardHeader>
           <CardBody>
             <div className="kpi-graph__grid" data-testid="kpi-graph-grid">
               {shown.map((o, i) => {
@@ -200,6 +200,20 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                         {o.yearPct !== null && o.yearPct !== undefined ? <div>{fmtPct(o.yearPct)} <StatusBadge status={o.yearStatus} /></div> : !has ? <div className="text-muted">No figure yet</div> : null}
                       </div>
                     </div>
+                    {chartKindOf(unit) === "tiles" ? (
+                      <div className="kpi-graph__tiles" role="img" aria-label={`${o.objective}: Yes / No by month`}>
+                        {data.map((d) => {
+                          const v = d.v;
+                          const cls = v === null || v === undefined ? "is-empty" : Number(v) >= 1 ? "is-yes" : "is-no";
+                          return (
+                            <div key={d.month} className={`kpi-graph__tile ${cls}`} title={`${d.month} ${year}: ${cellText(v, unit)}`}>
+                              <span>{d.month[0]}</span>
+                              <strong>{v === null || v === undefined ? "—" : Number(v) >= 1 ? "Yes" : "No"}</strong>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
                     <div style={{ width: "100%", height: 170 }}>
                       <ResponsiveContainer width="100%" height="100%">
                         <ComposedChart data={data} margin={{ top: 10, right: 12, left: -8, bottom: 0 }}>
@@ -212,14 +226,16 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                           <CartesianGrid {...GRID} />
                           <XAxis dataKey="month" {...AXIS} tick={{ fill: "#6b7799", fontSize: 10 }} interval={0} tickFormatter={(m) => m[0]} />
                           <YAxis type="number" {...AXIS} tick={{ fill: "#6b7799", fontSize: 10 }} tickFormatter={(v) => fmtQty(v)} width={48} domain={[0, unit === "%" ? (max) => Math.max(100, max) : "auto"]} />
-                          <Tooltip {...TIP} labelFormatter={(m) => `${m} ${year}`} formatter={(v) => [cellText(v, unit), o.objective]} />
+                          <Tooltip {...TIP} cursor={chartKindOf(unit) === "bar" ? { fill: "rgba(79, 70, 229, .06)" } : undefined} labelFormatter={(m) => `${m} ${year}`} formatter={(v) => [cellText(v, unit), o.objective]} />
                           {scaleless && <Line dataKey="_scale" stroke="none" dot={false} activeDot={false} legendType="none" tooltipType="none" isAnimationActive={false} />}
                           {target !== null && <ReferenceLine y={target} stroke={s.color} strokeDasharray="5 4" strokeOpacity={0.8} label={{ value: `Target ${fmtValue(target, unit)}`, position: "insideTopRight", fontSize: 10, fill: s.color, fontWeight: 600 }} />}
-                          <Area type="monotone" dataKey="v" name={o.objective} stroke="none" fill={`url(#kpi-fill-${o._id})`} connectNulls isAnimationActive={false} tooltipType="none" activeDot={false} />
-                          <Line type="monotone" dataKey="v" name={o.objective} stroke={s.color} strokeWidth={3} strokeLinecap="round" dot={dot(s.color)} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />
+                          {chartKindOf(unit) === "bar" && <Bar dataKey="v" name={o.objective} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />}
+                          {chartKindOf(unit) === "area" && <Area type="monotone" dataKey="v" name={o.objective} stroke={s.color} strokeWidth={2.5} fill={`url(#kpi-fill-${o._id})`} dot={dot(s.color)} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />}
+                          {chartKindOf(unit) === "line" && <Line type="linear" dataKey="v" name={o.objective} stroke={s.color} strokeWidth={2.5} strokeLinecap="round" dot={{ r: 5, fill: "#fff", stroke: s.color, strokeWidth: 2.5 }} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />}
                         </ComposedChart>
                       </ResponsiveContainer>
                     </div>
+                    )}
                   </div>
                 );
               })}
@@ -229,29 +245,35 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
       )}
 
       {series.length > 0 && (
-        <Card className="border-0 shadow-sm">
-          <CardHeader><h6 className="mb-0">Figures by month · the lines shown</h6></CardHeader>
+        <Card className="border-0 shadow-sm mb-4">
+          <CardHeader><h6 className="mb-0">Figures by month · the objectives on the graph</h6></CardHeader>
           <CardBody className="p-0">
-            <div className="table-responsive">
-              <table className="table table-sm table-hover mb-0 align-middle kpi-graph__table" style={{ minWidth: 200 + series.length * 150 }}>
-                <thead className="table-light">
+            <div className="table-responsive kpi-figs__scroll">
+              <table className="table mb-0 align-middle kpi-figs" style={{ minWidth: 140 + series.length * 170 }} data-testid="kpi-figs">
+                <thead>
                   <tr>
-                    <th scope="col">Month</th>
-                    {series.map((s) => <th key={s.key} scope="col" className="text-end"><span className="kpi-graph__swatch" style={{ background: s.color }} />{s.name}</th>)}
+                    <th scope="col" className="kpi-figs__month">Month</th>
+                    {shown.map((o, i) => (
+                      <th key={o._id} scope="col" className="kpi-figs__head" title={series[i].name}>
+                        <span className="kpi-figs__bar" style={{ background: series[i].color }} />
+                        <span className="kpi-figs__name">{o.objective}</span>
+                        <span className="kpi-figs__meta">{[o.department?.departmentName, unitLabel(series[i].unit)].filter(Boolean).join(" · ")}</span>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.month}>
-                      <td>{r.month} {year}</td>
-                      {series.map((s) => <td key={s.key} className={`text-end${r[s.key] === null ? " text-muted" : ""}`}>{cellText(r[s.key], s.unit)}</td>)}
+                      <th scope="row" className="kpi-figs__month">{r.month} {year}</th>
+                      {series.map((s) => (r[s.key] === null ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num">{cellText(r[s.key], s.unit)}</td>))}
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="table-light">
+                <tfoot>
                   <tr>
-                    <th scope="row">Year</th>
-                    {series.map((s) => <td key={s.key} className="text-end fw-semibold">{cellText(totals[s.key], s.unit)}</td>)}
+                    <th scope="row" className="kpi-figs__month">Year</th>
+                    {series.map((s) => (totals[s.key] === null || totals[s.key] === undefined ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num">{cellText(totals[s.key], s.unit)}</td>))}
                   </tr>
                 </tfoot>
               </table>

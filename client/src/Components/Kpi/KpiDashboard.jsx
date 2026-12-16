@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus, Search, Trash
 import { Card, CardBody, CardHeader, Input } from "reactstrap";
 import * as XLSX from "xlsx";
 import { Progress, StatusBadge } from "./kpiBits";
-import { MONTHS, fmtPct, fmtValue, measureText, unitLabel, unitOf } from "../../utils/kpi";
+import { MONTHS, fmtPct, fmtValue, measureText, typedOk, unitLabel, unitOf } from "../../utils/kpi";
 import { STATUS_FILTERS, cellKey, cellProblem, filterObjectives, latestMonth, latestText, serverCellText, statusCounts, yearText } from "../../utils/kpiDashboard";
 
 /**
@@ -41,7 +41,7 @@ const MonthCell = ({ o, month, fill, fillState, onFill, onFillCommit, canEdit })
   const has = m.value !== null && m.value !== undefined;
   if (o.source !== "manual" || !canEdit) {
     return (
-      <div className="text-end">
+      <div className="text-center">
         <span className={has ? "fw-semibold" : "text-muted"}>{has ? fmtValue(o.source === "entries" && o.okQtyUom === "%" ? m.qualityPct : m.value, unit) : "—"}</span>
         {o.source !== "manual" && <div className="text-muted small">from entries</div>}
       </div>
@@ -62,12 +62,12 @@ const MonthCell = ({ o, month, fill, fillState, onFill, onFillCommit, canEdit })
       ) : (
         <div className="input-group input-group-sm flex-nowrap">
           <input
-            className={`form-control text-end ${problem ? "is-invalid" : ""}`}
+            className={`form-control text-center ${problem ? "is-invalid" : ""}`}
             aria-label={`${o.objective} ${MONTHS[month - 1]} (${unit})`}
             inputMode="decimal"
             value={text}
             placeholder={m.source === "excel" && !(key in fill) ? `${m.value} (Excel)` : ""}
-            onChange={(e) => onFill(o, month, e.target.value)}
+            onChange={(e) => { if (typedOk(e.target.value, unit)) onFill(o, month, e.target.value); }}
             onBlur={(e) => onFillCommit(o, month, e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); moveFocus(e.currentTarget, e.shiftKey ? -1 : 1); }
@@ -78,7 +78,7 @@ const MonthCell = ({ o, month, fill, fillState, onFill, onFillCommit, canEdit })
             data-kpi-fill=""
             data-testid="kpi-month-cell"
           />
-          <span className="input-group-text px-2 kpi-fill__unit" title={`Unit: ${unit}`}>{unitLabel(unit)}</span>
+          <span className="input-group-text px-2 kpi-fill__unit" title={`MOU: ${unit}`}>{unitLabel(unit)}</span>
         </div>
       )}
       <div className={`small ${problem ? "text-danger" : state === "saved" ? "text-success" : "text-muted"}`} style={{ minHeight: 16 }}>
@@ -100,7 +100,7 @@ const KpiDashboard = ({ year, month, fill = {}, fillState = {}, onFill, onFillCo
   const isOpen = (g) => !folding || !!openIds?.has(String(g.department._id));
 
   const downloadExcel = () => {
-    const rows = [["Department", "Objective", "Unit", "Better when", "Target", "Baseline", "Latest month", "Latest figure", "Year", "Achievement %", "Status", ...MONTHS]];
+    const rows = [["Department", "Objective", "MOU", "Better when", "Target", "Baseline", "Latest month", "Latest figure", "Year", "Achievement %", "Status", ...MONTHS]];
     shown.forEach((g) => g.objectives.forEach((o) => {
       const latest = latestMonth(o);
       rows.push([g.department.departmentName, o.objective, unitOf(o), o.source === "manual" ? (o.direction === "down" ? "Lower" : "Higher") : "Higher", o.target?.value ?? "", o.baseline?.value ?? "", latest ? MONTHS[latest.month - 1] : "", latest ? latest.value : "", o.yearValue ?? "", o.yearPct === null || o.yearPct === undefined ? "" : Number(o.yearPct.toFixed(1)), o.yearStatus || "", ...MONTHS.map((_, i) => { const v = o.months?.[i]?.value; return v === null || v === undefined ? "" : v; })]);
@@ -144,11 +144,11 @@ const KpiDashboard = ({ year, month, fill = {}, fillState = {}, onFill, onFillCo
             <thead className="table-light">
               <tr>
                 <th scope="col" style={{ minWidth: 260 }}>Department / Objective</th>
-                <th scope="col">Unit</th>
-                <th scope="col" className="text-end">Target</th>
-                <th scope="col" className="text-end" style={{ minWidth: 130 }} title={canEdit ? "Type the figure for the month picked above — it saves by itself" : "The figure for the month picked above"}>{MONTHS[month - 1]} figure{canEdit && <div className="text-muted fw-normal small">type here · autosaves</div>}</th>
-                <th scope="col" className="text-end">Latest</th>
-                <th scope="col" className="text-end">Year</th>
+                <th scope="col">MOU</th>
+                <th scope="col" className="text-center">Target</th>
+                <th scope="col" className="text-center" style={{ minWidth: 130 }} title={canEdit ? "Type the figure for the month picked above — it saves by itself" : "The figure for the month picked above"}>{MONTHS[month - 1]} figure{canEdit && <div className="text-muted fw-normal small">type here · autosaves</div>}</th>
+                <th scope="col" className="text-center">Latest</th>
+                <th scope="col" className="text-center">Year</th>
                 <th scope="col" style={{ minWidth: 170 }}>Achievement</th>
                 <th scope="col">Status</th>
                 <th scope="col">Trend Jan → Dec</th>
@@ -206,10 +206,10 @@ const KpiDashboard = ({ year, month, fill = {}, fillState = {}, onFill, onFillCo
                           </div>
                         </td>
                         <td><span className="badge bg-secondary-subtle text-secondary-emphasis">{unitOf(o)}</span></td>
-                        <td className="text-end">{measureText(o.target)}{o.targetPeriod === "Yearly" && <div className="text-muted small">per year</div>}{o.baseline?.value !== null && o.baseline?.value !== undefined && o.baseline?.value !== "" && <div className="text-muted small">base {measureText(o.baseline)}</div>}</td>
+                        <td className="text-center">{measureText(o.target)}{o.targetPeriod === "Yearly" && <div className="text-muted small">per year</div>}{o.baseline?.value !== null && o.baseline?.value !== undefined && o.baseline?.value !== "" && <div className="text-muted small">base {measureText(o.baseline)}</div>}</td>
                         <td><MonthCell o={o} month={month} fill={fill} fillState={fillState} onFill={onFill} onFillCommit={onFillCommit} canEdit={canEdit} /></td>
-                        <td className="text-end">{latestText(o)}</td>
-                        <td className="text-end fw-semibold">{yearText(o)}</td>
+                        <td className="text-center">{latestText(o)}</td>
+                        <td className="text-center fw-semibold">{yearText(o)}</td>
                         <td>
                           {o.yearPct === null || o.yearPct === undefined ? <span className="text-muted small">{o.monthsWithData ? "no target" : "no figure yet"}</span> : (
                             <div className="d-flex align-items-center gap-2"><span className="fw-semibold" style={{ minWidth: 48 }}>{fmtPct(o.yearPct)}</span><div className="flex-grow-1"><Progress pct={o.yearPct} status={o.yearStatus} /></div></div>

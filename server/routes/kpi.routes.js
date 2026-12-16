@@ -19,6 +19,9 @@ const {
   createCompanyObjective,
   updateCompanyObjective,
   deleteCompanyObjective,
+  getDepartmentAccess,
+  saveDepartmentAccess,
+  hideDepartment,
 } = require("../controllers/kpi.controller");
 
 const router = express.Router();
@@ -45,6 +48,11 @@ router.post("/objectives/carry", requireMenuPermission(KPI_URL, "write"), applyC
 router.post("/objectives/import", requireMenuPermission(KPI_URL, "write"), importObjectives);
 router.put("/objectives/:id", requireMenuPermission(KPI_URL, "write"), updateObjective);
 router.delete("/objectives/:id", requireMenuPermission(KPI_URL, "write"), deleteObjective);
+// KPI › Who can see: which logins see a department's KPI (Super Admin / Full access only).
+router.get("/departments/:id/access", requireMenuPermission(KPI_URL, "read"), getDepartmentAccess);
+router.put("/departments/:id/access", requireMenuPermission(KPI_URL, "read"), saveDepartmentAccess);
+// Delete Department on the KPI page: off this login's page only.
+router.post("/departments/:id/hide", requireMenuPermission(KPI_URL, "write"), hideDepartment);
 
 router.get("/company", requireMenuPermission(COMPANY_URL, "read"), companySummary);
 router.post("/company", requireMenuPermission(COMPANY_URL, "write"), createCompanyObjective);

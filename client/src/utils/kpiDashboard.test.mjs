@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, sheetRows, statusCounts, yearText } from "./kpiDashboard.js";
-import { fmtValue, targetText, unitOf } from "./kpi.js";
+import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, kpiReport, sheetRows, statusCounts, yearText } from "./kpiDashboard.js";
+import { chartKindOf, fmtValue, mouProblem, targetText, typedOk, unitOf } from "./kpi.js";
 
 const months = (values, statuses = []) => values.map((v, i) => ({ month: i + 1, value: v, okQty: v ?? 0, status: statuses[i] || null, pctOfTarget: null, source: v === null ? null : "manual" }));
 const manual = { _id: "a", objective: "5S", source: "manual", unit: "%", direction: "up", rollup: "avg", department: { _id: "d1", departmentName: "HR" }, target: { value: 80, uom: "%" }, months: months([70, 85, null, null, null, null, null, null, null, null, null, null], ["Near", "On track"]), yearValue: 77.5, yearPct: 96.9, yearStatus: "Near", monthsWithData: 2 };
@@ -86,4 +86,63 @@ test("the Graph draws every line when there are few, else the first six with fig
   assert.deepEqual(defaultGraphPick(none, 3), ["g0", "g1", "g2"]);
   const few = many.slice(0, 8).map((o, i) => ({ ...o, monthsWithData: i === 2 ? 4 : 0 }));
   assert.deepEqual(defaultGraphPick(few), ["g2", "g0", "g1", "g3", "g4", "g5"]);
+});
+
+test("each objective's mini graph type follows its MOU", () => {
+  assert.equal(chartKindOf("Nos."), "bar");
+  assert.equal(chartKindOf("Rs"), "bar");
+  assert.equal(chartKindOf("Qty"), "bar");
+  assert.equal(chartKindOf("%"), "area");
+  assert.equal(chartKindOf("Ratio"), "line");
+  assert.equal(chartKindOf("Days"), "line");
+  assert.equal(chartKindOf("Yes/No"), "tiles");
+});
+
+test("each MOU has its rule: % 0–100, Qty / Nos. whole, Rs / Ratio 2 decimals, Days ≤ 366", () => {
+  assert.equal(mouProblem(100, "%"), null);
+  assert.match(mouProblem(100.5, "%"), /over 100/);
+  assert.match(mouProblem(2.5, "Nos."), /whole number/);
+  assert.match(mouProblem(3.1, "Qty"), /whole number/);
+  assert.equal(mouProblem(12.75, "Rs"), null);
+  assert.match(mouProblem(12.755, "Rs"), /2 decimals/);
+  assert.match(mouProblem(400, "Days"), /366/);
+  assert.match(mouProblem(2, "Yes/No"), /Yes or No/);
+  assert.match(mouProblem(-1, "Ratio"), /0 or more/);
+  assert.match(cellProblem("150", "%"), /over 100/);
+  assert.match(cellProblem("abc", "Rs"), /number/);
+  assert.equal(cellProblem("1,00,000", "Rs"), null);
+});
+
+test("typing: a keystroke the MOU refuses is not taken", () => {
+  assert.equal(typedOk("99.5", "%"), true);
+  assert.equal(typedOk("150", "%"), false);
+  assert.equal(typedOk("99.567", "%"), false);
+  assert.equal(typedOk("2.", "Nos."), false);
+  assert.equal(typedOk("12a", "Rs"), false);
+  assert.equal(typedOk("-3", "Ratio"), false);
+  assert.equal(typedOk("1,20,000.50", "Rs"), true);
+  assert.equal(typedOk("", "%"), true);
+});
+
+test("kpiReport: plain words, best/weakest the right way round, counts", () => {
+  const months = (vals, status = []) => vals.map((v, i) => ({ month: i + 1, value: v, status: status[i] || null }));
+  const sales = { _id: "a", objective: "Sales", source: "manual", unit: "Rs", direction: "up", rollup: "sum", target: { value: 111, uom: "Rs" }, targetPeriod: "Monthly", yearValue: 377, yearPct: 169.8, yearStatus: "On track",
+    months: months([null, null, null, null, null, null, null, null, null, 333, 44, null], { 9: "On track", 10: "Behind" }) };
+  const ncs = { _id: "b", objective: "NCs", source: "manual", unit: "Nos.", direction: "down", rollup: "sum", target: null, yearValue: 142, yearPct: null, months: months([null, null, null, null, null, null, null, null, null, 55, 87, null]) };
+  const empty = { _id: "c", objective: "5S", source: "manual", unit: "%", direction: "up", target: { value: 90 }, yearValue: null, yearPct: null, months: months(Array(12).fill(null)) };
+  const r = kpiReport([sales, ncs, empty], 2026);
+  const [a, b, c] = r.lines;
+  assert.equal(a.result, "Target met");
+  assert.equal(a.targetFor, "Every month");
+  assert.equal(a.yearHow, "Total of filled months");
+  assert.equal(a.best, "Oct: ₹ 333");
+  assert.equal(a.worst, "Nov: ₹ 44");
+  assert.equal(a.latest, "Nov: ₹ 44");
+  assert.equal(a.months[10].status, "Behind");
+  assert.equal(b.goodWhen, "Lower is better");
+  assert.equal(b.best, "Oct: 55"); // fewer NCs is better
+  assert.equal(b.result, "No target set");
+  assert.equal(c.result, "No figures yet");
+  assert.equal(c.monthsFilled, "0 of 12");
+  assert.deepEqual(r.counts, { total: 3, met: 1, close: 0, below: 0, noTarget: 1, noFigures: 1 });
 });

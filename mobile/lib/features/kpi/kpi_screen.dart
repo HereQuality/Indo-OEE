@@ -7,6 +7,7 @@ import '../../core/utils/alerts.dart';
 import '../../core/widgets/page_permissions.dart';
 import '../../core/widgets/states.dart';
 import '../../models/menu_models.dart';
+import 'kpi_access_sheet.dart';
 import 'kpi_department_screen.dart';
 import 'kpi_logic.dart';
 import 'kpi_models.dart';
@@ -49,6 +50,17 @@ class _KpiScreenState extends State<KpiScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// Delete a department from this login's KPI page only — everyone else still sees it.
+  Future<void> _deleteDepartment(KpiDepartment d, KpiPage page) async {
+    final done = await showDialog<bool>(
+      context: context,
+      builder: (_) => KpiDeleteDepartmentDialog(name: d.name, year: _year, objectives: page.objectives.where((o) => o.departmentId == d.id).length, onDelete: () => _repo.deleteDepartment(d.id)),
+    );
+    if (done != true || !mounted) return;
+    Alerts.success('${d.name} deleted from your KPI page');
+    await _load();
   }
 
   Future<void> _load() async {
@@ -196,9 +208,6 @@ class _KpiScreenState extends State<KpiScreen> {
         if (page?.canAddAnyDepartment == true) IconButton(tooltip: 'Add Department', onPressed: _addDepartment, icon: const Icon(Icons.domain_add_outlined)),
         IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
       ],
-      floatingActionButton: perms.create && page != null && page.departments.isNotEmpty
-          ? FloatingActionButton.extended(onPressed: _addObjective, icon: const Icon(Icons.add), label: const Text('Add Objective'))
-          : null,
       body: _error != null && page == null
           ? ErrorView(message: _error!, onRetry: _load)
           : page == null
@@ -246,7 +255,9 @@ class _KpiScreenState extends State<KpiScreen> {
                   year: _year,
                   objectives: [for (final o in page.objectives) if (o.departmentId == d.id) o],
                   onOpen: () => _open(d),
-                  onAdd: perms.create ? () => _addObjective(department: d) : null,
+                  onAdd: perms.create && page.mayChange(d.id) ? () => _addObjective(department: d) : null,
+                  onDelete: perms.delete ? () => _deleteDepartment(d, page) : null,
+                  onAccess: page.canAddAnyDepartment ? () => showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => KpiAccessSheet(department: d, repo: _repo)) : null,
                 ),
               ),
           ]);
@@ -258,12 +269,16 @@ class _KpiScreenState extends State<KpiScreen> {
 
 /// One department: name, objective count and the year's small facts; tap to open its page.
 class _DepartmentCard extends StatelessWidget {
-  const _DepartmentCard({required this.department, required this.year, required this.objectives, required this.onOpen, this.onAdd});
+  const _DepartmentCard({required this.department, required this.year, required this.objectives, required this.onOpen, this.onAdd, this.onAccess, this.onDelete});
   final KpiDepartment department;
   final int year;
   final List<KpiObjective> objectives;
   final VoidCallback onOpen;
   final VoidCallback? onAdd;
+  /// Opens KPI › Who can see / edit (Super Admin / Full access only).
+  final VoidCallback? onAccess;
+  /// Delete from this login's KPI page only (null when Manage Role gives no delete).
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -284,8 +299,9 @@ class _DepartmentCard extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: AppColors.brand600.withValues(alpha: .1), borderRadius: BorderRadius.circular(8)),
-                child: const Icon(Icons.apartment_outlined, size: 20, color: AppColors.brand600),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: s.outlineVariant), borderRadius: BorderRadius.circular(8)),
+                child: Image.asset('assets/images/indo-mark.png', fit: BoxFit.contain),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -294,6 +310,22 @@ class _DepartmentCard extends StatelessWidget {
                   Text('${objectives.length} objective${objectives.length == 1 ? '' : 's'} · $year', style: muted),
                 ]),
               ),
+              if (onAccess != null)
+                IconButton(
+                  key: ValueKey('kpi/access/${department.id}'),
+                  tooltip: 'Who can see / edit ${department.name}',
+                  onPressed: onAccess,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.brand600),
+                ),
+              if (onDelete != null)
+                IconButton(
+                  key: ValueKey('kpi/delete-department/${department.id}'),
+                  tooltip: 'Delete ${department.name} from your KPI page',
+                  onPressed: onDelete,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.critical),
+                ),
               Icon(Icons.chevron_right, size: 18, color: s.onSurfaceVariant),
             ]),
             const SizedBox(height: 10),

@@ -5,7 +5,7 @@ import Select from "react-select";
 import { YearSelect } from "./kpiBits";
 import { useAlert } from "../../context/AlertContext";
 import { createKpiObjective, createKpiObjectives, updateKpiObjective } from "../../api/kpi.api";
-import { DIRECTIONS, ENTRY_UOMS, ROLLUPS, SOURCES, UOMS, defaultRollup, yearRange } from "../../utils/kpi";
+import { ENTRY_UOMS, ROLLUPS, SOURCES, UOMS, defaultRollup, mouProblem, yearRange } from "../../utils/kpi";
 
 /**
  * Add Objective(s) / Update Objective. Pick the department first, then type
@@ -14,7 +14,7 @@ import { DIRECTIONS, ENTRY_UOMS, ROLLUPS, SOURCES, UOMS, defaultRollup, yearRang
  * KPI sheet's way, or the OK Qty of ticked processes), its unit, which way is
  * better, and its Target / Baseline. Editing opens the same row for one.
  */
-export const blankRow = () => ({ objective: "", source: "manual", unit: "%", direction: "up", rollup: "avg", processes: [], okQtyUom: "Qty", target: "", targetUom: "Qty", baseline: "", baselineUom: "Qty", targetPeriod: "Monthly", owner: "", remarks: "", more: false });
+export const blankRow = () => ({ objective: "", source: "manual", unit: "", direction: "up", rollup: "avg", processes: [], okQtyUom: "Qty", target: "", targetUom: "Qty", baseline: "", baselineUom: "Qty", targetPeriod: "Monthly", owner: "", remarks: "", more: false });
 
 export const rowFromObjective = (o) => ({
   objective: o.objective || "",
@@ -57,13 +57,16 @@ export const rowToBody = (r) => {
 export const rowProblem = (r) => {
   if (!r.objective.trim()) return "Type the objective";
   if (r.source === "entries" && !r.processes.length) return "Tick at least one process — its OK Qty is what the objective counts";
-  if (r.source === "entries" && r.target === "") return "Type the Target — Achievement is measured against it";
+  if (r.source === "manual" && !r.unit) return "Pick the MOU — %, Nos., Ratio, Rs, Days or Yes/No";
+  if (r.target === "" || r.target === null || r.target === undefined) return "Type the Target — Achievement is measured against it";
   for (const [label, v] of [["Target", r.target], ["Baseline", r.baseline]]) {
     if (v === "" || v === null || v === undefined) continue;
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0) return `${label} must be a number of 0 or more`;
     if (r.source === "manual" && r.unit === "Yes/No" && n !== 0 && n !== 1) return `${label}: a Yes/No figure is 1 (Yes) or 0 (No)`;
-    if (r.source === "manual" && r.unit === "%" && n > 100) return `${label}: a % can't be over 100`;
+    const unit = r.source === "manual" ? r.unit : label === "Target" ? r.targetUom : r.baselineUom;
+    const bad = mouProblem(n, unit);
+    if (bad) return `${label}: ${bad}`;
   }
   return null;
 };
@@ -106,7 +109,7 @@ const AddObjectivesModal = ({ isOpen, toggle, year, departments, departmentId, c
   const setUnit = (i, unit) => update(i, { unit, rollup: defaultRollup(unit) });
   const remove = (i) => setRows((rs) => (rs.length === 1 ? [blankRow()] : rs.filter((_, j) => j !== i)));
   const duplicate = (i) => setRows((rs) => [...rs.slice(0, i + 1), { ...rs[i], objective: "" }, ...rs.slice(i + 1)]);
-  const add = () => setRows((rs) => [...rs, { ...blankRow(), source: rs[rs.length - 1]?.source || "manual", unit: rs[rs.length - 1]?.unit || "%", rollup: rs[rs.length - 1]?.rollup || "avg" }]);
+  const add = () => setRows((rs) => [...rs, { ...blankRow(), source: rs[rs.length - 1]?.source || "manual" }]);
 
   const processOptions = (processes || []).filter((p) => p.isActive !== false).map((p) => ({ value: String(p._id), label: p.processName }));
 
@@ -200,8 +203,8 @@ const AddObjectivesModal = ({ isOpen, toggle, year, departments, departmentId, c
                 <Col xs="12" md="6" className="mb-2">
                   {manual ? (
                     <>
-                      <Label className="mb-1 small">Unit</Label>
-                      <UnitButtons units={UOMS.filter((u) => u !== "Qty")} value={r.unit} onChange={(u) => setUnit(i, u)} label="Unit" />
+                      <Label className="mb-1 small">MOU <span className="text-danger">*</span></Label>
+                      <UnitButtons units={UOMS.filter((u) => u !== "Qty")} value={r.unit} onChange={(u) => setUnit(i, u)} label="MOU" />
                     </>
                   ) : (
                     <>
@@ -212,25 +215,15 @@ const AddObjectivesModal = ({ isOpen, toggle, year, departments, departmentId, c
                 </Col>
               </Row>
               <Row>
-                {manual && (
-                  <Col xs="12" md="4" className="mb-2">
-                    <Label className="mb-1 small">Better when</Label>
-                    <div className="d-flex flex-wrap gap-1" role="group" aria-label="Better when">
-                      {DIRECTIONS.map((d) => (
-                        <button key={d.value} type="button" className={`btn btn-sm ${r.direction === d.value ? "btn-primary" : "btn-outline-secondary"}`} aria-pressed={r.direction === d.value} onClick={() => update(i, { direction: d.value })}>{d.label}</button>
-                      ))}
-                    </div>
-                  </Col>
-                )}
                 <Col xs="6" md="4" className="mb-2">
-                  <Label htmlFor={`kpi-target-${i}`} className="mb-1 small">Target {!manual && <span className="text-danger">*</span>} {manual && <span className="text-muted">({r.unit})</span>}</Label>
+                  <Label htmlFor={`kpi-target-${i}`} className="mb-1 small">Target <span className="text-danger">*</span> {manual && r.unit && <span className="text-muted">({r.unit})</span>}</Label>
                   <div className="d-flex gap-1">
-                    <Input id={`kpi-target-${i}`} type="number" inputMode="decimal" min="0" step="any" value={r.target} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => update(i, { target: e.target.value })} placeholder={manual ? "blank = just track" : "Value"} />
+                    <Input id={`kpi-target-${i}`} type="number" inputMode="decimal" min="0" step="any" value={r.target} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => update(i, { target: e.target.value })} placeholder="Value" />
                     {!manual && <UnitButtons units={ENTRY_UOMS} value={r.targetUom} onChange={(u) => update(i, { targetUom: u })} label="Target unit" />}
                   </div>
                 </Col>
                 <Col xs="6" md="4" className="mb-2">
-                  <Label htmlFor={`kpi-baseline-${i}`} className="mb-1 small">Baseline {manual && <span className="text-muted">({r.unit})</span>}</Label>
+                  <Label htmlFor={`kpi-baseline-${i}`} className="mb-1 small">Baseline {manual && r.unit && <span className="text-muted">({r.unit})</span>}</Label>
                   <div className="d-flex gap-1">
                     <Input id={`kpi-baseline-${i}`} type="number" inputMode="decimal" min="0" step="any" value={r.baseline} onWheel={(e) => e.currentTarget.blur()} onChange={(e) => update(i, { baseline: e.target.value })} placeholder="Where you are today" />
                     {!manual && <UnitButtons units={ENTRY_UOMS} value={r.baselineUom} onChange={(u) => update(i, { baselineUom: u })} label="Baseline unit" />}

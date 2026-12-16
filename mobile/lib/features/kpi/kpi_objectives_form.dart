@@ -37,7 +37,7 @@ class KpiObjectivesForm extends StatefulWidget {
 }
 
 class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
-  late String _department = widget.existing?.departmentId ?? (widget.departmentId.isNotEmpty ? widget.departmentId : (widget.page.departments.length == 1 ? widget.page.departments.first.id : ''));
+  late String _department = widget.existing?.departmentId ?? (widget.departmentId.isNotEmpty ? widget.departmentId : (widget.page.editableDepartments.length == 1 ? widget.page.editableDepartments.first.id : ''));
   late int _year = widget.existing?.year ?? widget.year;
   late final List<ObjectiveDraft> _rows = [widget.existing == null ? ObjectiveDraft() : ObjectiveDraft.from(widget.existing!)];
   List<KpiProcessRef> _allProcesses = const [];
@@ -109,8 +109,8 @@ class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
                   initialValue: _department.isEmpty ? null : _department,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: '1. Department *'),
-                  items: [for (final d in widget.page.departments) DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis))],
-                  onChanged: (!widget.page.canAddAnyDepartment && (widget.page.departments.length == 1 || _editing)) ? null : (v) => setState(() => _department = v ?? ''),
+                  items: [for (final d in (_editing ? widget.page.departments : widget.page.editableDepartments)) DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis))],
+                  onChanged: (!widget.page.canAddAnyDepartment && (widget.page.editableDepartments.length == 1 || _editing)) ? null : (v) => setState(() => _department = v ?? ''),
                 ),
               ),
               const SizedBox(width: 12),
@@ -127,7 +127,7 @@ class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
                 child: OutlinedButton.icon(
                   onPressed: () => setState(() {
                     final last = _rows.last;
-                    _rows.add(ObjectiveDraft(source: last.source, unit: last.unit, rollup: last.rollup));
+                    _rows.add(ObjectiveDraft(source: last.source));
                   }),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('Add another objective'),
@@ -188,20 +188,11 @@ class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
         ),
         const SizedBox(height: 10),
         if (manual) ...[
-          const FieldCaption('Unit'),
+          const FieldCaption('MOU *'),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final u in kpiUoms.where((u) => u != 'Qty'))
               ChoiceChip(label: Text(u), selected: r.unit == u, showCheckmark: false, visualDensity: VisualDensity.compact, onSelected: (_) => setState(() { r.unit = u; r.rollup = defaultRollup(u); })),
           ]),
-          const SizedBox(height: 10),
-          const FieldCaption('Better when'),
-          SegmentedButton<String>(
-            segments: const [ButtonSegment(value: 'up', label: Text('Higher is better')), ButtonSegment(value: 'down', label: Text('Lower is better'))],
-            selected: {r.direction},
-            onSelectionChanged: (v) => setState(() => r.direction = v.first),
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-          ),
         ] else ...[
           const FieldCaption('Processes *'),
           if (_allProcesses.isEmpty)
@@ -216,13 +207,13 @@ class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: manual
-                ? _Text(initial: r.target, label: 'Target (${r.unit})', hint: 'blank = just track', number: true, onChanged: (v) => r.target = v)
+                ? _Text(initial: r.target, label: r.unit.isEmpty ? 'Target *' : 'Target * (${r.unit})', hint: 'Value', number: true, onChanged: (v) => r.target = v)
                 : _MeasureDraft(label: 'Target *', value: r.target, uom: r.targetUom, onValue: (v) => r.target = v, onUom: (u) => setState(() => r.targetUom = u)),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: manual
-                ? _Text(initial: r.baseline, label: 'Baseline (${r.unit})', hint: 'Where you are today', number: true, onChanged: (v) => r.baseline = v)
+                ? _Text(initial: r.baseline, label: r.unit.isEmpty ? 'Baseline' : 'Baseline (${r.unit})', hint: 'Where you are today', number: true, onChanged: (v) => r.baseline = v)
                 : _MeasureDraft(label: 'Baseline', value: r.baseline, uom: r.baselineUom, onValue: (v) => r.baseline = v, onUom: (u) => setState(() => r.baselineUom = u)),
           ),
         ]),

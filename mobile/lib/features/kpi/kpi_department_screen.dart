@@ -7,7 +7,7 @@ import '../../core/utils/alerts.dart';
 import '../../core/widgets/page_permissions.dart';
 import '../../core/widgets/states.dart';
 import '../../models/menu_models.dart';
-import 'kpi_dashboard.dart';
+import 'kpi_access_sheet.dart';
 import 'kpi_graph.dart';
 import 'kpi_logic.dart';
 import 'kpi_models.dart';
@@ -17,7 +17,7 @@ import 'kpi_sheet.dart';
 import 'kpi_widgets.dart';
 
 /// One department's KPI page for a year (pushed from the KPI screen's department
-/// cards): Year · Department · Month, then Dashboard | Sheet | Graph — the
+/// cards): Date, Sheet | Graph — the
 /// autosaving month boxes, the sheet grid with its Save bar, the graph picker.
 /// Always exactly one department; the back arrow returns to the cards. Pops
 /// `true` when something changed that the cards should reload (a department
@@ -32,7 +32,7 @@ class KpiDepartmentScreen extends StatefulWidget {
 }
 
 
-enum _View { dashboard, sheet, graph }
+enum _View { sheet, graph }
 
 class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
   final _repo = const KpiRepository();
@@ -41,7 +41,7 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
   late String _departmentId = widget.departmentId;
   /// Something changed that the cards behind should know about.
   bool _changed = false;
-  _View _view = _View.dashboard;
+  _View _view = _View.sheet;
   KpiPage? _page;
   String? _error;
   bool _loading = true;
@@ -114,44 +114,6 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
     }
   }
 
-  /// The dashboard's one-cell autosave.
-  Future<void> _saveOneCell(KpiObjective o, int month, String? text) async {
-    await _repo.saveMonthly([cellBody(o.id, month, text, unitOf(o))]);
-    _changed = true;
-    // The sheet's own copy of that cell is now stale — drop it.
-    _edits.remove(cellKey(o.id, month));
-    await _load();
-  }
-
-  Future<void> _delete(KpiObjective o) async {
-    if (!await Alerts.confirm(context, 'Delete "${o.objective}"? Its typed and uploaded figures go with it.', confirmText: 'Delete')) return;
-    try {
-      await _repo.deleteObjective(o.id);
-      _changed = true;
-      Alerts.success('Objective deleted');
-      await _load();
-    } on ApiException catch (e) {
-      Alerts.error(e.message);
-    }
-  }
-
-  /// Delete the picked department: the server deactivates it, so it leaves every dropdown at once.
-  Future<void> _deleteDepartment(KpiDepartment dept) async {
-    final count = _page?.objectives.where((o) => o.departmentId == dept.id).length ?? 0;
-    final done = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => _DeleteDepartmentDialog(
-        name: dept.name,
-        year: _year,
-        objectives: count,
-        onDelete: () => _repo.deleteDepartment(dept.id),
-      ),
-    );
-    if (done != true || !mounted) return;
-    Alerts.success('Department "${dept.name}" deleted');
-    Navigator.pop(context, true);
-  }
-
   Future<void> _openForm({KpiObjective? existing, KpiDepartment? department}) async {
     final saved = await KpiObjectivesForm.open(context, repo: _repo, page: _page!, year: _year, departmentId: existing?.departmentId ?? department?.id ?? _departmentId, existing: existing);
     if (saved) {
@@ -215,9 +177,11 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = PagePermissions.of(context);
     final page = _page;
     final dept = _department;
+    // KPI › Who can edit: a department this login was only picked to see is view-only.
+    final viewOnly = page != null && dept != null && !page.mayChange(dept.id);
+    final perms = viewOnly ? const PagePerms(view: true) : PagePermissions.of(context);
     final canLoadStandard = perms.create && page != null && page.standard.objectives > 0 && dept != null;
     final dirty = page == null ? 0 : _dirty.length;
     return PopScope(
@@ -226,14 +190,19 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: AppScaffold(
-        title: 'KPI · ${dept?.name ?? 'Department'}',
+        title: 'KPI',
+        subtitle: dept?.name ?? 'Department',
         actions: [
+          if (page != null && page.canAddAnyDepartment && dept != null)
+            TextButton.icon(
+              key: const ValueKey('kpi/access'),
+              onPressed: () => showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => KpiAccessSheet(department: dept, repo: _repo)),
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Who can see / edit'),
+            ),
           if (canLoadStandard) IconButton(tooltip: 'Load its standard objectives from the KPI sheet', onPressed: () => _loadStandard(dept), icon: const Icon(Icons.cloud_download_outlined)),
           IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
         ],
-        floatingActionButton: perms.create && page != null && dept != null && !(_view == _View.sheet && dirty > 0)
-            ? FloatingActionButton.extended(onPressed: () => _openForm(department: dept), icon: const Icon(Icons.add), label: const Text('Add Objective'))
-            : null,
         bottomNavigationBar: _view == _View.sheet && dirty > 0 ? _saveBar(context, dirty) : null,
         body: _error != null && page == null
             ? ErrorView(message: _error!, onRetry: _load)
@@ -269,101 +238,67 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
     );
   }
 
-  /// Year · Department · Month on one line when the screen is wide enough (landscape phones,
+  /// The department note and Delete Department on one line when the screen is wide enough (landscape phones,
   /// tablets), labels on top and the controls bottom-aligned; stacked on a narrow phone. The
   /// hint about typing the month's figures sits under the whole row.
   Widget _controls(BuildContext context, KpiPage page, PagePerms perms, KpiDepartment? dept, List<bool> hasData) {
     final s = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 12, color: s.onSurfaceVariant);
-    final year = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      const FieldCaption('Year'),
-      YearStepper(years: _years, value: _year, onChanged: (y) { setState(() { _year = y; _edits.clear(); }); _load(); }),
-    ]);
-    final department = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      const FieldCaption('Department'),
-      if (page.departments.isEmpty)
-        Text(page.canAddAnyDepartment ? "No department yet — tap the Load from KPI sheet icon for the company's ten, or Add Department." : 'No department on your Employee record yet — ask the Super Admin.', style: TextStyle(fontSize: 13, color: s.onSurfaceVariant))
-      else
-        DropdownButtonFormField<String>(
-          key: ValueKey('dept-$_departmentId-${page.departments.length}'),
-          initialValue: _departmentId,
-          isExpanded: true,
-          decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
-          items: [
-            for (final d in page.departments)
-              DropdownMenuItem(value: d.id, child: Text('${d.name} (${page.objectives.where((o) => o.departmentId == d.id).length})', overflow: TextOverflow.ellipsis)),
-          ],
-          onChanged: (v) {
-            if (v == null || v == _departmentId) return;
-            setState(() {
-              _departmentId = v;
-              _edits.clear();
-            });
-          },
-        ),
-    ]);
-    final month = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      const FieldCaption('Month'),
-      DropdownButtonFormField<int>(
-        initialValue: _month,
-        isExpanded: true,
-        decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
-        items: [
-          for (var m = 1; m <= 12; m++)
-            DropdownMenuItem(
-              value: m,
-              child: Row(children: [
-                Text('${kpiMonths[m - 1]} $_year'),
-                if (hasData[m - 1]) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.circle, size: 6, color: AppColors.brand600)),
-              ]),
-            ),
-        ],
-        onChanged: (v) => setState(() => _month = v ?? _month),
-      ),
-    ]);
-    final deleteButton = page.canAddAnyDepartment && perms.delete && dept != null
-        ? OutlinedButton.icon(
-            onPressed: () => _deleteDepartment(dept),
-            style: OutlinedButton.styleFrom(foregroundColor: AppColors.critical, side: const BorderSide(color: AppColors.critical), visualDensity: VisualDensity.compact),
-            icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('Delete Department'),
-          )
+    // The department is picked on the KPI list (its name is in the title); only the
+    // "no department" note shows here.
+    final Widget? department = page.departments.isEmpty
+        ? Text(page.canAddAnyDepartment ? "No department yet — tap the Load from KPI sheet icon for the company's ten, or Add Department." : 'No department on your Employee record yet — ask the Super Admin.', style: TextStyle(fontSize: 13, color: s.onSurfaceVariant))
         : null;
     final hint = Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        "Type this month's figures in the Dashboard boxes — each saves by itself. The Sheet view shows every month and saves its changes together.",
-        style: muted,
-      ),
+      child: dept != null && !page.mayChange(dept.id)
+          ? Row(children: [
+              const Chip(key: ValueKey('kpi/view-only'), label: Text('View only'), visualDensity: VisualDensity.compact),
+              const SizedBox(width: 8),
+              Expanded(child: Text('You were picked in Who can see — ask a Super Admin to add you to Who can edit.', style: muted)),
+            ])
+          : Text(
+              "Type the months' figures on the Sheet and Save — each column's header shows its Target, Year and Achievement.",
+              style: muted,
+            ),
     );
     return LayoutBuilder(builder: (context, c) {
       final oneLine = c.maxWidth >= 600;
       if (oneLine) {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            year,
-            const SizedBox(width: 16),
-            Expanded(child: department),
-            const SizedBox(width: 16),
-            SizedBox(width: 150, child: month),
-            if (deleteButton != null) ...[const SizedBox(width: 16), deleteButton],
-          ]),
+          ?department,
           hint,
         ]);
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 16, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.end, children: [
-          year,
-          SizedBox(width: c.maxWidth, child: department),
-          Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            SizedBox(width: 150, child: month),
-            if (deleteButton != null) ...[const SizedBox(width: 12), deleteButton],
-          ]),
+          if (department != null) SizedBox(width: c.maxWidth, child: department),
         ]),
         hint,
       ]);
     });
   }
+
+  /// The Date filter beside Sheet / Graph: "Dec 2026", opening a month calendar.
+  Widget _dateButton(BuildContext context, List<bool> hasData) => OutlinedButton.icon(
+        key: const ValueKey('kpi/date'),
+        onPressed: () async {
+          final picked = await showDialog<(int, int)>(
+            context: context,
+            builder: (_) => MonthCalendarDialog(year: _year, month: _month, years: _years, hasData: hasData),
+          );
+          if (picked == null || !mounted) return;
+          final (y, m) = picked;
+          if (y != _year) {
+            setState(() { _year = y; _month = m; _edits.clear(); });
+            _load();
+          } else {
+            setState(() => _month = m);
+          }
+        },
+        icon: const Icon(Icons.calendar_month_outlined, size: 18),
+        label: Text('${kpiMonths[_month - 1]} $_year'),
+      );
 
   Widget _body(BuildContext context, KpiPage page, PagePerms perms) {
     final objectives = _objectives;
@@ -379,9 +314,11 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
         if (page.departments.isNotEmpty) ...[
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: SegmentedButton<_View>(
+            child: Row(children: [
+             _dateButton(context, hasData),
+             const SizedBox(width: 8),
+             SegmentedButton<_View>(
               segments: const [
-                ButtonSegment(value: _View.dashboard, icon: Icon(Icons.dashboard_outlined), label: Text('Dashboard')),
                 ButtonSegment(value: _View.sheet, icon: Icon(Icons.grid_on), label: Text('Sheet')),
                 ButtonSegment(value: _View.graph, icon: Icon(Icons.show_chart), label: Text('Graph')),
               ],
@@ -389,21 +326,10 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
               onSelectionChanged: (v) => setState(() => _view = v.first),
               showSelectedIcon: false,
             ),
+            ]),
           ),
           const SizedBox(height: 12),
           switch (_view) {
-            _View.dashboard => KpiDashboardCard(
-                year: _year,
-                month: _month,
-                groups: _groups,
-                canEdit: perms.edit,
-                canDelete: perms.delete,
-                onEdit: (o) => _openForm(existing: o),
-                onDelete: _delete,
-                onOpenSheet: (d) => setState(() { _departmentId = d.id; _view = _View.sheet; }),
-                onAdd: perms.create ? (d) => _openForm(department: d) : null,
-                onSaveCell: _saveOneCell,
-              ),
             _View.sheet => Column(children: [
                 for (final g in _groups)
                   KpiSheetCard(
@@ -414,9 +340,7 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
                     edits: _edits,
                     onCell: _onCell,
                     canEdit: perms.edit,
-                    canDelete: perms.delete,
                     onEdit: (o) => _openForm(existing: o),
-                    onDelete: _delete,
                     onAdd: perms.create ? (d) => _openForm(department: d) : null,
                     onLoadStandard: perms.create ? _loadStandard : null,
                     standardMissing: page.standard.objectives > 0,
@@ -433,17 +357,17 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
 }
 
 /// "Delete …?" — what goes, what stays, and the Yes button that stays busy while the server works.
-class _DeleteDepartmentDialog extends StatefulWidget {
-  const _DeleteDepartmentDialog({required this.name, required this.year, required this.objectives, required this.onDelete});
+class KpiDeleteDepartmentDialog extends StatefulWidget {
+  const KpiDeleteDepartmentDialog({super.key, required this.name, required this.year, required this.objectives, required this.onDelete});
   final String name;
   final int year;
   final int objectives;
   final Future<void> Function() onDelete;
   @override
-  State<_DeleteDepartmentDialog> createState() => _DeleteDepartmentDialogState();
+  State<KpiDeleteDepartmentDialog> createState() => _DeleteDepartmentDialogState();
 }
 
-class _DeleteDepartmentDialogState extends State<_DeleteDepartmentDialog> {
+class _DeleteDepartmentDialogState extends State<KpiDeleteDepartmentDialog> {
   bool _busy = false;
 
   Future<void> _go() async {
@@ -468,11 +392,10 @@ class _DeleteDepartmentDialogState extends State<_DeleteDepartmentDialog> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('•  '), Expanded(child: Text(text, style: const TextStyle(fontSize: 13)))]),
         );
     return AlertDialog(
-      title: Text('Delete ${widget.name}?'),
+      title: Text('Delete ${widget.name} from your KPI page?'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        bullet('It leaves the KPI page and every department dropdown at once.'),
-        bullet('Its $n objective${n == 1 ? '' : 's'} for ${widget.year} and their typed figures stay stored, hidden with it.'),
-        bullet('Operator Management › Department can make it Active again, or delete it there a second time to remove it for good.'),
+        bullet('Only from your login — everyone else still sees it and its $n objective${n == 1 ? '' : 's'} for ${widget.year}.'),
+        bullet('Nothing is erased: its objectives and figures stay stored.'),
       ]),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),

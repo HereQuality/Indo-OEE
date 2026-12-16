@@ -440,3 +440,76 @@ Color? statusTint(String? status) => switch (status) {
       'Behind' => AppColors.critical.withValues(alpha: .12),
       _ => null,
     };
+
+/// The Date filter's calendar (client kpiBits.jsx DatePicker): the year with ‹ ›
+/// and its twelve months; pops `(year, month)`. A dot marks the shown year's
+/// months that have figures ([hasData], 12 booleans for [year]).
+class MonthCalendarDialog extends StatefulWidget {
+  const MonthCalendarDialog({super.key, required this.year, required this.month, required this.years, this.hasData = const []});
+  final int year;
+  final int month;
+  final List<int> years;
+  final List<bool> hasData;
+  @override
+  State<MonthCalendarDialog> createState() => _MonthCalendarDialogState();
+}
+
+class _MonthCalendarDialogState extends State<MonthCalendarDialog> {
+  late int _view = widget.year;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final lo = [...widget.years, widget.year].reduce((a, b) => a < b ? a : b);
+    final hi = [...widget.years, widget.year].reduce((a, b) => a > b ? a : b);
+    final now = DateTime.now();
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              IconButton(key: const ValueKey('kpi/date/prev'), onPressed: _view > lo ? () => setState(() => _view--) : null, icon: const Icon(Icons.chevron_left)),
+              Expanded(child: Text('$_view', key: const ValueKey('kpi/date/year'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+              IconButton(key: const ValueKey('kpi/date/next'), onPressed: _view < hi ? () => setState(() => _view++) : null, icon: const Icon(Icons.chevron_right)),
+            ]),
+            const SizedBox(height: 6),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              childAspectRatio: 2.1,
+              children: [
+                for (var m = 1; m <= 12; m++)
+                  Builder(builder: (context) {
+                    final picked = _view == widget.year && m == widget.month;
+                    final isNow = _view == now.year && m == now.month;
+                    final dot = _view == widget.year && widget.hasData.length >= m && widget.hasData[m - 1];
+                    return Material(
+                      color: picked ? AppColors.brand600 : s.surfaceContainerHighest.withValues(alpha: .6),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: isNow && !picked ? const BorderSide(color: AppColors.brand600) : BorderSide.none),
+                      child: InkWell(
+                        key: ValueKey('kpi/date/m$m'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => Navigator.pop(context, (_view, m)),
+                        child: Stack(children: [
+                          Center(child: Text(kpiMonths[m - 1], style: TextStyle(fontWeight: FontWeight.w600, color: picked ? Colors.white : null))),
+                          if (dot) Positioned(top: 5, right: 6, child: Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: picked ? Colors.white : AppColors.ok))),
+                        ]),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+            const SizedBox(height: 6),
+            TextButton(onPressed: () => Navigator.pop(context, (now.year, now.month)), child: const Text('This month')),
+          ]),
+        ),
+      ),
+    );
+  }
+}

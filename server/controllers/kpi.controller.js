@@ -19,9 +19,10 @@ const CompanyMonthly = require("../models/CompanyMonthly");
 const Process = require("../models/Process");
 const { METRICS, METRIC_KEYS, summarizeMetrics, monthsWithFigures } = require("../utils/companyMetrics");
 const { UOMS, TARGET_PERIODS, SOURCES } = require("../models/KpiObjective");
-const { DIRECTIONS, ROLLUPS, defaultRollup, planStandard, STANDARD } = require("../utils/kpiStandard");
+const { DIRECTIONS, ROLLUPS, defaultRollup, planStandard, STANDARD, mouProblem } = require("../utils/kpiStandard");
 const { pctOfTarget, statusOf, withMonths, summarizeDepartments } = require("../utils/kpiMonths");
-const { isAdminUser } = require("../utils/adminAccess");
+const { isAdminUser, adminRecipients } = require("../utils/adminAccess");
+const Operator = require("../models/Operator");
 const { sendError } = require("../utils/httpErrors");
 const { okQtyByProcessMonth, okQtyAllByYearMonth } = require("../utils/kpiOkQty");
 const { planCarry } = require("../utils/kpiCarry");
@@ -65,23 +66,52 @@ const pickMeasure = (raw, label) => {
 const nameOf = (req) => req.user?.employeeName || req.user?.name || "";
 
 // null = every department; otherwise the Set of department ids this person may use.
-const departmentScope = async (req) => {
+// Seeing: the departments on their Employee record, plus those that picked them
+// in KPI › Who can see (Department.kpiViewerIds) or Who can edit (kpiEditorIds).
+// Editing ({ edit: true }): the Employee-record departments plus Who can edit.
+const departmentScope = async (req, { edit = false } = {}) => {
   if (await isAdminUser(req)) return null;
-  return new Set((req.user?.departmentIds || []).map((d) => String(d?._id || d)));
+  const own = (req.user?.departmentIds || []).map((d) => String(d?._id || d));
+  const me = req.user?._id;
+  const query = edit ? { kpiEditorIds: me } : { $or: [{ kpiViewerIds: me }, { kpiEditorIds: me }] };
+  const granted = me ? await Department.find(query).select("_id").lean() : [];
+  return new Set([...own, ...(granted || []).map((d) => String(d._id))]);
 };
+const editScope = (req) => departmentScope(req, { edit: true });
 
 const inScope = (scope, departmentId) => !scope || scope.has(String(departmentId));
+
+// Deleted on this login's KPI page (hiddenFor / kpiHiddenFor): only this login stops seeing it.
+const hiddenFrom = (req, list) => { const me = String(req.user?._id || ""); return !!me && (list || []).some((id) => String(id) === me); };
 
 // The month arithmetic (withMonths, summarizeDepartments) lives in utils/kpiMonths.js.
 
 // ── KPI objectives ────────────────────────────────────────────────────────
+
+// POST /kpi/departments/:id/hide — Delete Department on the KPI page: off this
+// login's page only (with its objectives); everyone else still sees it.
+exports.hideDepartment = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ isOk: false, message: "Invalid department" });
+    if (!req.user?._id) return res.status(400).json({ isOk: false, message: "Sign in again" });
+    const scope = await departmentScope(req);
+    if (!inScope(scope, req.params.id)) return res.status(403).json({ isOk: false, message: "You don't have access to this department" });
+    const dept = await Department.findOneAndUpdate({ _id: req.params.id }, { $addToSet: { kpiHiddenFor: req.user._id } }, { new: true }).select("departmentName").lean();
+    if (!dept) return res.status(404).json({ isOk: false, message: "Department not found" });
+    await recordAudit({ req, entityType: "department", entity: dept._id, label: `KPI · ${dept.departmentName}`, action: "delete", remark: "Deleted from this login's KPI page only — others still see it" });
+    res.status(200).json({ isOk: true, message: `${dept.departmentName} deleted from your KPI page` });
+  } catch (error) {
+    console.error("Error hiding KPI department:", error);
+    sendError(res, error);
+  }
+};
 
 // GET /kpi/objectives?year=&department=  — each objective with its 12 months.
 exports.listObjectives = async (req, res) => {
   try {
     const year = parseYear(req.query.year);
     if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
-    const scope = await departmentScope(req);
+    const [scope, editable] = await Promise.all([departmentScope(req), editScope(req)]);
     const query = { year, isActive: { $ne: false } };
     if (req.query.department) {
       if (!mongoose.isValidObjectId(req.query.department)) return res.status(400).json({ isOk: false, message: "Invalid department" });
@@ -93,22 +123,31 @@ exports.listObjectives = async (req, res) => {
       KpiObjective.find(query).populate("department", "departmentName").populate("processes", "processName").sort({ createdAt: 1 }).lean(),
       okQtyByProcessMonth(year),
       // Active departments only (an inactive one keeps its old objectives under "All").
-      Department.find({ isActive: { $ne: false }, ...(scope ? { _id: { $in: [...scope] } } : {}) }).select("departmentName").sort({ departmentName: 1 }).lean(),
+      Department.find({ isActive: { $ne: false }, ...(scope ? { _id: { $in: [...scope] } } : {}) }).select("departmentName kpiHiddenFor").sort({ departmentName: 1 }).lean(),
       // Last year's objectives — what "Copy from last year" would bring over.
-      KpiObjective.find({ year: year - 1, isActive: { $ne: false }, ...(scope ? { department: { $in: [...scope] } } : {}) }).select("department objective").lean(),
+      KpiObjective.find({ year: year - 1, isActive: { $ne: false }, ...(scope ? { department: { $in: [...scope] } } : {}) }).select("department objective hiddenFor").lean(),
     ]);
-    const carryMissing = planCarry(previous, all, year, { departments: new Set(departments.map((d) => String(d._id))) });
-    const everything = all.map((o) => withMonths(o, byProcess));
+    const carryMissing = planCarry(previous.filter((o) => !hiddenFrom(req, o.hiddenFor)), all, year, { departments: new Set(departments.map((d) => String(d._id))) });
+    // What this login deleted from its own page stays for everyone else (and still counts
+    // for Load standard / Copy, so they don't make it twice).
+    const shownDepartments = departments.filter((d) => !hiddenFrom(req, d.kpiHiddenFor));
+    const shownIds = new Set(shownDepartments.map((d) => String(d._id)));
+    const hiddenDeptIds = new Set(departments.filter((d) => hiddenFrom(req, d.kpiHiddenFor)).map((d) => String(d._id)));
+    const everything = all
+      .filter((o) => !hiddenFrom(req, o.hiddenFor) && !hiddenDeptIds.has(String(o.department?._id || o.department)))
+      .map((o) => { const { hiddenFor, ...rest } = o; return withMonths(rest, byProcess); });
     const wanted = req.query.department ? everything.filter((o) => String(o.department?._id || o.department) === String(req.query.department)) : everything;
     // What "Load standard" would still add for this year (the company's KPI sheet).
     const standardPlan = planStandard(scope ? departments : await Department.find().select("departmentName").lean(), all);
     res.status(200).json({
       isOk: true,
       data: wanted,
-      departments,
+      departments: shownDepartments.map(({ kpiHiddenFor, ...d }) => d),
       // Every department this person can see, whatever the filter — the status summary.
-      byDepartment: summarizeDepartments(everything, departments),
+      byDepartment: summarizeDepartments(everything, shownDepartments),
       canAddAnyDepartment: !scope,
+      // null = can change every department it sees; else the ids it may change (the rest are view-only).
+      editableDepartmentIds: editable ? [...editable] : null,
       units: UOMS,
       // Per department id: how many of last year's objectives aren't in this year yet.
       carry: { fromYear: year - 1, missing: carryMissing.reduce((acc, o) => ({ ...acc, [o.department]: (acc[o.department] || 0) + 1 }), {}) },
@@ -152,6 +191,10 @@ const pickObjective = async (body, scope, { allowNoProcesses = false, skipDepart
   const target = pickMeasure(manual ? { value: body.target?.value ?? body.target, uom: unit } : body.target, "Target");
   if (target.error) return target;
   if (unit === "Yes/No" && [baseline.measure.value, target.measure.value].some((v) => v !== null && v !== 0 && v !== 1)) return { error: "A Yes/No figure is 1 (Yes) or 0 (No)" };
+  for (const [label, m] of [["Baseline", baseline.measure], ["Target", target.measure]]) {
+    const bad = mouProblem(m?.value ?? null, manual ? unit : m?.uom);
+    if (bad) return { error: `${label} ${bad}` };
+  }
   const okQtyUom = manual ? unit : body.okQtyUom === undefined ? "Qty" : body.okQtyUom;
   if (!UOMS.includes(okQtyUom)) return { error: `OK Qty unit must be one of ${UOMS.join(", ")}` };
   const targetPeriod = body.targetPeriod === undefined || body.targetPeriod === "" ? "Monthly" : body.targetPeriod;
@@ -170,7 +213,7 @@ const nameTaken = async (data, exceptId) =>
 
 exports.createObjective = async (req, res) => {
   try {
-    const scope = await departmentScope(req);
+    const scope = await editScope(req);
     const { data, error, status } = await pickObjective(req.body || {}, scope);
     if (error) return res.status(status || 400).json({ isOk: false, message: error });
     if (await nameTaken(data)) return res.status(409).json({ isOk: false, message: `"${data.objective}" is already an objective of this department in ${data.year}` });
@@ -189,7 +232,7 @@ exports.createObjective = async (req, res) => {
 // nothing is saved unless all of them pass (the error names the row).
 exports.bulkCreateObjectives = async (req, res) => {
   try {
-    const scope = await departmentScope(req);
+    const scope = await editScope(req);
     const rows = Array.isArray(req.body?.objectives) ? req.body.objectives : [];
     if (!rows.length) return res.status(400).json({ isOk: false, message: "Add at least one objective" });
     if (rows.length > 100) return res.status(400).json({ isOk: false, message: "At most 100 objectives in one go" });
@@ -222,7 +265,7 @@ exports.saveMonthlyValues = async (req, res) => {
     const values = Array.isArray(req.body?.values) ? req.body.values : [];
     if (!values.length) return res.status(400).json({ isOk: false, message: "Nothing to save" });
     if (values.length > 2000) return res.status(400).json({ isOk: false, message: "At most 2,000 cells in one save" });
-    const scope = await departmentScope(req);
+    const scope = await editScope(req);
     const byId = new Map();
     for (let i = 0; i < values.length; i++) {
       const v = values[i] || {};
@@ -240,6 +283,10 @@ exports.saveMonthlyValues = async (req, res) => {
       if (!inScope(scope, doc.department)) return res.status(403).json({ isOk: false, message: "You don't have access to this department" });
       if (doc.source !== "manual") return res.status(400).json({ isOk: false, message: `"${doc.objective}" takes its OK Qty from the data entries — nothing to type` });
       if (doc.unit === "Yes/No" && [...byId.get(String(doc._id)).values()].some((v) => v !== null && v !== 0 && v !== 1)) return res.status(400).json({ isOk: false, message: `"${doc.objective}" is Yes/No — type 1 for Yes or 0 for No` });
+      for (const [month, v] of byId.get(String(doc._id))) {
+        const bad = mouProblem(v, doc.unit);
+        if (bad) return res.status(400).json({ isOk: false, message: `"${doc.objective}" ${MONTH_NAMES[month - 1] || `month ${month}`}: the figure ${bad}` });
+      }
     }
     let saved = 0;
     for (const doc of docs) {
@@ -268,7 +315,7 @@ exports.saveMonthlyValues = async (req, res) => {
 // don't exist yet and, for the year, the objectives that don't. Whole set for
 // Super Admin / Full access; one of their own departments for anyone else.
 const standardPlanFor = async (req, year, departmentId) => {
-  const scope = await departmentScope(req);
+  const scope = await editScope(req);
   if (departmentId && !mongoose.isValidObjectId(departmentId)) return { error: "Invalid department" };
   if (departmentId && !inScope(scope, departmentId)) return { error: "You don't have access to this department", status: 403 };
   if (!departmentId && scope) return { error: "Pick one of your departments — only a Super Admin or Full access user loads the whole set", status: 403 };
@@ -334,7 +381,7 @@ exports.applyStandard = async (req, res) => {
 // Last year's objectives that this year doesn't have yet: for one department,
 // or (Super Admin / Full access, department "all") for every active department.
 const carryPlanFor = async (req, year, departmentId) => {
-  const scope = await departmentScope(req);
+  const scope = await editScope(req);
   const all = departmentId === "all";
   if (!all && !mongoose.isValidObjectId(departmentId)) return { error: "Pick a department" };
   if (all && scope) return { error: "Pick one of your departments — only a Super Admin or Full access user copies every department", status: 403 };
@@ -388,7 +435,7 @@ exports.applyCarry = async (req, res) => {
 const findMine = async (req, id) => {
   if (!mongoose.isValidObjectId(id)) return null;
   const doc = await KpiObjective.findById(id);
-  if (!doc || !inScope(await departmentScope(req), doc.department)) return null;
+  if (!doc || !inScope(await editScope(req), doc.department)) return null;
   return doc;
 };
 
@@ -396,7 +443,7 @@ exports.updateObjective = async (req, res) => {
   try {
     const existing = await findMine(req, req.params.id);
     if (!existing) return res.status(404).json({ isOk: false, message: "Objective not found" });
-    const scope = await departmentScope(req);
+    const scope = await editScope(req);
     const body = { ...existing.toObject(), ...(req.body || {}) };
     const { data, error, status } = await pickObjective(body, scope, { allowNoProcesses: (existing.uploadedMonths || []).length > 0 });
     if (error) return res.status(status || 400).json({ isOk: false, message: error });
@@ -417,9 +464,11 @@ exports.deleteObjective = async (req, res) => {
   try {
     const existing = await findMine(req, req.params.id);
     if (!existing) return res.status(404).json({ isOk: false, message: "Objective not found" });
-    await existing.deleteOne();
-    await auditObjective(req, "delete", existing, null);
-    res.status(200).json({ isOk: true, message: "Objective deleted" });
+    // Off this login's page only — everyone else keeps it, figures and all.
+    if (!req.user?._id) return res.status(400).json({ isOk: false, message: "Sign in again" });
+    await KpiObjective.updateOne({ _id: existing._id }, { $addToSet: { hiddenFor: req.user._id } });
+    await recordAudit({ req, entityType: "kpiObjective", entity: existing._id, label: `KPI · ${existing.objective}`, action: "delete", remark: "Deleted from this login's KPI page only — others still see it" });
+    res.status(200).json({ isOk: true, message: "Objective deleted from your KPI page" });
   } catch (error) {
     console.error("Error deleting KPI objective:", error);
     sendError(res, error);
@@ -450,7 +499,7 @@ exports.importObjectives = async (req, res) => {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
     if (!rows.length) return res.status(400).json({ isOk: false, message: "No rows to import" });
     if (rows.length > 5000) return res.status(400).json({ isOk: false, message: "At most 5,000 rows in one upload" });
-    const scope = await departmentScope(req);
+    const scope = await editScope(req);
     const [departments, processes] = await Promise.all([Department.find().select("departmentName").lean(), Process.find().select("processName").lean()]);
     const deptByName = new Map(departments.map((d) => [d.departmentName.trim().toLowerCase(), d]));
     const procByName = new Map(processes.map((p) => [p.processName.trim().toLowerCase(), p]));
@@ -492,6 +541,8 @@ exports.importObjectives = async (req, res) => {
         }
         cache.set(key, doc);
       }
+      const badFigure = doc.source === "manual" ? mouProblem(okQty, doc.unit) : null;
+      if (badFigure) { errors.push({ row: line, message: `"${doc.objective}": the figure ${badFigure}` }); continue; }
       doc.uploadedMonths = [...(doc.uploadedMonths || []).filter((m) => m.month !== month), { month, okQty }];
       imported += 1;
     }
@@ -708,3 +759,94 @@ exports.deleteCompanyObjective = async (req, res) => {
     sendError(res, error);
   }
 };
+
+
+// ── KPI › Who can see (Super Admin / Full access only) ────────────────────
+
+// GET /kpi/departments/:id/access — every active login, and what it can do with
+// this department's KPI: everything (Super Admin / Full access), see and edit
+// from its Employee record, or what was picked here (see / edit).
+const getDepartmentAccess = async (req, res) => {
+  try {
+    if (!(await isAdminUser(req))) return res.status(403).json({ isOk: false, message: "Only a Full Access user or Super Admin can change who sees a department's KPI" });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ isOk: false, message: "Invalid department" });
+    const department = await Department.findById(req.params.id).select("departmentName kpiViewerIds kpiEditorIds").lean();
+    if (!department) return res.status(404).json({ isOk: false, message: "Department not found" });
+    const [people, admins] = await Promise.all([
+      Operator.find({ isActive: { $ne: false } }).select("employeeName employeeCode username departmentIds roleId").populate("roleId", "roleName").sort({ employeeName: 1 }).lean(),
+      adminRecipients(),
+    ]);
+    const adminIds = new Set(admins.filter((a) => a.model === "Operator").map((a) => a.id));
+    const viewers = new Set((department.kpiViewerIds || []).map(String));
+    const editors = new Set((department.kpiEditorIds || []).map(String));
+    const id = String(department._id);
+    return res.json({
+      isOk: true,
+      data: {
+        department: { _id: department._id, departmentName: department.departmentName },
+        people: (people || []).map((p) => ({
+          _id: p._id,
+          employeeName: p.employeeName,
+          employeeCode: p.employeeCode || "",
+          username: p.username || "",
+          role: p.roleId?.roleName || "",
+          seesAll: adminIds.has(String(p._id)),
+          fromRecord: (p.departmentIds || []).some((d) => String(d?._id || d) === id),
+          granted: viewers.has(String(p._id)) || editors.has(String(p._id)),
+          canEdit: editors.has(String(p._id)),
+        })),
+      },
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+const idList = (raw) => (Array.isArray(raw) && raw.every((x) => mongoose.isValidObjectId(x)) ? [...new Set(raw.map(String))] : null);
+
+// PUT /kpi/departments/:id/access { viewerIds, editorIds } — the logins picked to
+// see it, and those picked to edit it (an editor also sees it). The older body
+// { operatorIds } still sets just the viewers.
+const saveDepartmentAccess = async (req, res) => {
+  try {
+    if (!(await isAdminUser(req))) return res.status(403).json({ isOk: false, message: "Only a Full Access user or Super Admin can change who sees a department's KPI" });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ isOk: false, message: "Invalid department" });
+    const body = req.body || {};
+    const viewerIds = idList(body.viewerIds ?? body.operatorIds);
+    const editorIds = body.editorIds === undefined ? undefined : idList(body.editorIds);
+    if (!viewerIds || editorIds === null) return res.status(400).json({ isOk: false, message: "viewerIds and editorIds must be lists of logins" });
+    const department = await Department.findById(req.params.id);
+    if (!department) return res.status(404).json({ isOk: false, message: "Department not found" });
+    const editors = editorIds ?? (department.kpiEditorIds || []).map(String);
+    // An editor sees it anyway — keep the "see" list to the see-only logins.
+    const viewers = viewerIds.filter((i) => !editors.includes(i));
+    const unique = [...new Set([...viewers, ...editors])];
+    const found = unique.length ? await Operator.find({ _id: { $in: unique } }).select("employeeName").lean() : [];
+    if (found.length !== unique.length) return res.status(400).json({ isOk: false, message: "One of those logins doesn't exist any more — reopen the list" });
+    const beforeViewers = (department.kpiViewerIds || []).map(String);
+    const beforeEditors = (department.kpiEditorIds || []).map(String);
+    const beforeNames = beforeViewers.length || beforeEditors.length ? await nameMap(Operator, [[...beforeViewers, ...beforeEditors]], "employeeName") : {};
+    department.kpiViewerIds = viewers;
+    department.kpiEditorIds = editors;
+    await department.save();
+    const afterNames = Object.fromEntries(found.map((o) => [String(o._id), o.employeeName]));
+    const names = (ids, map) => ids.map((i) => map[i] || i).sort().join(", ");
+    await recordAudit({
+      req, entityType: "department", entity: department._id, label: department.departmentName, action: "update",
+      before: { kpiViewers: names(beforeViewers, beforeNames), kpiEditors: names(beforeEditors, beforeNames) },
+      after: { kpiViewers: names(viewers, afterNames), kpiEditors: names(editors, afterNames) },
+      fields: { kpiViewers: "KPI · who can see", kpiEditors: "KPI · who can edit" },
+    });
+    return res.json({
+      isOk: true,
+      message: `${department.departmentName}: ${viewers.length + editors.length} login${viewers.length + editors.length === 1 ? "" : "s"} see its KPI, ${editors.length} of them can edit`,
+      data: { viewerIds: viewers, editorIds: editors },
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
+};
+
+exports.departmentScope = departmentScope;
+exports.getDepartmentAccess = getDepartmentAccess;
+exports.saveDepartmentAccess = saveDepartmentAccess;

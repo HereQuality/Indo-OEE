@@ -54,7 +54,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
     final muted = TextStyle(fontSize: 12, color: s.onSurfaceVariant);
     final lines = _lines;
     final units = {for (final o in lines) unitOf(o)};
-    final maxY = lines.fold<double>(0, (a, o) => o.months.fold(a, (b, m) => m.has && (m.value ?? m.okQty) > b ? (m.value ?? m.okQty) : b));
+    final maxY = lines.fold<double>(0, (a, o) => o.months.fold(a, (b, m) => (o.figure(m) ?? 0) > b ? o.figure(m)! : b));
     final anyFigure = lines.any((o) => o.monthsWithData > 0 || o.months.any((m) => m.has));
     return Card(
       elevation: 0,
@@ -87,37 +87,41 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               height: 260,
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: LineChart(
-                  LineChartData(
-                    minX: 1,
-                    maxX: 12,
-                    minY: 0,
-                    maxY: maxY <= 0 ? 100 : maxY * 1.1,
-                    gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: s.outlineVariant, strokeWidth: 1, dashArray: [4, 4])),
-                    borderData: FlBorderData(show: false),
-                    titlesData: FlTitlesData(
-                      topTitles: const AxisTitles(),
-                      rightTitles: const AxisTitles(),
-                      bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, interval: 1, reservedSize: 24, getTitlesWidget: (v, _) => Padding(padding: const EdgeInsets.only(top: 4), child: Text(kpiMonths[(v.toInt() - 1).clamp(0, 11)], style: TextStyle(fontSize: 10, fontWeight: v.toInt() == widget.month ? FontWeight.w800 : null))))),
-                      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 44, getTitlesWidget: (v, _) => Text(fmtQty(v), style: const TextStyle(fontSize: 10)))),
+                child: LayoutBuilder(builder: (context, c) {
+                  // Grouped bars: one bar per objective in each month, thin enough to fit 12 groups.
+                  final rodW = ((c.maxWidth - 44) / 12 / (lines.isEmpty ? 1 : lines.length) * .7).clamp(2.0, 12.0);
+                  return BarChart(
+                    BarChartData(
+                      minY: 0,
+                      maxY: maxY <= 0 ? 100 : maxY * 1.1,
+                      alignment: BarChartAlignment.spaceAround,
+                      gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: s.outlineVariant, strokeWidth: 1, dashArray: [4, 4])),
+                      borderData: FlBorderData(show: false),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(),
+                        rightTitles: const AxisTitles(),
+                        bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 24, getTitlesWidget: (v, _) => Padding(padding: const EdgeInsets.only(top: 4), child: Text(kpiMonths[(v.toInt() - 1).clamp(0, 11)], style: TextStyle(fontSize: 10, fontWeight: v.toInt() == widget.month ? FontWeight.w800 : null))))),
+                        leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 44, getTitlesWidget: (v, _) => Text(fmtQty(v), style: const TextStyle(fontSize: 10)))),
+                      ),
+                      barTouchData: BarTouchData(touchTooltipData: BarTouchTooltipData(getTooltipItem: (g, _, rod, ri) => BarTooltipItem('${graphLineName(lines[ri])}\n${kpiMonths[g.x - 1]}: ${fmtValue(rod.toY, unitOf(lines[ri]))}', TextStyle(color: kpiLineColors[ri % kpiLineColors.length], fontSize: 11, fontWeight: FontWeight.w600)))),
+                      barGroups: [
+                        for (var m = 1; m <= 12; m++)
+                          BarChartGroupData(x: m, barsSpace: 1, barRods: [
+                            for (var i = 0; i < lines.length; i++)
+                              BarChartRodData(
+                                toY: () {
+                                  final mm = lines[i].months.where((x) => x.month == m && x.has);
+                                  return mm.isEmpty ? 0.0 : (lines[i].figure(mm.first) ?? 0.0);
+                                }(),
+                                color: kpiLineColors[i % kpiLineColors.length],
+                                width: rodW,
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                              ),
+                          ]),
+                      ],
                     ),
-                    lineTouchData: LineTouchData(touchTooltipData: LineTouchTooltipData(getTooltipItems: (spots) => [
-                      for (final sp in spots) LineTooltipItem('${graphLineName(lines[sp.barIndex])}\n${kpiMonths[sp.x.toInt() - 1]}: ${fmtValue(sp.y, unitOf(lines[sp.barIndex]))}', TextStyle(color: kpiLineColors[sp.barIndex % kpiLineColors.length], fontSize: 11, fontWeight: FontWeight.w600)),
-                    ])),
-                    lineBarsData: [
-                      for (var i = 0; i < lines.length; i++)
-                        LineChartBarData(
-                          spots: [for (final m in lines[i].months) if (m.has) FlSpot(m.month.toDouble(), m.value ?? m.okQty)],
-                          color: kpiLineColors[i % kpiLineColors.length],
-                          barWidth: 2.5,
-                          isCurved: true,
-                          curveSmoothness: .25,
-                          preventCurveOverShooting: true,
-                          dotData: const FlDotData(show: true),
-                        ),
-                    ],
-                  ),
-                ),
+                  );
+                }),
               ),
             ),
             const SizedBox(height: 10),
@@ -148,7 +152,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
                   for (var m = 0; m < 12; m++)
                     DataRow(color: m + 1 == widget.month ? WidgetStatePropertyAll(AppColors.brand600.withValues(alpha: .06)) : null, cells: [
                       DataCell(Text('${kpiMonths[m]} ${widget.year}', style: m + 1 == widget.month ? const TextStyle(fontWeight: FontWeight.w700) : null)),
-                      for (final o in lines) DataCell(Text(o.months.length > m && o.months[m].has ? fmtValue(o.months[m].value ?? o.months[m].okQty, unitOf(o)) : '—')),
+                      for (final o in lines) DataCell(Text(o.months.length > m && o.figure(o.months[m]) != null ? fmtValue(o.figure(o.months[m]), unitOf(o)) : '—')),
                     ]),
                   DataRow(color: WidgetStatePropertyAll(s.surfaceContainerHighest.withValues(alpha: .5)), cells: [
                     const DataCell(Text('Year', style: TextStyle(fontWeight: FontWeight.w700))),
@@ -158,7 +162,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               ),
             ),
             const SizedBox(height: 16),
-            const Text('One graph per objective · the target is the dashed line', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('One graph per objective · bars for counts and ₹, area for %, line for ratio and days, tiles for Yes/No · the target is the dashed line', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             LayoutBuilder(builder: (context, c) {
               final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 640 ? 2 : 1;
@@ -188,10 +192,11 @@ class _SmallGraph extends StatelessWidget {
     final muted = TextStyle(fontSize: 11, color: s.onSurfaceVariant);
     final unit = unitOf(o);
     final target = o.target.value;
-    final values = [for (final m in o.months) if (m.has) m.value ?? m.okQty];
+    final values = [for (final m in o.months) if (o.figure(m) != null) o.figure(m)!];
     var top = values.fold<double>(0, (a, v) => v > a ? v : a);
     if (target != null && target > top) top = target;
     final maxY = top <= 0 ? 100.0 : top * 1.15;
+    final kind = chartKindOf(unit);
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
       decoration: BoxDecoration(border: Border.all(color: s.outlineVariant), borderRadius: BorderRadius.circular(10)),
@@ -216,7 +221,43 @@ class _SmallGraph extends StatelessWidget {
         const SizedBox(height: 6),
         SizedBox(
           height: 170,
-          child: LineChart(
+          child: kind == 'tiles'
+              ? _YesNoTiles(objective: o, year: year)
+              : kind == 'bar'
+                  ? BarChart(
+                      BarChartData(
+                        minY: 0,
+                        maxY: maxY,
+                        alignment: BarChartAlignment.spaceAround,
+                        gridData: FlGridData(show: true, drawVerticalLine: false, getDrawingHorizontalLine: (_) => FlLine(color: s.outlineVariant.withValues(alpha: .6), strokeWidth: 1)),
+                        borderData: FlBorderData(show: false),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(),
+                          rightTitles: const AxisTitles(),
+                          bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 18, getTitlesWidget: (v, _) => Text(kpiMonths[(v.toInt() - 1).clamp(0, 11)][0], style: const TextStyle(fontSize: 9)))),
+                          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 36, getTitlesWidget: (v, _) => Text(fmtQty(v), style: const TextStyle(fontSize: 9)))),
+                        ),
+                        extraLinesData: target == null
+                            ? null
+                            : ExtraLinesData(horizontalLines: [
+                                HorizontalLine(
+                                  y: target,
+                                  color: s.onSurfaceVariant,
+                                  strokeWidth: 1.2,
+                                  dashArray: [6, 4],
+                                  label: HorizontalLineLabel(show: true, alignment: Alignment.topRight, padding: const EdgeInsets.only(right: 4, bottom: 2), style: TextStyle(fontSize: 9, color: s.onSurfaceVariant), labelResolver: (_) => 'Target ${fmtValue(target, o.target.uom)}'),
+                                ),
+                              ]),
+                        barTouchData: BarTouchData(touchTooltipData: BarTouchTooltipData(getTooltipItem: (g, _, rod, _) => BarTooltipItem('${kpiMonths[g.x - 1]} $year: ${fmtValue(rod.toY, unit)}', TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)))),
+                        barGroups: [
+                          for (final m in o.months)
+                            BarChartGroupData(x: m.month, barRods: [
+                              BarChartRodData(toY: o.figure(m) ?? 0, color: color, width: 10, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))),
+                            ]),
+                        ],
+                      ),
+                    )
+                  : LineChart(
             LineChartData(
               minX: 1,
               maxX: 12,
@@ -246,20 +287,60 @@ class _SmallGraph extends StatelessWidget {
               ])),
               lineBarsData: [
                 LineChartBarData(
-                  spots: [for (final m in o.months) if (m.has) FlSpot(m.month.toDouble(), m.value ?? m.okQty)],
+                  spots: [for (final m in o.months) if (o.figure(m) != null) FlSpot(m.month.toDouble(), o.figure(m)!)],
                   color: color,
                   barWidth: 2.2,
-                  isCurved: true,
+                  isCurved: kind == 'area',
                   curveSmoothness: .25,
                   preventCurveOverShooting: true,
                   dotData: const FlDotData(show: true),
-                  belowBarData: BarAreaData(show: true, color: color.withValues(alpha: .08)),
+                  belowBarData: BarAreaData(show: kind == 'area', color: color.withValues(alpha: .22)),
                 ),
               ],
             ),
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// A Yes/No objective: twelve month tiles, green Yes, red No, grey not filled.
+class _YesNoTiles extends StatelessWidget {
+  const _YesNoTiles({required this.objective, required this.year});
+  final KpiObjective objective;
+  final int year;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return GridView.count(
+      crossAxisCount: 6,
+      mainAxisSpacing: 6,
+      crossAxisSpacing: 6,
+      childAspectRatio: 1.05,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        for (final m in objective.months)
+          Builder(builder: (_) {
+            final v = objective.figure(m);
+            final yes = v != null && v >= 1;
+            final bg = v == null ? s.surfaceContainerHighest.withValues(alpha: .5) : yes ? const Color(0xFFE8F7EE) : const Color(0xFFFDECEE);
+            final fg = v == null ? s.onSurfaceVariant : yes ? const Color(0xFF18794E) : const Color(0xFFB42339);
+            return Tooltip(
+              message: '${kpiMonths[m.month - 1]} $year: ${v == null ? '—' : yes ? 'Yes' : 'No'}',
+              child: Container(
+                key: ValueKey('kpi/tile/${m.month}'),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8), border: Border.all(color: fg.withValues(alpha: .25))),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(kpiMonths[m.month - 1][0], style: TextStyle(fontSize: 10, color: fg)),
+                  Text(v == null ? '—' : yes ? 'Yes' : 'No', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
+                ]),
+              ),
+            );
+          }),
+      ],
     );
   }
 }

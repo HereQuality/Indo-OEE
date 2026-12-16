@@ -19,6 +19,54 @@ export const ROLLUPS = [
 ];
 
 // A % / ratio / day-count / yes-no averages over the year; a count or an amount adds up.
+// Which mini graph an objective gets, by its MOU: bars for counts and money,
+// a filled area for %, a line for ratio and days, month tiles for Yes/No.
+export const chartKindOf = (unit) => (unit === "Yes/No" ? "tiles" : unit === "%" ? "area" : unit === "Ratio" || unit === "Days" ? "line" : "bar");
+
+// The rule for each MOU (server/utils/kpiStandard.js MOU_RULES, mobile kpi_logic.dart mouRules):
+// how many decimals it takes and its top value. Every figure is 0 or more.
+export const MOU_RULES = {
+  Qty: { dp: 0, max: null, what: "a whole number" },
+  "Nos.": { dp: 0, max: null, what: "a whole number" },
+  "%": { dp: 2, max: 100, what: "0 to 100" },
+  Ratio: { dp: 2, max: null, what: "a number, up to 2 decimals" },
+  Rs: { dp: 2, max: null, what: "an amount, up to 2 decimals (paise)" },
+  Days: { dp: 1, max: 366, what: "0 to 366 days, up to 1 decimal" },
+};
+
+// What's wrong with a figure n in this MOU, or null. Yes/No is 1 or 0.
+export const mouProblem = (n, unit) => {
+  if (!Number.isFinite(n) || n < 0) return "Type a number of 0 or more";
+  if (unit === "Yes/No") return n === 0 || n === 1 ? null : "Pick Yes or No";
+  const rule = MOU_RULES[unit];
+  if (!rule) return null;
+  if (rule.max !== null && n > rule.max) return unit === "%" ? "A % can't be over 100" : `${unit} can't be over ${rule.max}`;
+  const decimals = (String(n).split(".")[1] || "").length;
+  if (decimals > rule.dp) return rule.dp === 0 ? `${unit} is a whole number — no decimals` : `${unit} takes up to ${rule.dp} decimal${rule.dp === 1 ? "" : "s"}`;
+  return null;
+};
+
+// May the box hold this text while typing? Digits (and commas), one point when
+// the MOU takes decimals, no more decimals than it takes, never over its top value.
+export const typedOk = (text, unit) => {
+  const t = String(text ?? "").replace(/,/g, "");
+  if (t === "") return true;
+  const rule = MOU_RULES[unit];
+  if (!rule) return /^\d*\.?\d*$/.test(t);
+  const shape = rule.dp ? new RegExp(`^\\d*(\\.\\d{0,${rule.dp}})?$`) : /^\d*$/;
+  if (!shape.test(t)) return false;
+  const n = Number(t);
+  return !(rule.max !== null && Number.isFinite(n) && n > rule.max);
+};
+
+// A month's figure exactly as the Sheet shows it (an entries objective in % shows its
+// Quality %); the graphs draw this, so Sheet and Graph always agree. null = no figure.
+export const figureOf = (o, m) => {
+  if (!m || m.value === null || m.value === undefined) return null;
+  const v = o?.source !== "manual" && o?.okQtyUom === "%" ? m.qualityPct : m.value;
+  return v === null || v === undefined ? null : v;
+};
+
 export const defaultRollup = (unit) => (["%", "Ratio", "Days", "Yes/No"].includes(unit) ? "avg" : "sum");
 
 export const thisYear = () => new Date().getFullYear();
