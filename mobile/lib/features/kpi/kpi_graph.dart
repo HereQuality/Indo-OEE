@@ -158,6 +158,10 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
                     const DataCell(Text('Year', style: TextStyle(fontWeight: FontWeight.w700))),
                     for (final o in lines) DataCell(Text(o.yearValue == null ? '—' : yearText(o), style: const TextStyle(fontWeight: FontWeight.w700))),
                   ]),
+                  DataRow(color: WidgetStatePropertyAll(s.surfaceContainerHighest.withValues(alpha: .5)), cells: [
+                    const DataCell(Text('Counted as', style: TextStyle(fontWeight: FontWeight.w700))),
+                    for (final o in lines) DataCell(Text(yearHow(o), style: TextStyle(fontSize: 12, color: s.onSurfaceVariant))),
+                  ]),
                 ],
               ),
             ),

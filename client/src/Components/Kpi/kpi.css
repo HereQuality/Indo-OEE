@@ -348,9 +348,12 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-sheet__ach-label { color: #7a86a6; font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; margin-right: .3rem; }
 .kpi-sheet__stat-bar { height: 3px; margin-top: .3rem; border-radius: 3px; overflow: hidden; }
 .kpi-sheet__stat-bar .progress { height: 3px !important; margin: 0; }
-/* Year / Achieved sit on the header's bottom edge, level across every column */
-.kpi-sheet__table > thead > tr > th.kpi-sheet__head { padding-bottom: 3rem !important; }
-.kpi-sheet__head .kpi-sheet__ach { position: absolute; left: 10px; right: 10px; bottom: .5rem; }
+/* Year / Target / Achievement: rows under the 12 months */
+.kpi-sheet__table > thead > tr > th.kpi-sheet__head { padding-bottom: .6rem !important; }
+.kpi-sheet__foot-how { color: #5b6b99; font-size: .8rem; }
+.kpi-sheet__foot-note { margin-left: .3rem; color: #7a86a6; font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.kpi-sheet__foot-bar { max-width: 120px; margin: .3rem auto 0; }
+.kpi-sheet__foot-bar .progress { margin: 0; }
 
 /* Date filter: one button, a month calendar under it */
 .kpi-date { position: relative; }
@@ -376,7 +379,6 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-sheet__head .kpi-sheet__name { margin-bottom: 0; overflow-wrap: break-word; }
 
 .kpi-hero__title-sub { font-size: .72em; font-weight: 600; color: #6b7699; letter-spacing: .02em; margin-left: .15rem; }
-.kpi-sheet__table > thead > tr > th.kpi-sheet__head.is-one-month { padding-bottom: .6rem !important; }
 .kpi-sheet__head.has-edit .kpi-sheet__name { padding-right: 26px; }
 .kpi-sheet__head .kpi-sheet__edit { position: absolute; top: .55rem; right: .5rem; }
 .kpi-access__box { border: 1px solid #e3e8f6; border-radius: 12px; padding: .85rem; background: #fafbfe; }
@@ -386,3 +388,6 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-access__opt { display: flex; align-items: flex-start; gap: .55rem; }
 .kpi-access__opt input { margin-top: .2rem; accent-color: #4f5bd5; }
 .kpi-access__opt-text { display: flex; flex-direction: column; line-height: 1.25; }
+
+/* Figures by month: the "Counted as" line under Year, quiet */
+.kpi-figs tfoot tr.kpi-figs__how > * { border-top: 1px solid #e3e8f6; font-weight: 500; font-size: .78rem; color: #5b6b99; white-space: nowrap; }

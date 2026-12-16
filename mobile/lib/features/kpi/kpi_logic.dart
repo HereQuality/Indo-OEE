@@ -64,6 +64,34 @@ String latestText(KpiObjective o) {
 }
 
 /// The year's figure in the objective's unit.
+/// How the Year figure is counted, in plain words (client kpiDashboard.js yearHow).
+String yearHow(KpiObjective o) => !o.manual ? 'Total from the entries' : o.rollup == 'avg' ? 'Average of filled months' : 'Total of filled months';
+
+/// An optional row under the 12 months (client kpiDashboard.js SHEET_EXTRA_ROWS):
+/// shown only when some objective of the sheet has that field filled.
+class SheetExtraRow {
+  const SheetExtraRow(this.key, this.label, this.shows, this.text);
+  final String key;
+  final String label;
+  final bool Function(KpiObjective) shows;
+  final String Function(KpiObjective) text;
+}
+
+String _baselineText(KpiObjective o) {
+  final v = o.baseline.value;
+  if (v == null) return '';
+  return fmtValue(v, o.manual ? unitOf(o) : (o.baseline.uom == '%' ? '%' : 'Qty'));
+}
+
+final sheetExtraRowsAll = <SheetExtraRow>[
+  SheetExtraRow('period', 'TARGET IS', (o) => o.yearly, (o) => o.yearly ? 'For the whole year' : 'For each month'),
+  SheetExtraRow('baseline', 'BASELINE', (o) => o.baseline.value != null, _baselineText),
+  SheetExtraRow('owner', 'OWNER', (o) => o.owner.trim().isNotEmpty, (o) => o.owner.trim()),
+  SheetExtraRow('remarks', 'REMARKS', (o) => o.remarks.trim().isNotEmpty, (o) => o.remarks.trim()),
+];
+
+List<SheetExtraRow> sheetExtraRows(List<KpiObjective> objectives) => [for (final r in sheetExtraRowsAll) if (objectives.any(r.shows)) r];
+
 String yearText(KpiObjective o) => o.yearValue == null ? '—' : fmtValue(o.yearValue, unitOf(o));
 
 const kpiStatusFilters = ['All', 'On track', 'Near', 'Behind', 'No data'];
@@ -229,7 +257,6 @@ class ObjectiveDraft {
     this.targetPeriod = 'Monthly',
     this.owner = '',
     this.remarks = '',
-    this.more = false,
   })  : rollup = rollup ?? defaultRollup(unit),
         processes = processes ?? <String>{};
 
@@ -247,7 +274,6 @@ class ObjectiveDraft {
   String targetPeriod;
   String owner;
   String remarks;
-  bool more;
 
   bool get manual => source == 'manual';
 
@@ -266,7 +292,6 @@ class ObjectiveDraft {
         targetPeriod: o.targetPeriod,
         owner: o.owner,
         remarks: o.remarks,
-        more: o.owner.isNotEmpty || o.remarks.isNotEmpty || o.yearly,
       );
 
   ObjectiveDraft copy({bool blankName = false}) => ObjectiveDraft(
@@ -284,7 +309,6 @@ class ObjectiveDraft {
         targetPeriod: targetPeriod,
         owner: owner,
         remarks: remarks,
-        more: more,
       );
 
   /// What's wrong with the row before it's sent, or null.

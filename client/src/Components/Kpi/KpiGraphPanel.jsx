@@ -7,7 +7,7 @@ import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
 import { StatusBadge } from "./kpiBits";
 import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, targetText, unitLabel, unitOf } from "../../utils/kpi";
-import { GRAPH_MAX_DEFAULT, defaultGraphPick, yearText } from "../../utils/kpiDashboard";
+import { GRAPH_MAX_DEFAULT, defaultGraphPick, yearHow, yearText } from "../../utils/kpiDashboard";
 
 /**
  * The KPI page's Graph tab — the picked objectives' figures, month by month,
@@ -59,6 +59,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
     const header = ["Month", ...series.map((s) => s.name)];
     const body = rows.map((r) => [`${r.month} ${year}`, ...series.map((s) => r[s.key] ?? "")]);
     body.push(["Year", ...series.map((s) => totals[s.key] ?? "")]);
+    body.push(["Counted as", ...shown.map((o) => yearHow(o))]);
     const ws = XLSX.utils.aoa_to_sheet([header, ...body]);
     ws["!cols"] = header.map((h, i) => ({ wch: i === 0 ? 14 : Math.min(40, Math.max(12, String(h).length)) }));
     const wb = XLSX.utils.book_new();
@@ -73,7 +74,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     const table = `<table><thead><tr><th>Month</th>${series.map((s) => `<th>${esc(s.name)}</th>`).join("")}</tr></thead><tbody>${rows
       .map((r) => `<tr><td>${r.month} ${year}</td>${series.map((s) => `<td class="n">${esc(cellText(r[s.key], s.unit))}</td>`).join("")}</tr>`)
-      .join("")}<tr class="t"><td>Year</td>${series.map((s) => `<td class="n">${esc(cellText(totals[s.key], s.unit))}</td>`).join("")}</tr></tbody></table>`;
+      .join("")}<tr class="t"><td>Year</td>${series.map((s) => `<td class="n">${esc(cellText(totals[s.key], s.unit))}</td>`).join("")}</tr><tr><td>Counted as</td>${shown.map((o) => `<td class="n">${esc(yearHow(o))}</td>`).join("")}</tr></tbody></table>`;
     const legend = series.map((s) => `<span class="k"><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
     const w = window.open("", "_blank", "width=1000,height=800");
     if (!w) return toast.error("Allow pop-ups for this site to download the PDF");
@@ -274,6 +275,10 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                   <tr>
                     <th scope="row" className="kpi-figs__month">Year</th>
                     {series.map((s) => (totals[s.key] === null || totals[s.key] === undefined ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num">{cellText(totals[s.key], s.unit)}</td>))}
+                  </tr>
+                  <tr className="kpi-figs__how">
+                    <th scope="row" className="kpi-figs__month">Counted as</th>
+                    {shown.map((o) => <td key={o._id} className="kpi-figs__num">{yearHow(o)}</td>)}
                   </tr>
                 </tfoot>
               </table>

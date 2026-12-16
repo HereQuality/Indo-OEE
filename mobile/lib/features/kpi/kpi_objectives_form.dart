@@ -218,13 +218,6 @@ class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
           ),
         ]),
         const SizedBox(height: 6),
-        TextButton.icon(
-          onPressed: () => setState(() => r.more = !r.more),
-          icon: Icon(r.more ? Icons.expand_less : Icons.expand_more, size: 18),
-          label: Text(r.more ? 'Fewer options' : 'More options (target period, year total, owner, remarks)', style: const TextStyle(fontSize: 12)),
-          style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
-        ),
-        if (r.more) ...[
           DropdownButtonFormField<String>(
             initialValue: r.targetPeriod,
             isExpanded: true,
@@ -256,7 +249,6 @@ class _KpiObjectivesFormState extends State<KpiObjectivesForm> {
           _Text(initial: r.owner, label: 'Owner', hint: 'Who is responsible', onChanged: (v) => r.owner = v),
           const SizedBox(height: 10),
           _Text(initial: r.remarks, label: 'Remarks', hint: 'How it will be achieved, review dates', lines: 2, onChanged: (v) => r.remarks = v),
-        ],
       ]),
     );
   }

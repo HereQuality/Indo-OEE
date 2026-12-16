@@ -10,8 +10,8 @@ import 'kpi_widgets.dart';
 /// screen: a row per month, a column per objective (client KpiSheet.jsx). A
 /// typed objective's cells are boxes (type the month's figure; the screen's
 /// Save bar sends them together); an entries objective's cells show the OK
-/// Qty summed from the data entries. Under the months: the year's figure, the
-/// target, achievement and status.
+/// Qty summed from the data entries. Under the 12 months: Year, Counted as,
+/// Target and Achievement rows.
 class KpiSheetCard extends StatelessWidget {
   const KpiSheetCard({
     super.key,
@@ -24,8 +24,6 @@ class KpiSheetCard extends StatelessWidget {
     required this.canEdit,
     required this.onEdit,
     this.onAdd,
-    this.onLoadStandard,
-    this.standardMissing = false,
     this.folded,
     this.onToggle,
   });
@@ -41,15 +39,14 @@ class KpiSheetCard extends StatelessWidget {
   final bool canEdit;
   final ValueChanged<KpiObjective> onEdit;
   final ValueChanged<KpiDepartment>? onAdd;
-  final ValueChanged<KpiDepartment>? onLoadStandard;
-  final bool standardMissing;
   /// null = always open (one department picked); true/false = folded to its header line / open, with an Open / Close button.
   final bool? folded;
   final VoidCallback? onToggle;
 
   static const _monthW = 84.0;
   static const _colW = 150.0;
-  static const _headH = 150.0;
+  static const _headH = 104.0;
+  static const _footH = 44.0;
   static const _rowH = 40.0;
 
   @override
@@ -91,8 +88,7 @@ class KpiSheetCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
               Text('No objective for ${department.name} in $year yet.', style: muted),
-              if (onLoadStandard != null && standardMissing) TextButton(onPressed: () => onLoadStandard!(department), child: const Text('Load its standard objectives from the KPI sheet')),
-              if (onAdd != null) Text(onLoadStandard != null && standardMissing ? 'or tap Add Objective.' : 'Tap Add Objective.', style: muted),
+              if (onAdd != null) Text('Tap Add Objective.', style: muted),
             ]),
           )
         else
@@ -105,11 +101,17 @@ class KpiSheetCard extends StatelessWidget {
     final s = Theme.of(context).colorScheme;
     final head = s.surfaceContainerHighest.withValues(alpha: .6);
     final border = BorderSide(color: s.outlineVariant);
+    // Target is / Baseline / Owner / Remarks rows only when some objective has them.
+    final extra = sheetExtraRows(objectives);
+    final before = [for (final r in extra) if (r.key == 'period' || r.key == 'baseline') r];
+    final after = [for (final r in extra) if (r.key == 'owner' || r.key == 'remarks') r];
+    final footLabels = ['YEAR', 'COUNTED AS', 'TARGET', for (final r in before) r.label, 'ACHIEVEMENT', for (final r in after) r.label];
     // The fixed Month column and the scrolling objective columns share every row height.
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Column(children: [
         _box(_monthW, _headH, const Text('Month', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), color: head, border: border),
         for (var i = 0; i < 12; i++) _box(_monthW, _rowH, Text('${kpiMonths[i]} - $year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: i + 1 == month ? AppColors.brand600 : null)), color: i + 1 == month ? AppColors.brand600.withValues(alpha: .08) : null, border: border),
+        for (final label in footLabels) _box(_monthW, _footH, Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant)), color: head, border: border),
       ]),
       Expanded(
         child: SingleChildScrollView(
@@ -117,6 +119,12 @@ class KpiSheetCard extends StatelessWidget {
           child: Column(children: [
             Row(children: [for (final o in objectives) _head(context, o, head, border)]),
             for (var i = 0; i < 12; i++) Row(children: [for (final o in objectives) _cell(context, o, i + 1, border)]),
+            Row(children: [for (final o in objectives) _foot(context, o, _Foot.year, head, border)]),
+            Row(children: [for (final o in objectives) _foot(context, o, _Foot.how, head, border)]),
+            Row(children: [for (final o in objectives) _foot(context, o, _Foot.target, head, border)]),
+            for (final r in before) Row(key: ValueKey('kpi/sheet/row/${r.key}'), children: [for (final o in objectives) _extra(context, o, r, head, border)]),
+            Row(children: [for (final o in objectives) _foot(context, o, _Foot.achievement, head, border)]),
+            for (final r in after) Row(key: ValueKey('kpi/sheet/row/${r.key}'), children: [for (final o in objectives) _extra(context, o, r, head, border)]),
           ]),
         ),
       ),
@@ -132,14 +140,48 @@ class KpiSheetCard extends StatelessWidget {
         child: child,
       );
 
-  // One label · value line of the header's Year / Achieved box.
-  Widget _statLine(BuildContext context, String label, String value, Key? key) {
+  // A Year / Target / Achievement cell under the 12 months.
+  Widget _foot(BuildContext context, KpiObjective o, _Foot row, Color color, BorderSide border) {
     final s = Theme.of(context).colorScheme;
-    return Row(children: [
-      Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant)),
-      const SizedBox(width: 4),
-      Expanded(child: Text(value, key: key, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: value == '—' ? s.outline : null))),
-    ]);
+    final muted = TextStyle(fontSize: 12, color: s.outline);
+    final Widget child = switch (row) {
+      _Foot.year => yearText(o) == '—'
+          ? Text('—', style: muted)
+          : Text.rich(
+              TextSpan(children: [
+                TextSpan(text: yearText(o), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ]),
+              key: ValueKey('kpi/sheet/year/${o.id}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+      _Foot.how => Text(yearHow(o), key: ValueKey('kpi/sheet/how/${o.id}'), textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+      _Foot.target => targetText(o) == 'No target'
+          ? Text('No target', style: muted.copyWith(fontStyle: FontStyle.italic))
+          : Text(targetText(o).replaceFirst(RegExp(r'^Target '), ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      _Foot.achievement => o.yearPct == null
+          ? Text('—', style: muted)
+          : Column(key: ValueKey('kpi/sheet/ach/${o.id}'), mainAxisSize: MainAxisSize.min, children: [
+              Text(fmtPct(o.yearPct), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              SizedBox(width: 100, height: 4, child: AchievementBar(pct: o.yearPct, status: o.yearStatus)),
+            ]),
+    };
+    return _box(_colW, _footH, child, color: color, border: border, align: Alignment.center);
+  }
+
+  // A Target is / Baseline / Owner / Remarks cell; "—" where this objective has none.
+  Widget _extra(BuildContext context, KpiObjective o, SheetExtraRow r, Color color, BorderSide border) {
+    final s = Theme.of(context).colorScheme;
+    final t = r.text(o);
+    return _box(
+      _colW,
+      _footH,
+      Tooltip(message: t, child: Text(t.isEmpty ? '—' : t, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: t.isEmpty ? s.outline : s.onSurface))),
+      color: color,
+      border: border,
+      align: Alignment.center,
+    );
   }
 
   Widget _head(BuildContext context, KpiObjective o, Color color, BorderSide border) {
@@ -151,20 +193,6 @@ class KpiSheetCard extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Flexible(child: Tooltip(message: '${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}', child: Text(o.objective, softWrap: true, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
-            const Spacer(),
-            Container(
-              key: ValueKey('kpi/sheet/ach/${o.id}'),
-              padding: const EdgeInsets.only(top: 4),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: s.outlineVariant))),
-              child: Column(children: [
-                _statLine(context, o.manual && o.rollup == 'avg' ? 'YEAR AVG' : 'YEAR', yearText(o), ValueKey('kpi/sheet/year/${o.id}')),
-                if (o.yearPct != null) ...[
-                  _statLine(context, 'ACHIEVED', fmtPct(o.yearPct), null),
-                  const SizedBox(height: 2),
-                  SizedBox(height: 3, child: AchievementBar(pct: o.yearPct, status: o.yearStatus)),
-                ],
-              ]),
-            ),
           ]),
         ),
         if (canEdit)
@@ -320,3 +348,5 @@ class _YesNoCell extends StatelessWidget {
     );
   }
 }
+
+enum _Foot { year, how, target, achievement }

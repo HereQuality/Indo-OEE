@@ -207,58 +207,13 @@ class DepartmentSummary {
       );
 }
 
-/// What "Load from KPI sheet" would still add for the year.
-class KpiStandardMissing {
-  const KpiStandardMissing({this.departments = 0, this.objectives = 0});
-  final int departments;
-  final int objectives;
-  int get total => departments + objectives;
-  factory KpiStandardMissing.from(dynamic j) => j is! Map ? const KpiStandardMissing() : KpiStandardMissing(departments: (_num(j['missingDepartments']) ?? 0).toInt(), objectives: (_num(j['missingObjectives']) ?? 0).toInt());
-}
-
-/// One objective the standard set would add (GET /kpi/objectives/standard).
-class KpiStandardObjective {
-  const KpiStandardObjective(this.department, this.objective, this.unit);
-  final String department;
-  final String objective;
-  final String unit;
-}
-
-class KpiStandardPlan {
-  const KpiStandardPlan({required this.departments, required this.objectives, this.setDepartments = 0, this.setObjectives = 0});
-  final List<String> departments;
-  final List<KpiStandardObjective> objectives;
-  final int setDepartments;
-  final int setObjectives;
-  bool get isEmpty => departments.isEmpty && objectives.isEmpty;
-  /// The objectives by department, in the set's order.
-  Map<String, List<KpiStandardObjective>> get byDepartment {
-    final out = <String, List<KpiStandardObjective>>{};
-    for (final o in objectives) {
-      (out[o.department] ??= []).add(o);
-    }
-    return out;
-  }
-
-  factory KpiStandardPlan.from(Map j) {
-    final set = (j['set'] as List? ?? const []);
-    return KpiStandardPlan(
-      departments: [for (final d in (j['departments'] as List? ?? const [])) '$d'],
-      objectives: [for (final o in (j['objectives'] as List? ?? const [])) if (o is Map) KpiStandardObjective(_str(o['department']), _str(o['objective']), _str(o['unit']))],
-      setDepartments: set.length,
-      setObjectives: set.fold<int>(0, (a, d) => a + (d is Map ? (_num(d['objectives']) ?? 0).toInt() : 0)),
-    );
-  }
-}
-
 class KpiPage {
-  const KpiPage({required this.objectives, required this.departments, required this.canAddAnyDepartment, this.byDepartment = const [], this.units = kpiUoms, this.standard = const KpiStandardMissing(), this.editableDepartmentIds});
+  const KpiPage({required this.objectives, required this.departments, required this.canAddAnyDepartment, this.byDepartment = const [], this.units = kpiUoms, this.editableDepartmentIds});
   final List<KpiObjective> objectives;
   final List<KpiDepartment> departments;
   final bool canAddAnyDepartment;
   final List<DepartmentSummary> byDepartment;
   final List<String> units;
-  final KpiStandardMissing standard;
   /// KPI › Who can edit: null = this login may change every department it sees;
   /// else the ids it may change (the others it was only picked to see).
   final List<String>? editableDepartmentIds;

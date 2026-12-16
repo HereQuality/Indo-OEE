@@ -14,9 +14,6 @@ export const deleteKpiObjective = async (id) => api.delete(ENDPOINTS.KPI.OBJECTI
 export const createKpiObjectives = async (data) => api.post(ENDPOINTS.KPI.OBJECTIVES_BULK, data);
 // The figures typed on the sheet grid: [{ id, month, value }] (blank clears).
 export const saveKpiMonthly = async (values) => api.put(ENDPOINTS.KPI.OBJECTIVES_MONTHLY, { values });
-// The company's standard set (the KPI sheet): what's still missing for a year, and load it.
-export const getKpiStandardPlan = async (params) => api.get(ENDPOINTS.KPI.OBJECTIVES_STANDARD, { params });
-export const applyKpiStandard = async (data) => api.post(ENDPOINTS.KPI.OBJECTIVES_STANDARD, data);
 export const getKpiCarryPlan = async (params) => api.get(ENDPOINTS.KPI.OBJECTIVES_CARRY, { params });
 export const applyKpiCarry = async (data) => api.post(ENDPOINTS.KPI.OBJECTIVES_CARRY, data);
 

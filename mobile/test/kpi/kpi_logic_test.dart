@@ -163,17 +163,7 @@ void main() {
     expect(departmentColumns(1200), 4);
   });
 
-  test('the page reads the units and what the standard set would still add', () {
-    expect(KpiStandardMissing.from({'missingDepartments': 2, 'missingObjectives': 30}).total, 32);
-    expect(KpiStandardMissing.from(null).total, 0);
-    final plan = KpiStandardPlan.from({
-      'departments': ['SCM'],
-      'objectives': [{'department': 'HR', 'objective': '5S', 'unit': '%'}, {'department': 'SCM', 'objective': 'Sales', 'unit': 'Rs'}],
-      'set': [{'department': 'HR', 'objectives': 7}, {'department': 'SCM', 'objectives': 15}],
-    });
-    expect(plan.isEmpty, isFalse);
-    expect(plan.setObjectives, 22);
-    expect(plan.byDepartment.keys, ['HR', 'SCM']);
+  test('the page groups objectives by department with their summary', () {
     expect(DepartmentSummary.from({'_id': 'd', 'departmentName': 'HR', 'noData': 3}).noData, 3);
     final groups = groupByDepartment([_manual()], [const KpiDepartment('d1', 'HR'), const KpiDepartment('d2', 'QC')], [DepartmentSummary.from({'_id': 'd1', 'departmentName': 'HR', 'avgPct': 96.9})]);
     expect(groups.map((g) => g.objectives.length), [1, 0]);
@@ -215,5 +205,18 @@ void main() {
     expect(typedOk('1,20,000.50', 'Rs'), isTrue);
     final r = ObjectiveDraft()..objective = 'X'..unit = '%'..target = '120';
     expect(r.problem, contains('over 100'));
+  });
+
+  test('Counted as: the Year row says how the year is worked out', () {
+    expect(yearHow(_manual(unit: '%')), 'Average of filled months');
+    expect(yearHow(KpiObjective.from({'_id': 's', 'objective': 'Sales', 'source': 'manual', 'unit': 'Rs', 'rollup': 'sum', 'months': const []})), 'Total of filled months');
+    expect(yearHow(KpiObjective.from({'_id': 'e', 'objective': 'OK Qty', 'source': 'entries', 'months': const []})), 'Total from the entries');
+  });
+
+  test('the 12-month table adds Target is / Baseline / Owner / Remarks rows only when filled', () {
+    expect(sheetExtraRows([_manual()]), isEmpty);
+    final yearly = KpiObjective.from({'_id': 'y', 'objective': 'Sales', 'source': 'manual', 'unit': 'Rs', 'targetPeriod': 'Yearly', 'owner': 'Ravi', 'months': const []});
+    expect(sheetExtraRows([_manual(), yearly]).map((r) => r.key), ['period', 'owner']);
+    expect(sheetExtraRowsAll.first.text(_manual()), 'For each month');
   });
 }

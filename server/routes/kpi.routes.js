@@ -6,8 +6,6 @@ const {
   createObjective,
   bulkCreateObjectives,
   saveMonthlyValues,
-  standardPlan,
-  applyStandard,
   carryPlan,
   applyCarry,
   updateObjective,
@@ -39,9 +37,6 @@ router.post("/objectives", requireMenuPermission(KPI_URL, "write"), createObject
 router.post("/objectives/bulk", requireMenuPermission(KPI_URL, "write"), bulkCreateObjectives);
 // The figures typed on the KPI sheet grid.
 router.put("/objectives/monthly", requireMenuPermission(KPI_URL, "write"), saveMonthlyValues);
-// The company's standard set (utils/kpiStandard.js): what's missing, and load it.
-router.get("/objectives/standard", requireMenuPermission(KPI_URL, "read"), standardPlan);
-router.post("/objectives/standard", requireMenuPermission(KPI_URL, "write"), applyStandard);
 // Copy last year's objectives (targets kept, no figures) into the year.
 router.get("/objectives/carry", requireMenuPermission(KPI_URL, "read"), carryPlan);
 router.post("/objectives/carry", requireMenuPermission(KPI_URL, "write"), applyCarry);

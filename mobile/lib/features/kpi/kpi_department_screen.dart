@@ -122,59 +122,6 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
     }
   }
 
-  /// "Load from KPI sheet": show what's missing (for every department, or one), then add it.
-  Future<void> _loadStandard([KpiDepartment? department]) async {
-    final KpiStandardPlan plan;
-    try {
-      plan = await _repo.standardPlan(_year, department: department?.id);
-    } on ApiException catch (e) {
-      return Alerts.error(e.message);
-    }
-    if (!mounted) return;
-    final byDept = plan.byDepartment;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final muted = TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant);
-        return AlertDialog(
-          title: Text('Load from the KPI sheet · $_year'),
-          content: SizedBox(
-            width: 420,
-            child: plan.isEmpty
-                ? Text('Everything from the KPI sheet is already there for $_year.', style: const TextStyle(color: AppColors.ok))
-                : ListView(shrinkWrap: true, children: [
-                    Text("The company's KPI sheet has ${plan.setDepartments} departments and ${plan.setObjectives} objectives. ${department == null ? 'Across them' : 'For ${department.name}'}, this adds what isn't there yet for $_year — nothing that exists is changed:", style: const TextStyle(fontSize: 13)),
-                    if (plan.departments.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text('${plan.departments.length} new department${plan.departments.length == 1 ? '' : 's'}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      Wrap(spacing: 4, runSpacing: 4, children: [for (final d in plan.departments) UnitChip(d)]),
-                    ],
-                    if (plan.objectives.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text('${plan.objectives.length} new objective${plan.objectives.length == 1 ? '' : 's'}, typed each month, with no target yet', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      for (final e in byDept.entries) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${e.key}: ${e.value.map((o) => '${o.objective} (${o.unit})').join(', ')}', style: const TextStyle(fontSize: 12))),
-                      const SizedBox(height: 8),
-                      Text("Set each objective's Target afterwards with its Edit button — until then its figures are tracked without a status.", style: muted),
-                    ],
-                  ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: plan.isEmpty ? null : () => Navigator.pop(ctx, true), child: const Text('Add them')),
-          ],
-        );
-      },
-    );
-    if (go != true) return;
-    try {
-      Alerts.success(await _repo.applyStandard(_year, department: department?.id));
-      _changed = true;
-      await _load();
-    } on ApiException catch (e) {
-      Alerts.error(e.message);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final page = _page;
@@ -182,7 +129,6 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
     // KPI › Who can edit: a department this login was only picked to see is view-only.
     final viewOnly = page != null && dept != null && !page.mayChange(dept.id);
     final perms = viewOnly ? const PagePerms(view: true) : PagePermissions.of(context);
-    final canLoadStandard = perms.create && page != null && page.standard.objectives > 0 && dept != null;
     final dirty = page == null ? 0 : _dirty.length;
     return PopScope(
       canPop: false,
@@ -200,7 +146,6 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
               icon: const Icon(Icons.edit_outlined, size: 18),
               label: const Text('Who can see / edit'),
             ),
-          if (canLoadStandard) IconButton(tooltip: 'Load its standard objectives from the KPI sheet', onPressed: () => _loadStandard(dept), icon: const Icon(Icons.cloud_download_outlined)),
           IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
         ],
         bottomNavigationBar: _view == _View.sheet && dirty > 0 ? _saveBar(context, dirty) : null,
@@ -247,7 +192,7 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
     // The department is picked on the KPI list (its name is in the title); only the
     // "no department" note shows here.
     final Widget? department = page.departments.isEmpty
-        ? Text(page.canAddAnyDepartment ? "No department yet — tap the Load from KPI sheet icon for the company's ten, or Add Department." : 'No department on your Employee record yet — ask the Super Admin.', style: TextStyle(fontSize: 13, color: s.onSurfaceVariant))
+        ? Text(page.canAddAnyDepartment ? 'No department yet — tap Add Department to make one.' : 'No department on your Employee record yet — ask the Super Admin.', style: TextStyle(fontSize: 13, color: s.onSurfaceVariant))
         : null;
     final hint = Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -342,8 +287,6 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
                     canEdit: perms.edit,
                     onEdit: (o) => _openForm(existing: o),
                     onAdd: perms.create ? (d) => _openForm(department: d) : null,
-                    onLoadStandard: perms.create ? _loadStandard : null,
-                    standardMissing: page.standard.objectives > 0,
                   ),
               ]),
             _View.graph => objectives.isEmpty

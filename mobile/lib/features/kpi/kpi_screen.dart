@@ -33,7 +33,6 @@ const _help = [
   "On a department's page: Dashboard lists its objectives — type the picked month's figure in the box and it saves by itself. Sheet is the KPI sheet's layout, a row per month and a column per objective; its Save bar sends every change together. Graph draws the picked objectives.",
   'Add Objective: pick the department first, then type one objective or many (Add another) and save them together. Say where the figure comes from — typed each month (a %, Nos., Ratio, ₹, Days or Yes/No) or the OK Qty of ticked processes — which way is better, and the Target.',
   'Achievement: higher is better → Figure ÷ Target; lower is better → on track at or under the target, else Target ÷ Figure. On track from 100%, Near from 80%, Behind below. A % or Ratio averages over the year; a count or amount adds up.',
-  "Load from KPI sheet makes the departments and objectives of the company's KPI sheet that aren't there yet — safe to run every new year. Nothing that exists is changed.",
   "Delete Department (on a department's page, Super Admin / Full access) takes it off this page and every department dropdown at once; its objectives and typed figures stay stored, hidden with it. Operator Management › Department can make it Active again, or delete it there a second time to remove it for good.",
   'Excel: old sheets are loaded with Upload Excel on the website. Downloads are there too, one per list — a department sheet or the dashboard list. The app has no download of its own.',
 ];
@@ -144,67 +143,13 @@ class _KpiScreenState extends State<KpiScreen> {
     }
   }
 
-  /// "Load from KPI sheet": show what's missing across every department, then add it.
-  Future<void> _loadStandard() async {
-    final KpiStandardPlan plan;
-    try {
-      plan = await _repo.standardPlan(_year);
-    } on ApiException catch (e) {
-      return Alerts.error(e.message);
-    }
-    if (!mounted) return;
-    final byDept = plan.byDepartment;
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final muted = TextStyle(fontSize: 12, color: Theme.of(ctx).colorScheme.onSurfaceVariant);
-        return AlertDialog(
-          title: Text('Load from the KPI sheet · $_year'),
-          content: SizedBox(
-            width: 420,
-            child: plan.isEmpty
-                ? Text('Everything from the KPI sheet is already there for $_year.', style: const TextStyle(color: AppColors.ok))
-                : ListView(shrinkWrap: true, children: [
-                    Text("The company's KPI sheet has ${plan.setDepartments} departments and ${plan.setObjectives} objectives. This adds what isn't there yet for $_year — nothing that exists is changed:", style: const TextStyle(fontSize: 13)),
-                    if (plan.departments.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text('${plan.departments.length} new department${plan.departments.length == 1 ? '' : 's'}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      Wrap(spacing: 4, runSpacing: 4, children: [for (final d in plan.departments) UnitChip(d)]),
-                    ],
-                    if (plan.objectives.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text('${plan.objectives.length} new objective${plan.objectives.length == 1 ? '' : 's'}, typed each month, with no target yet', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      for (final e in byDept.entries) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${e.key}: ${e.value.map((o) => '${o.objective} (${o.unit})').join(', ')}', style: const TextStyle(fontSize: 12))),
-                      const SizedBox(height: 8),
-                      Text("Set each objective's Target afterwards with its Edit button — until then its figures are tracked without a status.", style: muted),
-                    ],
-                  ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: plan.isEmpty ? null : () => Navigator.pop(ctx, true), child: const Text('Add them')),
-          ],
-        );
-      },
-    );
-    if (go != true) return;
-    try {
-      Alerts.success(await _repo.applyStandard(_year));
-      await _load();
-    } on ApiException catch (e) {
-      Alerts.error(e.message);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final perms = PagePermissions.of(context);
     final page = _page;
-    final canLoadStandard = perms.create && page != null && (page.canAddAnyDepartment ? page.standard.total > 0 : page.standard.objectives > 0);
     return AppScaffold(
       title: 'KPI',
       actions: [
-        if (canLoadStandard) IconButton(tooltip: 'Load from KPI sheet', onPressed: _loadStandard, icon: const Icon(Icons.cloud_download_outlined)),
         if (page?.canAddAnyDepartment == true) IconButton(tooltip: 'Add Department', onPressed: _addDepartment, icon: const Icon(Icons.domain_add_outlined)),
         IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
       ],
@@ -235,7 +180,7 @@ class _KpiScreenState extends State<KpiScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(
                 page.departments.isEmpty
-                    ? (page.canAddAnyDepartment ? "No department yet — tap the Load from KPI sheet icon for the company's ten, or Add Department." : 'No department on your Employee record yet — ask the Super Admin.')
+                    ? (page.canAddAnyDepartment ? 'No department yet — tap Add Department to make one.' : 'No department on your Employee record yet — ask the Super Admin.')
                     : '${page.departments.length} department${page.departments.length == 1 ? '' : 's'} · ${page.objectives.length} objective${page.objectives.length == 1 ? '' : 's'} in $_year — tap a department to open its objectives',
                 style: muted,
               ),

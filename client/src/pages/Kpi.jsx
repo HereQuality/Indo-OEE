@@ -1,7 +1,7 @@
 import indoMark from "../assets/indo-mark.png";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Building2, CopyPlus, DownloadCloud, LineChart, Pencil, Plus, Table2, Trash2 } from "lucide-react";
+import { Building2, CopyPlus, LineChart, Pencil, Plus, Table2, Trash2 } from "lucide-react";
 import { Container, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader } from "reactstrap";
 import KpiGraphPanel from "../Components/Kpi/KpiGraphPanel";
 import KpiSheet from "../Components/Kpi/KpiSheet";
@@ -12,17 +12,15 @@ import { DatePicker, HowItWorks, PeriodPicker } from "../Components/Kpi/kpiBits"
 import { useAlert } from "../context/AlertContext";
 import { MenuContext } from "../context/MenuContext";
 import { useProcesses } from "../hooks/useProcesses";
-import { applyKpiCarry, applyKpiStandard, hideKpiDepartment, getKpiCarryPlan, getKpiObjectives, getKpiStandardPlan, saveKpiMonthly } from "../api/kpi.api";
+import { applyKpiCarry, hideKpiDepartment, getKpiCarryPlan, getKpiObjectives, saveKpiMonthly } from "../api/kpi.api";
 import { createDepartment } from "../api/departments.api";
 import { useInvalidateDepartments } from "../hooks/useDepartments";
 import { MONTHS, thisMonth, thisYear, unitOf, yearOptions } from "../utils/kpi";
 import { cellKey, cellProblem, cellValue, dirtyCells, groupByDepartment, serverCellText, statusCounts } from "../utils/kpiDashboard";
 
 /**
- * Data Entry › KPI — the company's KPI sheet, on the page. Ten departments
- * (HR, Production Casting, Purchase, QC, Store, Account, Sales, Production
- * Connectors, Engineering, SCM — the sheet's tabs, loaded with "Load from
- * KPI sheet"), each with its objectives for a year.
+ * Data Entry › KPI — the company's KPI sheet, on the page. The departments
+ * users add (Add Department), each with its objectives for a year.
  *
  * The front shows the departments as cards side by side; a click opens that
  * department's own page (?department=<id> — Back returns to the cards):
@@ -39,7 +37,6 @@ const HELP = [
   "Sheet: a row per month, a column per objective — the KPI sheet's layout. Each column's header shows its Target, the Year total (or average) and the Achievement. Type a month's figure in its box; the Save bar sends every change together. Each MOU has its rule: % is 0–100, Qty and Nos. whole numbers, Rs and Ratio up to 2 decimals, Days up to 366. The Date button picks the month and year. An entries objective's months are summed from the data entries and can't be typed.",
   "Achievement: higher is better → Figure ÷ Target; lower is better → on track at or under the target, else Target ÷ Figure. On track from 100%, Near from 80%, Behind below. A % or Ratio averages over the year; a count or amount adds up.",
   "Delete (the bin on a department button, or on an objective) asks first, then takes it off your own KPI page only — every other login still sees it, and nothing is erased.",
-  "Load standard objectives makes the departments and objectives of the company's KPI sheet that aren't there yet — safe to run every new year. Nothing that exists is changed.",
   "Graph: up to six objectives draw by themselves (the first with figures); the Lines on the graph box adds or removes any. Each line reads in its own unit; the table under it has the exact figures.",
   "Download Excel is on each list, never at the top: a department's sheet card downloads that department (a row per month, a column per objective); the Graph downloads the lines shown, and as PDF too.",
 ];
@@ -93,14 +90,12 @@ const Kpi = () => {
   const [fill, setFill] = useState({}); // { "<id>:<month>": text } being typed on the Dashboard
   const [fillState, setFillState] = useState({}); // { key: "saving" | "saved" | "<error text>" }
   const fillTimers = useRef({});
-  const [data, setData] = useState({ objectives: [], departments: [], byDepartment: [], canAddAnyDepartment: false, standard: { missingDepartments: 0, missingObjectives: 0 }, carry: { fromYear: thisYear() - 1, missing: {} } });
+  const [data, setData] = useState({ objectives: [], departments: [], byDepartment: [], canAddAnyDepartment: false, carry: { fromYear: thisYear() - 1, missing: {} } });
   const [loading, setLoading] = useState(true);
   // The sheet's unsaved cells: { "<id>:<month>": text }.
   const [edits, setEdits] = useState({});
   const [savingCells, setSavingCells] = useState(false);
   const [modal, setModal] = useState({ open: false, existing: null, departmentId: "" });
-  // "Load from KPI sheet": the plan to confirm, for every department or one.
-  const [standard, setStandard] = useState({ open: false, plan: null, department: null, busy: false });
   // "+ New department" — typed here, made in Operator Management › Department, picked at once.
   const [newDeptOpen, setNewDeptOpen] = useState(false);
   const [newDeptName, setNewDeptName] = useState("");
@@ -116,7 +111,7 @@ const Kpi = () => {
       const res = await getKpiObjectives({ year });
       const objectives = res?.data?.data || [];
       const departments = res?.data?.departments || [];
-      setData({ objectives, departments, byDepartment: res?.data?.byDepartment || [], canAddAnyDepartment: !!res?.data?.canAddAnyDepartment, editableDepartmentIds: res?.data?.editableDepartmentIds ?? null, standard: res?.data?.standard || { missingDepartments: 0, missingObjectives: 0 }, carry: res?.data?.carry || { fromYear: year - 1, missing: {} } });
+      setData({ objectives, departments, byDepartment: res?.data?.byDepartment || [], canAddAnyDepartment: !!res?.data?.canAddAnyDepartment, editableDepartmentIds: res?.data?.editableDepartmentIds ?? null, carry: res?.data?.carry || { fromYear: year - 1, missing: {} } });
       if (!departmentId && departments.length === 1) setDepartmentId(String(departments[0]._id), true);
     } catch (ex) {
       toast.error(ex?.response?.data?.message || "Could not load KPI objectives");
@@ -312,37 +307,6 @@ const Kpi = () => {
     }
   };
 
-  // ── Load from KPI sheet ──
-  const openStandard = async (dept) => {
-    setStandard({ open: true, plan: null, department: dept || null, busy: true });
-    try {
-      const res = await getKpiStandardPlan({ year, ...(dept?._id ? { department: dept._id } : {}) });
-      setStandard({ open: true, plan: res?.data?.data || { departments: [], objectives: [] }, department: dept || null, busy: false });
-    } catch (ex) {
-      toast.error(ex?.response?.data?.message || "Could not read the standard set");
-      setStandard({ open: false, plan: null, department: null, busy: false });
-    }
-  };
-  const applyStandard = async () => {
-    setStandard((s) => ({ ...s, busy: true }));
-    try {
-      const res = await applyKpiStandard({ year, ...(standard.department?._id ? { department: standard.department._id } : {}) });
-      toast.success(res?.data?.message || "Loaded");
-      setStandard({ open: false, plan: null, department: null, busy: false });
-      invalidateDepartments();
-      await load();
-    } catch (ex) {
-      toast.error(ex?.response?.data?.message || "Could not load the standard set");
-      setStandard((s) => ({ ...s, busy: false }));
-    }
-  };
-  const standardMissingFor = (dept) => {
-    const name = String(dept?.departmentName || "").trim().toLowerCase();
-    return standard.plan ? standard.plan.objectives.filter((o) => o.department.toLowerCase() === name).length : data.standard.missingObjectives > 0 ? 1 : 0;
-  };
-
-  const canLoadStandard = can.create && (data.canAddAnyDepartment ? data.standard.missingDepartments + data.standard.missingObjectives > 0 : data.standard.missingObjectives > 0);
-
   const addButtons = (
     <>
       {data.canAddAnyDepartment && (
@@ -364,11 +328,6 @@ const Kpi = () => {
                 </button>
               ))}
             </div>
-          )}
-          {canLoadStandard && (
-            <button type="button" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" onClick={() => openStandard(data.canAddAnyDepartment ? null : department)} disabled={!data.canAddAnyDepartment && !department} title="Make the departments and objectives of the company's KPI sheet that aren't there yet" data-testid="kpi-load-standard">
-              <DownloadCloud size={16} /> Load standard objectives
-            </button>
           )}
           {can.create && (carryHere > 0 || (onFront && data.canAddAnyDepartment && carryAll > 0)) && (
             <button type="button" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" onClick={() => openCarry(department ? String(department._id) : "all")} title={`Copy ${data.carry.fromYear}'s objectives into ${year} — targets, units and owners kept, no figures`} data-testid="kpi-carry">
@@ -439,7 +398,7 @@ const Kpi = () => {
             </div>
             {data.departments.length === 0 ? (
               <div className="kpi-hero__note">
-                {loading ? "Loading…" : data.canAddAnyDepartment ? <>No department yet — click <strong>Load standard objectives</strong> for the company's ten, or Add Department.</> : "No department on your Employee record yet — ask the Super Admin."}
+                {loading ? "Loading…" : data.canAddAnyDepartment ? <>No department yet — click <strong>Add Department</strong> to make one.</> : "No department on your Employee record yet — ask the Super Admin."}
               </div>
             ) : (
               <div className="kpi-hero__stats">
@@ -471,8 +430,6 @@ const Kpi = () => {
               canEdit={currentPagePermissions.edit && mayChange(g.department._id)}
               onEdit={openEdit}
               onAdd={currentPagePermissions.create && mayChange(g.department._id) ? openAdd : null}
-              onLoadStandard={currentPagePermissions.create && mayChange(g.department._id) ? openStandard : null}
-              standardMissing={standardMissingFor(g.department)}
               collapsed={folding && !openDepts.has(String(g.department._id))}
               onToggle={folding ? toggleDept : undefined}
             />
@@ -526,40 +483,6 @@ const Kpi = () => {
         <ModalFooter>
           <button type="button" className="btn btn-light" onClick={() => setNewDeptOpen(false)} disabled={newDeptSaving}>Cancel</button>
           <button type="button" className="btn btn-primary" onClick={addDepartment} disabled={newDeptSaving}>{newDeptSaving ? "Adding…" : "Add Department"}</button>
-        </ModalFooter>
-      </Modal>
-
-      <Modal isOpen={standard.open} toggle={() => !standard.busy && setStandard({ open: false, plan: null, department: null, busy: false })} centered scrollable>
-        <ModalHeader toggle={() => !standard.busy && setStandard({ open: false, plan: null, department: null, busy: false })}>Load from the KPI sheet · {year}</ModalHeader>
-        <ModalBody>
-          {!standard.plan ? <div className="text-muted">Checking what's missing…</div> : (
-            <>
-              <p className="small mb-2">
-                The company's KPI sheet has {standard.plan.set?.length || 10} departments and {standard.plan.set?.reduce((a, d) => a + d.objectives, 0)} objectives. {standard.department ? `For ${standard.department.departmentName}` : "Across them"}, this will add what isn't there yet for {year} — nothing that exists is changed:
-              </p>
-              {standard.plan.departments.length > 0 && (
-                <div className="mb-2">
-                  <div className="fw-semibold small">{standard.plan.departments.length} new department{standard.plan.departments.length === 1 ? "" : "s"}</div>
-                  <div className="d-flex flex-wrap gap-1 mt-1">{standard.plan.departments.map((d) => <span key={d} className="badge bg-dark-subtle text-dark-emphasis">{d}</span>)}</div>
-                </div>
-              )}
-              {standard.plan.objectives.length > 0 ? (
-                <div>
-                  <div className="fw-semibold small">{standard.plan.objectives.length} new objective{standard.plan.objectives.length === 1 ? "" : "s"}, typed each month, with no target yet</div>
-                  <ul className="small mb-0 mt-1 ps-3" style={{ maxHeight: 280, overflow: "auto" }}>
-                    {[...new Set(standard.plan.objectives.map((o) => o.department))].map((dept) => (
-                      <li key={dept}><strong>{dept}</strong>: {standard.plan.objectives.filter((o) => o.department === dept).map((o) => `${o.objective} (${o.unit})`).join(", ")}</li>
-                    ))}
-                  </ul>
-                  <div className="text-muted small mt-2">Set each objective's Target afterwards with its Edit button — until then its figures are tracked without a status.</div>
-                </div>
-              ) : standard.plan.departments.length === 0 && <div className="text-success small">Everything from the KPI sheet is already there for {year}.</div>}
-            </>
-          )}
-        </ModalBody>
-        <ModalFooter>
-          <button type="button" className="btn btn-light" onClick={() => setStandard({ open: false, plan: null, department: null, busy: false })} disabled={standard.busy}>Cancel</button>
-          <button type="button" className="btn btn-primary" onClick={applyStandard} disabled={standard.busy || !standard.plan || (!standard.plan.departments.length && !standard.plan.objectives.length)} data-testid="kpi-load-standard-apply">{standard.busy ? "Working…" : "Add them"}</button>
         </ModalFooter>
       </Modal>
 

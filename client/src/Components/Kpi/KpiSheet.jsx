@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus } from "lucide
 import { Card, CardBody, CardHeader } from "reactstrap";
 import { Progress } from "./kpiBits";
 import { MONTHS, fmtPct, fmtValue, targetText, typedOk, unitLabel, unitOf } from "../../utils/kpi";
-import { cellKey, cellProblem, serverCellText, yearText } from "../../utils/kpiDashboard";
+import { cellKey, cellProblem, serverCellText, sheetExtraRows, yearHow, yearText } from "../../utils/kpiDashboard";
 import { downloadKpiExcel } from "../../utils/kpiExcel";
 
 /**
@@ -11,14 +11,15 @@ import { downloadKpiExcel } from "../../utils/kpiExcel";
  * page: a row per month, a column per objective. A typed objective's cells are
  * boxes (type the month's figure; the page's Save bar sends them together);
  * an entries objective's cells show the OK Qty summed from the data entries.
- * Under the months: the year's figure, the target, achievement and status.
+ * Under the 12 months: Year, Counted as, Target and Achievement rows (hidden for
+ * one month), plus Target is / Baseline / Owner / Remarks only when filled.
  *
  *   edits     { "<objectiveId>:<month>": text }  what's typed and not yet saved
  *   onCell    (objective, month, text)
  */
 const TINT = { "On track": "kpi-cell--ok", Near: "kpi-cell--near", Behind: "kpi-cell--behind" };
 
-const KpiSheet = ({ year, month: pickedMonth = 0, department, objectives, edits = {}, onCell, canEdit, onEdit, onAdd, onLoadStandard, standardMissing = 0, collapsed = false, onToggle }) => {
+const KpiSheet = ({ year, month: pickedMonth = 0, department, objectives, edits = {}, onCell, canEdit, onEdit, onAdd, collapsed = false, onToggle }) => {
   const name = department?.departmentName || "";
   // The Month picked on the page narrows the sheet to that month's row; "Show all 12 months" brings the year back.
   const [allMonths, setAllMonths] = React.useState(false);
@@ -61,9 +62,6 @@ const KpiSheet = ({ year, month: pickedMonth = 0, department, objectives, edits 
         {objectives.length === 0 ? (
           <div className="p-3 text-muted small">
             No objective for {name} in {year} yet.
-            {onLoadStandard && standardMissing > 0 && (
-              <> <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => onLoadStandard(department)}>Load its standard objectives from the KPI sheet</button> or</>
-            )}
             {onAdd ? " click Add Objective." : ""}
           </div>
         ) : (
@@ -73,27 +71,10 @@ const KpiSheet = ({ year, month: pickedMonth = 0, department, objectives, edits 
                 <tr>
                   <th scope="col" className="kpi-sheet__month">Month</th>
                   {objectives.map((o) => (
-                    <th key={o._id} scope="col" className={`kpi-sheet__head${oneMonth ? " is-one-month" : ""}${canEdit ? " has-edit" : ""}`}>
+                    <th key={o._id} scope="col" className={`kpi-sheet__head${canEdit ? " has-edit" : ""}`}>
                       <div className="kpi-sheet__name" title={`${o.objective}\nMOU: ${unitOf(o)} · ${o.source === "manual" ? (o.direction === "down" ? "lower is better" : "higher is better") : "auto from the entries"}\n${targetText(o)}`}>{o.objective}</div>
                       {canEdit && (
                         <button type="button" className="kpi-sheet__tool kpi-sheet__edit" aria-label={`Edit ${o.objective}`} title="Edit this objective (name, MOU, target)" onClick={() => onEdit(o)}><Pencil size={13} /></button>
-                      )}
-                      {!oneMonth && (
-                      <div className="kpi-sheet__ach" data-testid="kpi-sheet-ach">
-                        <div className="kpi-sheet__ach-row">
-                          <span title={o.source === "manual" && o.rollup === "avg" ? "Average of the months" : "The months added up"}>
-                            <span className="kpi-sheet__ach-label">{o.source === "manual" && o.rollup === "avg" ? "Year avg" : "Year"}</span>
-                            <b className={yearText(o) === "—" ? "text-muted" : ""} data-testid="kpi-sheet-year">{yearText(o)}</b>
-                          </span>
-                          {o.yearPct !== null && o.yearPct !== undefined && (
-                            <span title={`${fmtPct(o.yearPct)} of target`}>
-                              <span className="kpi-sheet__ach-label">Achieved</span>
-                              <b>{fmtPct(o.yearPct)}</b>
-                            </span>
-                          )}
-                        </div>
-                        <div className="kpi-sheet__stat-bar">{o.yearPct !== null && o.yearPct !== undefined && <Progress pct={o.yearPct} status={o.yearStatus} height={3} />}</div>
-                      </div>
                       )}
                     </th>
                   ))}
@@ -155,6 +136,57 @@ const KpiSheet = ({ year, month: pickedMonth = 0, department, objectives, edits 
                   );
                 })}
               </tbody>
+              {!oneMonth && (
+                <tfoot data-testid="kpi-sheet-foot">
+                  <tr>
+                    <th scope="row" className="kpi-sheet__month">Year</th>
+                    {objectives.map((o) => (
+                      <td key={o._id} className="text-center fw-semibold" data-testid="kpi-sheet-year">
+                        {yearText(o) === "—" ? <span className="text-muted">—</span> : yearText(o)}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row" className="kpi-sheet__month">Counted as</th>
+                    {objectives.map((o) => <td key={o._id} className="text-center kpi-sheet__foot-how" data-testid="kpi-sheet-yearhow">{yearHow(o)}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row" className="kpi-sheet__month">Target</th>
+                    {objectives.map((o) => {
+                      const t = targetText(o);
+                      return <td key={o._id} className="text-center">{t === "No target" ? <span className="text-muted fst-italic">No target</span> : t.replace(/^Target /, "")}</td>;
+                    })}
+                  </tr>
+                  {sheetExtraRows(objectives).filter((r) => r.key === "period" || r.key === "baseline").map((r) => (
+                    <tr key={r.key} data-testid={`kpi-sheet-row-${r.key}`}>
+                      <th scope="row" className="kpi-sheet__month">{r.label}</th>
+                      {objectives.map((o) => <td key={o._id} className="text-center">{r.text(o) || <span className="text-muted">—</span>}</td>)}
+                    </tr>
+                  ))}
+                  <tr>
+                    <th scope="row" className="kpi-sheet__month">Achievement</th>
+                    {objectives.map((o) => {
+                      const has = o.yearPct !== null && o.yearPct !== undefined;
+                      return (
+                        <td key={o._id} className="text-center" data-testid="kpi-sheet-ach">
+                          {has ? (
+                            <>
+                              <b>{fmtPct(o.yearPct)}</b>
+                              <div className="kpi-sheet__foot-bar"><Progress pct={o.yearPct} status={o.yearStatus} height={4} /></div>
+                            </>
+                          ) : <span className="text-muted">—</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  {sheetExtraRows(objectives).filter((r) => r.key === "owner" || r.key === "remarks").map((r) => (
+                    <tr key={r.key} data-testid={`kpi-sheet-row-${r.key}`}>
+                      <th scope="row" className="kpi-sheet__month">{r.label}</th>
+                      {objectives.map((o) => <td key={o._id} className="text-center kpi-sheet__foot-how">{r.text(o) || <span className="text-muted">—</span>}</td>)}
+                    </tr>
+                  ))}
+                </tfoot>
+              )}
             </table>
           </div>
         )}

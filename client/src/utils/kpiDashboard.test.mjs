@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, kpiReport, sheetRows, statusCounts, yearText } from "./kpiDashboard.js";
+import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, kpiReport, sheetRows, statusCounts, sheetExtraRows, yearHow, yearText } from "./kpiDashboard.js";
 import { chartKindOf, fmtValue, mouProblem, targetText, typedOk, unitOf } from "./kpi.js";
 
 const months = (values, statuses = []) => values.map((v, i) => ({ month: i + 1, value: v, okQty: v ?? 0, status: statuses[i] || null, pctOfTarget: null, source: v === null ? null : "manual" }));
@@ -145,4 +145,21 @@ test("kpiReport: plain words, best/weakest the right way round, counts", () => {
   assert.equal(c.result, "No figures yet");
   assert.equal(c.monthsFilled, "0 of 12");
   assert.deepEqual(r.counts, { total: 3, met: 1, close: 0, below: 0, noTarget: 1, noFigures: 1 });
+});
+
+test("Counted as: the Year row says how the year is worked out", () => {
+  assert.equal(yearHow({ source: "manual", rollup: "avg" }), "Average of filled months");
+  assert.equal(yearHow({ source: "manual", rollup: "sum" }), "Total of filled months");
+  assert.equal(yearHow({ source: "entries" }), "Total from the entries");
+});
+
+test("the 12-month table adds Target is / Baseline / Owner / Remarks rows only when filled", () => {
+  assert.deepEqual(sheetExtraRows([{ source: "manual", targetPeriod: "Monthly", baseline: { value: null }, owner: "", remarks: " " }]), []);
+  const rows = sheetExtraRows([
+    { source: "manual", unit: "Nos.", targetPeriod: "Yearly", baseline: { value: 4 }, owner: "", remarks: "" },
+    { source: "manual", unit: "%", targetPeriod: "Monthly", baseline: { value: null }, owner: "Ravi", remarks: "" },
+  ]);
+  assert.deepEqual(rows.map((r) => r.key), ["period", "baseline", "owner"]);
+  assert.equal(rows[0].text({ targetPeriod: "Monthly" }), "For each month");
+  assert.equal(rows[2].text({ owner: "" }), "");
 });

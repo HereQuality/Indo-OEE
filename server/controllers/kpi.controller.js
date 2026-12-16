@@ -19,7 +19,7 @@ const CompanyMonthly = require("../models/CompanyMonthly");
 const Process = require("../models/Process");
 const { METRICS, METRIC_KEYS, summarizeMetrics, monthsWithFigures } = require("../utils/companyMetrics");
 const { UOMS, TARGET_PERIODS, SOURCES } = require("../models/KpiObjective");
-const { DIRECTIONS, ROLLUPS, defaultRollup, planStandard, STANDARD, mouProblem } = require("../utils/kpiStandard");
+const { DIRECTIONS, ROLLUPS, defaultRollup, mouProblem } = require("../utils/kpiStandard");
 const { pctOfTarget, statusOf, withMonths, summarizeDepartments } = require("../utils/kpiMonths");
 const { isAdminUser, adminRecipients } = require("../utils/adminAccess");
 const Operator = require("../models/Operator");
@@ -129,7 +129,7 @@ exports.listObjectives = async (req, res) => {
     ]);
     const carryMissing = planCarry(previous.filter((o) => !hiddenFrom(req, o.hiddenFor)), all, year, { departments: new Set(departments.map((d) => String(d._id))) });
     // What this login deleted from its own page stays for everyone else (and still counts
-    // for Load standard / Copy, so they don't make it twice).
+    // for Copy, so it isn't made twice).
     const shownDepartments = departments.filter((d) => !hiddenFrom(req, d.kpiHiddenFor));
     const shownIds = new Set(shownDepartments.map((d) => String(d._id)));
     const hiddenDeptIds = new Set(departments.filter((d) => hiddenFrom(req, d.kpiHiddenFor)).map((d) => String(d._id)));
@@ -137,8 +137,6 @@ exports.listObjectives = async (req, res) => {
       .filter((o) => !hiddenFrom(req, o.hiddenFor) && !hiddenDeptIds.has(String(o.department?._id || o.department)))
       .map((o) => { const { hiddenFor, ...rest } = o; return withMonths(rest, byProcess); });
     const wanted = req.query.department ? everything.filter((o) => String(o.department?._id || o.department) === String(req.query.department)) : everything;
-    // What "Load standard" would still add for this year (the company's KPI sheet).
-    const standardPlan = planStandard(scope ? departments : await Department.find().select("departmentName").lean(), all);
     res.status(200).json({
       isOk: true,
       data: wanted,
@@ -151,7 +149,6 @@ exports.listObjectives = async (req, res) => {
       units: UOMS,
       // Per department id: how many of last year's objectives aren't in this year yet.
       carry: { fromYear: year - 1, missing: carryMissing.reduce((acc, o) => ({ ...acc, [o.department]: (acc[o.department] || 0) + 1 }), {}) },
-      standard: { missingDepartments: scope ? 0 : standardPlan.departments.length, missingObjectives: standardPlan.objectives.filter((o) => !scope || (o.departmentId && scope.has(o.departmentId))).length },
     });
   } catch (error) {
     console.error("Error listing KPI objectives:", error);
@@ -307,72 +304,6 @@ exports.saveMonthlyValues = async (req, res) => {
     res.status(200).json({ isOk: true, data: { saved }, message: `${saved} figure${saved === 1 ? "" : "s"} saved` });
   } catch (error) {
     console.error("Error saving KPI monthly figures:", error);
-    sendError(res, error);
-  }
-};
-
-// What the standard set (the company's KPI sheet) would add: departments that
-// don't exist yet and, for the year, the objectives that don't. Whole set for
-// Super Admin / Full access; one of their own departments for anyone else.
-const standardPlanFor = async (req, year, departmentId) => {
-  const scope = await editScope(req);
-  if (departmentId && !mongoose.isValidObjectId(departmentId)) return { error: "Invalid department" };
-  if (departmentId && !inScope(scope, departmentId)) return { error: "You don't have access to this department", status: 403 };
-  if (!departmentId && scope) return { error: "Pick one of your departments — only a Super Admin or Full access user loads the whole set", status: 403 };
-  const [departments, existing] = await Promise.all([
-    Department.find().select("departmentName").lean(),
-    KpiObjective.find({ year, isActive: { $ne: false } }).select("department objective").lean(),
-  ]);
-  return { plan: planStandard(departments, existing, { onlyDepartment: departmentId || null }), departments };
-};
-
-// GET /kpi/objectives/standard?year=&department=
-exports.standardPlan = async (req, res) => {
-  try {
-    const year = parseYear(req.query.year);
-    if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
-    const { plan, error, status } = await standardPlanFor(req, year, req.query.department);
-    if (error) return res.status(status || 400).json({ isOk: false, message: error });
-    res.status(200).json({ isOk: true, data: { year, ...plan, set: STANDARD.map((d) => ({ department: d.department, objectives: d.objectives.length })) } });
-  } catch (error) {
-    console.error("Error planning standard KPI set:", error);
-    sendError(res, error);
-  }
-};
-
-// Makes the plan: departments first (active, remark "KPI sheet"), then the
-// objectives as manual ones with no target yet. Returns what was made.
-const applyStandardPlan = async (plan, departments, createdByName) => {
-  const byName = new Map(departments.map((d) => [String(d.departmentName).trim().toLowerCase(), d]));
-  const madeDepartments = [];
-  for (const name of plan.departments) {
-    const made = await Department.create({ departmentName: name, isActive: true, remark: "From the KPI sheet" });
-    byName.set(name.toLowerCase(), made);
-    madeDepartments.push(made);
-  }
-  const docs = plan.objectives.map((o) => {
-    const dept = o.departmentId ? { _id: o.departmentId } : byName.get(o.department.toLowerCase());
-    return { department: dept._id, objective: o.objective, year: plan.year, source: "manual", unit: o.unit, direction: o.direction, rollup: o.rollup, processes: [], baseline: { value: null, uom: o.unit }, target: { value: null, uom: o.unit }, okQtyUom: o.unit, targetPeriod: "Monthly", owner: "", remarks: "", createdByName };
-  });
-  const madeObjectives = docs.length ? await KpiObjective.insertMany(docs) : [];
-  return { madeDepartments, madeObjectives };
-};
-exports.applyStandardPlan = applyStandardPlan;
-
-// POST /kpi/objectives/standard { year, department? }
-exports.applyStandard = async (req, res) => {
-  try {
-    const year = parseYear(req.body?.year);
-    if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
-    const { plan, departments, error, status } = await standardPlanFor(req, year, req.body?.department);
-    if (error) return res.status(status || 400).json({ isOk: false, message: error });
-    if (!plan.departments.length && !plan.objectives.length) return res.status(200).json({ isOk: true, data: { departments: 0, objectives: 0 }, message: `Everything from the KPI sheet is already there for ${year}` });
-    const { madeDepartments, madeObjectives } = await applyStandardPlan({ ...plan, year }, departments, nameOf(req));
-    for (const d of madeDepartments) await recordAudit({ req, entityType: "department", entity: d._id, label: d.departmentName, action: "create", after: plain(d), fields: { departmentName: "Department", isActive: "Active", remark: "Remark" }, remark: "KPI › Load standard" });
-    await recordAudit({ req, entityType: "kpiObjective", label: `KPI standard set ${year}`, action: "import", remark: `${madeDepartments.length} department${madeDepartments.length === 1 ? "" : "s"}, ${madeObjectives.length} objective${madeObjectives.length === 1 ? "" : "s"} from the KPI sheet` });
-    res.status(201).json({ isOk: true, data: { departments: madeDepartments.length, objectives: madeObjectives.length }, message: `${madeDepartments.length} department${madeDepartments.length === 1 ? "" : "s"} and ${madeObjectives.length} objective${madeObjectives.length === 1 ? "" : "s"} added for ${year}` });
-  } catch (error) {
-    console.error("Error loading standard KPI set:", error);
     sendError(res, error);
   }
 };

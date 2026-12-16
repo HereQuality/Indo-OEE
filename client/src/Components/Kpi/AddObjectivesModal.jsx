@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import { Col, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader, Row } from "reactstrap";
 import Select from "react-select";
 import { YearSelect } from "./kpiBits";
@@ -14,7 +14,7 @@ import { ENTRY_UOMS, ROLLUPS, SOURCES, UOMS, defaultRollup, mouProblem, yearRang
  * KPI sheet's way, or the OK Qty of ticked processes), its unit, which way is
  * better, and its Target / Baseline. Editing opens the same row for one.
  */
-export const blankRow = () => ({ objective: "", source: "manual", unit: "", direction: "up", rollup: "avg", processes: [], okQtyUom: "Qty", target: "", targetUom: "Qty", baseline: "", baselineUom: "Qty", targetPeriod: "Monthly", owner: "", remarks: "", more: false });
+export const blankRow = () => ({ objective: "", source: "manual", unit: "", direction: "up", rollup: "avg", processes: [], okQtyUom: "Qty", target: "", targetUom: "Qty", baseline: "", baselineUom: "Qty", targetPeriod: "Monthly", owner: "", remarks: "" });
 
 export const rowFromObjective = (o) => ({
   objective: o.objective || "",
@@ -31,7 +31,6 @@ export const rowFromObjective = (o) => ({
   targetPeriod: o.targetPeriod || "Monthly",
   owner: o.owner || "",
   remarks: o.remarks || "",
-  more: !!(o.owner || o.remarks || o.targetPeriod === "Yearly"),
 });
 
 // The body one row sends (the server's pickObjective shape).
@@ -230,10 +229,6 @@ const AddObjectivesModal = ({ isOpen, toggle, year, departments, departmentId, c
                   </div>
                 </Col>
               </Row>
-              <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none d-inline-flex align-items-center gap-1" onClick={() => update(i, { more: !r.more })} aria-expanded={r.more}>
-                {r.more ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {r.more ? "Fewer options" : "More options"} <span className="text-muted">(target period, year total, owner, remarks)</span>
-              </button>
-              {r.more && (
                 <Row className="mt-2">
                   <Col xs="12" md="6" className="mb-2">
                     <Label htmlFor={`kpi-period-${i}`} className="mb-1 small">Target is</Label>
@@ -269,7 +264,6 @@ const AddObjectivesModal = ({ isOpen, toggle, year, departments, departmentId, c
                     <Input id={`kpi-remarks-${i}`} bsSize="sm" value={r.remarks} maxLength={500} onChange={(e) => update(i, { remarks: e.target.value })} placeholder="How it will be achieved, review dates" />
                   </Col>
                 </Row>
-              )}
             </div>
           );
         })}

@@ -17,7 +17,6 @@ class KpiRepository {
       canAddAnyDepartment: r['canAddAnyDepartment'] == true,
       byDepartment: [for (final d in (r['byDepartment'] as List? ?? const [])) if (d is Map) DepartmentSummary.from(d)],
       units: r['units'] is List && (r['units'] as List).isNotEmpty ? [for (final u in r['units'] as List) '$u'] : kpiUoms,
-      standard: KpiStandardMissing.from(r['standard']),
       editableDepartmentIds: r['editableDepartmentIds'] is List ? [for (final d in r['editableDepartmentIds'] as List) '$d'] : null,
     );
   }
@@ -35,17 +34,6 @@ class KpiRepository {
   Future<String> saveMonthly(List<Map<String, dynamic>> values) async {
     final r = await Api.put(Endpoints.kpiObjectivesMonthly, body: {'values': values});
     return '${r['message'] ?? 'Saved'}';
-  }
-
-  /// What the company's standard set (the KPI sheet) would still add for the year.
-  Future<KpiStandardPlan> standardPlan(int year, {String? department}) async {
-    final r = await Api.get(Endpoints.kpiObjectivesStandard, query: {'year': year, if (department != null && department.isNotEmpty) 'department': department});
-    return KpiStandardPlan.from(r['data'] as Map? ?? const {});
-  }
-
-  Future<String> applyStandard(int year, {String? department}) async {
-    final r = await Api.post(Endpoints.kpiObjectivesStandard, body: {'year': year, if (department != null && department.isNotEmpty) 'department': department});
-    return '${r['message'] ?? 'Loaded'}';
   }
 
   Future<void> deleteObjective(String id) => Api.delete(Endpoints.kpiObjectiveById(id));

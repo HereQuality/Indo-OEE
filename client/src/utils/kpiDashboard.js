@@ -1,6 +1,6 @@
 // The KPI page's Dashboard and Sheet views — pure helpers over the objectives
 // the server sends (each with its 12 `months`), so they can be tested alone.
-import { MONTHS, figureOf, fmtValue, mouProblem, unitOf } from "./kpi";
+import { MONTHS, figureOf, fmtValue, measureText, mouProblem, unitOf } from "./kpi";
 
 // The last month that has a figure: { month, value, status, pctOfTarget } or null.
 export const latestMonth = (o) => {
@@ -16,6 +16,21 @@ export const latestText = (o) => {
 };
 
 // The year's figure in the objective's unit (a typed objective's sum / average, an entries one's OK Qty).
+// How the Year figure is counted, in plain words (the objective's "Year is" choice;
+// an entries objective adds up the OK Qty of its processes).
+export const yearHow = (o) => (o?.source !== "manual" ? "Total from the entries" : o?.rollup === "avg" ? "Average of filled months" : "Total of filled months");
+
+// The optional rows under the 12 months: one only when some objective of the
+// sheet has that field filled (Target is: only when one is Yearly).
+const filledText = (v) => (v === null || v === undefined || String(v).trim() === "" ? "" : String(v).trim());
+export const SHEET_EXTRA_ROWS = [
+  { key: "period", label: "Target is", shows: (o) => o?.targetPeriod === "Yearly", text: (o) => (o?.targetPeriod === "Yearly" ? "For the whole year" : "For each month") },
+  { key: "baseline", label: "Baseline", shows: (o) => filledText(o?.baseline?.value) !== "", text: (o) => (filledText(o?.baseline?.value) === "" ? "" : measureText({ value: o.baseline.value, uom: o.source === "manual" ? unitOf(o) : o.baseline.uom })) },
+  { key: "owner", label: "Owner", shows: (o) => filledText(o?.owner) !== "", text: (o) => filledText(o?.owner) },
+  { key: "remarks", label: "Remarks", shows: (o) => filledText(o?.remarks) !== "", text: (o) => filledText(o?.remarks) },
+];
+export const sheetExtraRows = (objectives = []) => SHEET_EXTRA_ROWS.filter((r) => objectives.some(r.shows));
+
 export const yearText = (o) => (o?.yearValue === null || o?.yearValue === undefined ? "—" : fmtValue(o.yearValue, unitOf(o)));
 
 // Objectives grouped under their department, in the departments' order; a
@@ -118,8 +133,6 @@ export const defaultGraphPick = (objectives, max = GRAPH_MAX_DEFAULT) => {
 // ---- Excel report -------------------------------------------------------
 // Plain words for the downloaded report, so anyone can read it without the app.
 export const RESULT_WORDS = { "On track": "Target met", Near: "Close to target", Behind: "Below target" };
-const AVG_UNITS = ["%", "Ratio", "Days", "Yes/No"];
-
 // The year's figure as the Sheet means it (an entries objective in % → its Quality %).
 export const yearFigure = (o) => {
   const v = o?.source !== "manual" && o?.okQtyUom === "%" ? o.yearQualityPct : o?.yearValue;
@@ -143,7 +156,6 @@ export const kpiReport = (objectives, year) => {
     const worst = pick((a, b) => (down ? a > b : a < b));
     const latest = filled.length ? filled[filled.length - 1] : null;
     const result = !hasTarget ? "No target set" : o.yearPct === null || o.yearPct === undefined ? "No figures yet" : RESULT_WORDS[o.yearStatus] || "No figures yet";
-    const avg = AVG_UNITS.includes(unit) || o.rollup === "avg";
     return {
       no: idx + 1,
       objective: o.objective,
@@ -152,7 +164,7 @@ export const kpiReport = (objectives, year) => {
       target: hasTarget ? Number(o.target.value) : null,
       targetFor: hasTarget ? (o.targetPeriod === "Yearly" ? "Whole year" : "Every month") : "",
       year: yearFigure(o),
-      yearHow: avg ? "Average of filled months" : "Total of filled months",
+      yearHow: yearHow(o),
       achieved: o.yearPct === null || o.yearPct === undefined ? null : Number(o.yearPct.toFixed(1)),
       result,
       status: hasTarget ? o.yearStatus || null : null,
