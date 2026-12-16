@@ -239,7 +239,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> w
     final choices = [
       for (final p in _processes.selectable) ProcessChoice(id: p.id, label: p.name),
       if (_processes.hasAllMachines) const ProcessChoice(id: null, label: 'All machines'),
-      if (_menu.isAdmin || _menu.permissionsForPath(_kpiPath).view) const ProcessChoice(id: _kpiChoice, label: 'KPI'),
+      if (_menu.isAdmin || _menu.permissionsForPath(_kpiPath).view) const ProcessChoice(id: _kpiChoice, label: 'KPI', apart: true),
     ];
     return ProcessDashboardPage(
       key: ValueKey(_selected ?? '__all__'),

@@ -13,6 +13,7 @@ import '../features/auth/blocked_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/maintenance/maintenance_gate.dart';
 import '../features/production/sheet/editor/entry_draft_store.dart';
+import '../features/support/ticket_inbox.dart';
 import '../providers/app_update_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/company_provider.dart';
@@ -137,7 +138,8 @@ class _AuthGate extends StatelessWidget {
       case AuthStatus.blocked:
         return const BlockedScreen();
       case AuthStatus.authenticated:
-        return const SoftUpdateOverlay(child: MaintenanceGate(child: MainShell()));
+        // TicketInboxWatcher: the "new support tickets" pop-up after sign-in.
+        return const SoftUpdateOverlay(child: MaintenanceGate(child: TicketInboxWatcher(child: MainShell())));
     }
   }
 }

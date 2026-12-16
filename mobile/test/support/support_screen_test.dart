@@ -81,8 +81,12 @@ class _FakeSource extends AttachmentSource {
 
 /// Ticket server that remembers status changes, like the real one.
 class _Server {
-  _Server(this.api, List<Map<String, dynamic>> initial) : tickets = [...initial] {
-    api.on('GET', _list, (_) => {'isOk': true, 'data': tickets.map((t) => {...t}..remove('messages')).toList()});
+  _Server(this.api, List<Map<String, dynamic>> initial, {this.level}) : tickets = [...initial] {
+    api.on('GET', _list, (_) => {
+          'isOk': true,
+          if (level != null) 'level': level,
+          'data': tickets.map((t) => {...t}..remove('messages')).toList(),
+        });
     for (final t in tickets) {
       final id = t['_id'] as String;
       api.on('GET', '$_list/$id', (_) => {'isOk': true, 'data': tickets.firstWhere((x) => x['_id'] == id)});
@@ -90,6 +94,7 @@ class _Server {
       api.on('POST', '$_list/$id/start-progress', (_) => _set(id, 'In Progress'));
       api.on('POST', '$_list/$id/ask-confirmation', (_) => _set(id, 'Confirmation'));
       api.on('POST', '$_list/$id/forward', (_) => _set(id, null, tier: 'admin'));
+      api.on('POST', '$_list/$id/close', (_) => _set(id, 'Closed'));
       api.on('POST', '$_list/$id/verify', (r) => _set(id, (r.body as Map)['action'] == 'Accept' ? 'Closed' : 'In Progress'));
       api.on('DELETE', '$_list/$id', (_) {
         tickets.removeWhere((x) => x['_id'] == id);
@@ -107,6 +112,9 @@ class _Server {
 
   final FakeApi api;
   final List<Map<String, dynamic>> tickets;
+
+  /// Ticket level the list answers with (Manage Role), e.g. 'approver'.
+  final String? level;
 
   Map<String, dynamic> _set(String id, String? status, {String? tier}) {
     final t = tickets.firstWhere((x) => x['_id'] == id);
@@ -149,7 +157,7 @@ void main() {
       expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Unread'), findsOneWidget);
       expect(find.text('All (3)'), findsOneWidget);
       expect(find.text('In Progress (1)'), findsOneWidget);
-      expect(find.text('Raised by me'), findsNothing); // only for support agents
+      expect(find.text('Raised by me'), findsNothing); // only for approvers / owners
 
       await _tapVisible(tester, 'Closed (1)');
       expect(find.text('Slow report'), findsOneWidget);
@@ -173,7 +181,7 @@ void main() {
       _Server(api, [
         _ticket('a', subject: 'Mine one', by: 'u1'),
         _ticket('b', subject: 'Queue one', by: 'u7', byName: 'Ravi', updated: 40),
-      ]);
+      ], level: 'approver');
       await pumpScreen(tester, const SupportScreen(), user: _operator, perms: _agentPerms);
       expect(find.text('Queue one'), findsOneWidget);
       await tester.tap(find.text('Raised by me'));
@@ -310,14 +318,15 @@ void main() {
       expect(find.text('Thanks, still failing'), findsOneWidget);
     });
 
-    testWidgets('agent starts progress then asks for confirmation (status round-trip)', (tester) async {
+    testWidgets('approver starts progress then asks for confirmation (status round-trip)', (tester) async {
       final api = FakeApi.install();
-      _Server(api, [_ticket('b', subject: 'Login fails', by: 'u7', byName: 'Ravi', withMessages: true)]);
+      _Server(api, [_ticket('b', subject: 'Login fails', by: 'u7', byName: 'Ravi', withMessages: true)], level: 'approver');
       await pumpScreen(tester, const SupportScreen(), user: _operator, perms: _agentPerms);
       await _open(tester, 'Login fails');
 
       expect(find.text('Start progress'), findsOneWidget);
-      expect(find.text('Forward to admin'), findsOneWidget);
+      expect(find.text('Send to Super Admin'), findsOneWidget);
+      expect(find.text('Close ticket'), findsOneWidget);
       expect(find.text('Delete'), findsNothing); // only the person who raised it, only while Pending
 
       await tester.tap(find.text('Start progress'));
@@ -332,19 +341,20 @@ void main() {
       expect(find.text('Ask confirmation'), findsNothing);
     });
 
-    testWidgets('agent forwards to SuperAdmin after confirming', (tester) async {
+    testWidgets('approver sends it to Super Admin after confirming', (tester) async {
       final api = FakeApi.install();
-      _Server(api, [_ticket('b', subject: 'Login fails', by: 'u7', byName: 'Ravi', withMessages: true)]);
+      _Server(api, [_ticket('b', subject: 'Login fails', by: 'u7', byName: 'Ravi', withMessages: true)], level: 'approver');
       await pumpScreen(tester, const SupportScreen(), user: _operator, perms: _agentPerms);
       await _open(tester, 'Login fails');
 
-      await tester.tap(find.text('Forward to admin'));
+      await tester.tap(find.text('Send to Super Admin'));
       await tester.pumpAndSettle();
-      expect(find.text('Forward to SuperAdmin?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Forward'));
+      expect(find.text('Send to Super Admin?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
       await tester.pumpAndSettle();
       expect(api.called('POST', '$_list/b/forward'), hasLength(1));
-      expect(find.text('Forward to admin'), findsNothing); // now tier admin: gone
+      expect(find.text('Send to Super Admin'), findsNothing); // now tier admin: gone
+      expect(find.text('Close ticket'), findsNothing); // and no longer the approver's to close
     });
 
     testWidgets('raiser accepts or rejects a fix waiting for confirmation', (tester) async {
@@ -399,7 +409,7 @@ void main() {
       await pumpScreen(tester, const SupportScreen(), user: _operator, perms: _userPerms);
       await _open(tester, 'Login fails');
       expect(find.text('Start progress'), findsNothing);
-      expect(find.text('Forward to admin'), findsNothing);
+      expect(find.text('Send to Super Admin'), findsNothing);
       expect(find.widgetWithText(OutlinedButton, 'Delete'), findsOneWidget); // creator + Pending
     });
 
@@ -409,15 +419,15 @@ void main() {
       await pumpScreen(tester, const SupportScreen()); // SuperAdmin
       await _open(tester, 'Escalated');
       expect(find.text('Start progress'), findsOneWidget);
-      expect(find.text('Forward to admin'), findsNothing);
+      expect(find.text('Send to Super Admin'), findsNothing);
     });
   });
 
   group('access rules', () {
     Ticket t(Map<String, dynamic> j) => Ticket.fromJson(j);
-    const user = TicketAccess(myId: 'u1', isAdmin: false, canAct: false);
-    const agent = TicketAccess(myId: 'u1', isAdmin: false, canAct: true);
-    const admin = TicketAccess(myId: 'root', isAdmin: true, canAct: true);
+    const user = TicketAccess(myId: 'u1', level: 'low');
+    const agent = TicketAccess(myId: 'u1', level: 'approver');
+    const admin = TicketAccess(myId: 'root', level: 'superadmin');
 
     test('handler, forward, delete, verify and reply gating', () {
       final mine = t(_ticket('a'));
@@ -460,7 +470,7 @@ void main() {
       _Server(api, [
         _ticket('a', subject: _long, status: 'Confirmation', unread: true, updated: 3, withMessages: true),
         _ticket('b', subject: 'Second', status: 'In Progress', priority: 'High', by: 'u7', byName: 'Somebody With A Long Name', updated: 4),
-      ]);
+      ], level: 'approver');
       await pumpScreen(tester, const SupportScreen(),
           user: _operator, perms: _agentPerms, dark: true, textScale: 1.6, size: const Size(360, 640));
       expect(tester.takeException(), isNull);
@@ -487,7 +497,7 @@ void main() {
 
     testWidgets('iPad portrait shows the web table', (tester) async {
       final api = FakeApi.install();
-      _Server(api, [_ticket('a', subject: 'Login fails', by: 'u7', byName: 'Ravi')]);
+      _Server(api, [_ticket('a', subject: 'Login fails', by: 'u7', byName: 'Ravi')], level: 'approver');
       await pumpScreen(tester, const SupportScreen(), user: _operator, perms: _agentPerms, size: const Size(820, 1180));
       for (final h in ['TICKET', 'SUBJECT', 'RAISED BY', 'PLATFORM', 'PRIORITY', 'STATUS', 'UPDATED']) {
         expect(find.text(h), findsOneWidget);
@@ -517,7 +527,7 @@ void main() {
         _Server(api, [
           _ticket('a', subject: 'Login fails', by: 'u7', byName: 'Ravi', withMessages: true),
           _ticket('b', subject: 'Printer jammed', updated: 40),
-        ]);
+        ], level: 'approver');
         await pumpScreen(tester, const SupportScreen(),
             user: _operator, perms: _agentPerms, dark: dark, size: const Size(1180, 820));
         expect(find.text('Select a ticket to see the conversation.'), findsOneWidget);

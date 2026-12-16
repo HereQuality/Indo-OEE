@@ -209,39 +209,91 @@ class Ticket {
   }
 }
 
-/// Who may do what on a ticket — the same rules as Support.jsx and
-/// ticket.controller.js, so the UI never offers an action the server refuses.
+/// Ticket levels, picked per role in Manage Role › "Ticket level" (server
+/// utils/supportLevel.js). The level comes back with the ticket list.
+const kTicketLevelLabels = {
+  'low': 'Low level',
+  'approver': 'High level (approver)',
+  'owner': 'Owner',
+  'superadmin': 'Super Admin',
+};
+
+/// Who may do what on a ticket — the same rules as Support.jsx
+/// (utils/ticketAccess.js) and the server, so the UI never offers an action
+/// the server refuses.
 ///
-///  * SuperAdmin handles only `tier == admin` tickets.
-///  * A support agent (edit permission on the Support page) handles
-///    `tier == agent` tickets and may forward them up to SuperAdmin.
+///  * low: raises tickets; they wait for the approvers.
+///  * approver ("high level"): handles `tier == agent` (low-level) tickets —
+///    starts, closes when solved internally, or sends them to Super Admin.
+///  * owner: watches every ticket; acts only on their own.
+///  * superadmin: handles `tier == admin` tickets (everything that reached it).
 ///  * Only the person who raised a ticket can accept / reject the fix, and can
 ///    delete it (only while it is still Pending).
 class TicketAccess {
-  const TicketAccess({
-    required this.myId,
-    required this.isAdmin,
-    required this.canAct,
-  });
+  const TicketAccess({required this.myId, required this.level});
 
   final String myId;
-  final bool isAdmin;
-  final bool canAct;
+  final String level;
+
+  bool get isAdmin => level == 'superadmin';
+  bool get isApprover => level == 'approver';
+  bool get isOwner => level == 'owner';
+
+  /// Everyone but a low-level person sees other people's tickets.
+  bool get seesOthers => isAdmin || isApprover || isOwner;
+  String get label => kTicketLevelLabels[level] ?? kTicketLevelLabels['low']!;
 
   bool isCreator(Ticket t) => t.raisedById == myId;
 
   bool canHandle(Ticket t) =>
-      isAdmin ? t.tier == 'admin' : (canAct && t.tier == 'agent');
+      (isAdmin && t.tier == 'admin') || (isApprover && t.tier == 'agent');
+
+  /// An owner looking at someone else's ticket: reads, never replies or acts.
+  bool watching(Ticket t) => isOwner && !isCreator(t);
   bool canStart(Ticket t) => canHandle(t) && t.status == 'Pending';
   bool canAskConfirmation(Ticket t) =>
       canHandle(t) && t.status == 'In Progress';
+  bool canClose(Ticket t) => canHandle(t) && t.status != 'Closed';
   bool canForward(Ticket t) =>
-      canHandle(t) && t.tier == 'agent' && t.status != 'Closed';
+      isApprover && t.tier == 'agent' && t.status != 'Closed';
   bool canDelete(Ticket t) => t.status == 'Pending' && isCreator(t);
   bool needsMyVerification(Ticket t) =>
       t.status == 'Confirmation' && isCreator(t);
-  bool canReply(Ticket t) => t.status != 'Closed' && !needsMyVerification(t);
+  bool canReply(Ticket t) =>
+      t.status != 'Closed' && !needsMyVerification(t) && !watching(t);
+
+  /// Waiting on me: a ticket I handle that isn't solved yet, or my own ticket
+  /// asking me to confirm the fix.
+  bool needsMe(Ticket t) =>
+      (canHandle(t) && (t.status == 'Pending' || t.status == 'In Progress')) ||
+      needsMyVerification(t);
 
   /// SuperAdmin has nobody above to raise a ticket to (server answers 400).
   bool get canCreate => !isAdmin;
+}
+
+/// Where a ticket stands, in words.
+String ticketPlace(Ticket t) => t.status == 'Closed'
+    ? 'Closed'
+    : (t.tier == 'admin' ? 'With Super Admin' : 'With approvers');
+
+int _priorityRank(String p) => switch (p) {
+  'High' => 0,
+  'Low' => 2,
+  _ => 1,
+};
+
+/// Waiting on me first (High priority on top), then the most recently updated.
+List<Ticket> sortTickets(Iterable<Ticket> list, TicketAccess acc) {
+  final out = list.toList();
+  out.sort((a, b) {
+    final na = acc.needsMe(a), nb = acc.needsMe(b);
+    if (na != nb) return na ? -1 : 1;
+    if (na && nb) {
+      final p = _priorityRank(a.priority) - _priorityRank(b.priority);
+      if (p != 0) return p;
+    }
+    return (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0));
+  });
+  return out;
 }

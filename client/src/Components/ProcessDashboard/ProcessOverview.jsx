@@ -53,25 +53,26 @@ const ProcessOverview = ({ processes, machines, limited, loading, onOpen, showKp
         </div>
       )}
 
-      {processes.length > 0 && (
+      {/* The processes, then "All machines" right after the last one (same grid). */}
+      {(processes.length > 0 || machines.length > 0) && (
         <section className="pd-group">
-          <div className="pd-tiles">
+          <div className="pd-tiles" data-testid="pd-process-tiles">
             {processes.map((p) => (
               <Tile key={p._id} title={p.processName} subtitle={processSubtitle(p)} onOpen={() => onOpen(p._id)} />
             ))}
-          </div>
-        </section>
-      )}
-
-      {(machines.length > 0 || showKpi) && (
-        <section className="pd-group">
-          <div className="pd-tiles">
             {machines.length > 0 && (
               <Tile title="All machines" onOpen={() => onOpen("all")}
                 subtitle={`${machineCount(machines.length)}${unassigned ? ` · ${unassigned} not in any process` : ""}`} />
             )}
-            {/* KPI: the graphs of the figures typed on the KPI sheet. */}
-            {showKpi && <Tile title="KPI" subtitle="Graphs of the KPI sheet" onOpen={() => onOpen("kpi")} />}
+          </div>
+        </section>
+      )}
+
+      {/* KPI on a line of its own: the graphs of the figures typed on the KPI sheet. */}
+      {showKpi && (
+        <section className="pd-group">
+          <div className="pd-tiles" data-testid="pd-kpi-tiles">
+            <Tile title="KPI" subtitle="Graphs of the KPI sheet" onOpen={() => onOpen("kpi")} />
           </div>
         </section>
       )}

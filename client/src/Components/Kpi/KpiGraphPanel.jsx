@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileSpreadsheet, Table2 } from "lucide-react";
+import { Download, FileSpreadsheet, Maximize2, Table2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "reactstrap";
-import Select from "react-select";
+import Select, { components as SelectParts } from "react-select";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
 import { StatusBadge } from "./kpiBits";
+import KpiGraphDetail from "./KpiGraphDetail";
 import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, kpiTitle, targetText, unitLabel, unitOf } from "../../utils/kpi";
 import { YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDashboard";
 
@@ -14,7 +15,9 @@ import { YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDa
  * as one line each; then one small graph per objective with its target as a
  * dashed line; then the same figures in a table. Up to six lines draw by
  * themselves (the ones with figures first); the "Lines on the graph" box adds
- * or removes any. Downloads as Excel (the table) or PDF (chart + table,
+ * or removes any. A long pick folds to a few chips and "+N more" (so does the legend).
+ * A click on a small graph (or a bar of the big one) opens that objective large
+ * — KpiGraphDetail: its figures as a big graph or as month cards. Downloads as Excel (the table) or PDF (chart + table,
  * through the browser's print-to-PDF). One Year button — Total or Avg — says
  * how every objective's Year figure is worked out (table, graphs, downloads).
  * `objectives` are already the year's and the picked department's.
@@ -25,6 +28,27 @@ const TIP = { contentStyle: { borderRadius: 12, border: "1px solid #e1e7f5", box
 const dot = (color) => ({ r: 4, fill: color, stroke: "#fff", strokeWidth: 2 });
 const activeDot = (color) => ({ r: 6, fill: color, stroke: "#fff", strokeWidth: 2 });
 
+// With many lines picked, the box shows the first few chips and one "+N more"
+// chip that opens the rest ("Show less" folds them again); the legend under
+// the chart does the same. Nothing is unpicked — only folded out of sight.
+const CHIPS_FOLDED = 4;
+const LEGEND_FOLDED = 6;
+// Keeps a click on "+N more" / "Show less" from opening the picker's list.
+const noMenu = (e) => { e.preventDefault(); e.stopPropagation(); };
+const PickChip = (props) => {
+  const { index, selectProps } = props;
+  const total = selectProps.value?.length || 0;
+  if (total <= CHIPS_FOLDED + 1) return <SelectParts.MultiValue {...props} />;
+  const toggle = (
+    <button type="button" className="kpi-chip-more" aria-expanded={!!selectProps.chipsOpen} onMouseDown={noMenu} onTouchEnd={(e) => e.stopPropagation()} onClick={(e) => { noMenu(e); selectProps.onChipsOpen(!selectProps.chipsOpen); }} data-testid="kpi-graph-pick-more" title={selectProps.chipsOpen ? "Fold the list again — every line stays on the graph" : "Show every line on the graph"}>
+      {selectProps.chipsOpen ? "Show less" : `+${total - CHIPS_FOLDED} more`}
+    </button>
+  );
+  if (selectProps.chipsOpen) return index === total - 1 ? <><SelectParts.MultiValue {...props} />{toggle}</> : <SelectParts.MultiValue {...props} />;
+  if (index < CHIPS_FOLDED) return <SelectParts.MultiValue {...props} />;
+  return index === CHIPS_FOLDED ? toggle : null;
+};
+
 const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const toast = useAlert();
   const chartRef = useRef(null);
@@ -32,7 +56,11 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   // Which lines are drawn: null = the default pick (recomputed when the objectives change).
   const idList = objectives.map((o) => String(o._id)).join(",");
   const [picked, setPicked] = useState(null);
-  useEffect(() => { setPicked(null); }, [idList]);
+  const [chipsOpen, setChipsOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  // The objective opened large (a small graph or a bar of the big chart was clicked); null = none.
+  const [detailId, setDetailId] = useState(null);
+  useEffect(() => { setPicked(null); setChipsOpen(false); setLegendOpen(false); setDetailId(null); }, [idList]);
   const shownIds = useMemo(() => new Set(picked ?? defaultGraphPick(objectives)), [picked, objectives]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One option per objective, named "Department · Objective (unit)" so two departments' same-named objectives read apart.
@@ -125,7 +153,12 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
           ) : (
             <>
               <div className="mb-3" data-testid="kpi-graph-pick">
-                <div className="kpi-period__label">Lines on the graph · {series.length} of {objectives.length}</div>
+                <div className="d-flex align-items-center gap-2">
+                  <div className="kpi-period__label">Lines on the graph · {series.length} of {objectives.length}</div>
+                  {series.length < objectives.length && (
+                    <button type="button" className="kpi-chip-more kpi-chip-more--label" onClick={() => setPicked(null)} data-testid="kpi-graph-pick-all" title="Put every objective back on the graph">Select all</button>
+                  )}
+                </div>
                 <Select
                   classNamePrefix="select"
                   aria-label="Lines on the graph"
@@ -135,6 +168,9 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                   options={options}
                   value={pickerValue}
                   onChange={(list) => setPicked((list || []).map((o) => o.value))}
+                  components={{ MultiValue: PickChip }}
+                  chipsOpen={chipsOpen}
+                  onChipsOpen={setChipsOpen}
                   placeholder="Pick the objectives to draw…"
                   noOptionsMessage={() => "No objective matches"}
                   formatOptionLabel={(o, { context }) => (context === "menu" ? (
@@ -169,16 +205,23 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                         <Tooltip {...TIP} cursor={{ fill: "rgba(79, 70, 229, .06)" }} formatter={(v, name, item) => [cellText(v, series.find((s) => s.key === item?.dataKey)?.unit), name]} />
                         {noData && <Line dataKey="_scale" stroke="none" dot={false} activeDot={false} legendType="none" tooltipType="none" isAnimationActive={false} />}
                         {series.map((s) => (
-                          <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+                          <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} cursor="pointer" onClick={() => setDetailId(String(s.key))} />
                         ))}
                       </ComposedChart>
                     </ResponsiveContainer>
                   </div>
                   </div>
-                  <ul className="kpi-graph__legend" aria-label="Lines" data-testid="kpi-graph-legend">
-                    {series.map((s) => (
+                  <ul className={`kpi-graph__legend${legendOpen ? " is-open" : ""}`} aria-label="Lines" data-testid="kpi-graph-legend">
+                    {(series.length > LEGEND_FOLDED + 1 && !legendOpen ? series.slice(0, LEGEND_FOLDED) : series).map((s) => (
                       <li key={s.key}><span className="kpi-graph__swatch" style={{ background: s.color }} />{s.name}</li>
                     ))}
+                    {series.length > LEGEND_FOLDED + 1 && (
+                      <li className="kpi-graph__legend-more">
+                        <button type="button" className="kpi-chip-more" aria-expanded={legendOpen} onClick={() => setLegendOpen((v) => !v)} data-testid="kpi-graph-legend-more">
+                          {legendOpen ? "Show less" : `+${series.length - LEGEND_FOLDED} more`}
+                        </button>
+                      </li>
+                    )}
                   </ul>
                 </>
               )}
@@ -200,7 +243,18 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                 const has = (o.monthsWithData || 0) > 0;
                 const scaleless = !has && target === null;
                 return (
-                  <div key={o._id} className="kpi-graph__mini" style={{ "--kpi-line": s.color }} data-testid="kpi-graph-mini">
+                  <div
+                    key={o._id}
+                    className="kpi-graph__mini is-clickable"
+                    style={{ "--kpi-line": s.color }}
+                    data-testid="kpi-graph-mini"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${kpiTitle(o)} large`}
+                    title="Click to open this graph large"
+                    onClick={() => setDetailId(String(o._id))}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDetailId(String(o._id)); } }}
+                  >
                     <div className="d-flex justify-content-between align-items-start gap-2">
                       <div className="min-w-0">
                         <div className="fw-semibold text-truncate" title={s.name}><span className="kpi-graph__swatch" style={{ background: s.color }} />{kpiTitle(o)}</div>
@@ -247,6 +301,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                       </ResponsiveContainer>
                     </div>
                     )}
+                    <div className="kpi-graph__open" aria-hidden="true"><Maximize2 size={12} /> Open</div>
                   </div>
                 );
               })}
@@ -308,6 +363,22 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
           </CardBody>
         </Card>
       )}
+
+      {detailId && shownIds.has(detailId) && (() => {
+        const at = shown.findIndex((x) => String(x._id) === detailId);
+        return (
+          <KpiGraphDetail
+            key="kpi-detail"
+            objective={shown[at]}
+            color={series[at]?.color}
+            year={year}
+            yearHow={yearHow}
+            list={shown}
+            onPick={setDetailId}
+            onClose={() => setDetailId(null)}
+          />
+        );
+      })()}
     </>
   );
 };

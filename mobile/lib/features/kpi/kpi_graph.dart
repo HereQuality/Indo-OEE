@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import 'kpi_graph_detail.dart';
 import 'kpi_logic.dart';
 import 'kpi_models.dart';
 import 'kpi_widgets.dart';
@@ -11,7 +12,9 @@ const kpiLineColors = [Color(0xFF2563EB), Color(0xFF16A34A), Color(0xFFDC2626), 
 /// The Graph view (client KpiGraphPanel.jsx): a line per picked objective. With
 /// "All departments" there can be well over a hundred objectives, so the first
 /// six with figures draw by themselves and a picker above the chart adds or
-/// removes lines. The legend wraps under the chart; the table shows the picked
+/// removes lines. The legend wraps under the chart (a long one folds to six and
+/// "+N more"); a tap on a small graph opens it large (kpi_graph_detail.dart).
+/// The table shows the picked
 /// lines' exact figures. Give it a key that changes with the year / department
 /// so the pick starts over with a new list.
 class KpiGraphCard extends StatefulWidget {
@@ -33,8 +36,22 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
     final ids = widget.objectives.map((o) => o.id).toList();
     if (oldIds.length != ids.length || !oldIds.asMap().entries.every((e) => ids[e.key] == e.value)) {
       _picked = defaultGraphPick(widget.objectives).toSet();
+      _legendOpen = false;
     }
   }
+
+  /// A long legend shows its first [_legendFolded] lines and "+N more".
+  static const _legendFolded = 6;
+  bool _legendOpen = false;
+
+  void _open(List<KpiObjective> lines, int i) => showKpiGraphDetail(
+        context,
+        objectives: lines,
+        index: i,
+        colorOf: (j) => kpiLineColors[j % kpiLineColors.length],
+        year: widget.year,
+        yearBy: _yearBy,
+      );
 
   /// The one Year button: 'total' or 'avg' of the filled months, for every line (kept while the app runs).
   static String _yearBy = 'total';
@@ -111,7 +128,12 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
                         bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 24, getTitlesWidget: (v, _) => Padding(padding: const EdgeInsets.only(top: 4), child: Text(kpiMonths[(v.toInt() - 1).clamp(0, 11)], style: TextStyle(fontSize: 10, fontWeight: v.toInt() == widget.month ? FontWeight.w800 : null))))),
                         leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 44, getTitlesWidget: (v, _) => Text(fmtQty(v), style: const TextStyle(fontSize: 10)))),
                       ),
-                      barTouchData: BarTouchData(touchTooltipData: BarTouchTooltipData(getTooltipItem: (g, _, rod, ri) => BarTooltipItem('${graphLineName(lines[ri])}\n${kpiMonths[g.x - 1]}: ${fmtValue(rod.toY, unitOf(lines[ri]))}', TextStyle(color: kpiLineColors[ri % kpiLineColors.length], fontSize: 11, fontWeight: FontWeight.w600)))),
+                      barTouchData: BarTouchData(
+                          // A tap on a bar opens that objective large.
+                          touchCallback: (e, r) {
+                            if (e is FlTapUpEvent && r?.spot != null) _open(lines, r!.spot!.touchedRodDataIndex);
+                          },
+                          touchTooltipData: BarTouchTooltipData(getTooltipItem: (g, _, rod, ri) => BarTooltipItem('${graphLineName(lines[ri])}\n${kpiMonths[g.x - 1]}: ${fmtValue(rod.toY, unitOf(lines[ri]))}', TextStyle(color: kpiLineColors[ri % kpiLineColors.length], fontSize: 11, fontWeight: FontWeight.w600)))),
                       barGroups: [
                         for (var m = 1; m <= 12; m++)
                           BarChartGroupData(x: m, barsSpace: 1, barRods: [
@@ -139,19 +161,20 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               ),
             ),
             const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 120),
-              child: SingleChildScrollView(
-                child: Wrap(spacing: 12, runSpacing: 4, children: [
-                  for (var i = 0; i < lines.length; i++)
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      Container(width: 10, height: 10, decoration: BoxDecoration(color: kpiLineColors[i % kpiLineColors.length], shape: BoxShape.circle)),
-                      const SizedBox(width: 4),
-                      Text(graphLineName(lines[i]), style: const TextStyle(fontSize: 12)),
-                    ]),
+            Wrap(key: const ValueKey('kpi/graph/legend'), spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              for (var i = 0; i < (lines.length > _legendFolded + 1 && !_legendOpen ? _legendFolded : lines.length); i++)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 10, height: 10, decoration: BoxDecoration(color: kpiLineColors[i % kpiLineColors.length], shape: BoxShape.circle)),
+                  const SizedBox(width: 4),
+                  Text(graphLineName(lines[i]), style: const TextStyle(fontSize: 12)),
                 ]),
-              ),
-            ),
+              if (lines.length > _legendFolded + 1)
+                _MoreChip(
+                  key: const ValueKey('kpi/graph/legendMore'),
+                  label: _legendOpen ? 'Show less' : '+${lines.length - _legendFolded} more',
+                  onTap: () => setState(() => _legendOpen = !_legendOpen),
+                ),
+            ]),
             const SizedBox(height: 12),
             _FiguresHeader(
               count: lines.length,
@@ -189,7 +212,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 640 ? 2 : 1;
               final w = (c.maxWidth - (cols - 1) * 10) / cols;
               return Wrap(spacing: 10, runSpacing: 10, children: [
-                for (var i = 0; i < lines.length; i++) SizedBox(width: w, child: _SmallGraph(objective: lines[i], color: kpiLineColors[i % kpiLineColors.length], year: widget.year, yearBy: _yearBy)),
+                for (var i = 0; i < lines.length; i++) SizedBox(width: w, child: _SmallGraph(objective: lines[i], color: kpiLineColors[i % kpiLineColors.length], year: widget.year, yearBy: _yearBy, onOpen: () => _open(lines, i))),
               ]);
             }),
           ],
@@ -293,8 +316,10 @@ class _FiguresHeader extends StatelessWidget {
 }
 
 class _SmallGraph extends StatelessWidget {
-  const _SmallGraph({required this.objective, required this.color, required this.year, this.yearBy = 'total'});
+  const _SmallGraph({required this.objective, required this.color, required this.year, this.yearBy = 'total', this.onOpen});
   final KpiObjective objective;
+  /// Opens it large; the whole card is the tap target (its chart passes taps through).
+  final VoidCallback? onOpen;
   final String yearBy;
   final Color color;
   final int year;
@@ -311,7 +336,7 @@ class _SmallGraph extends StatelessWidget {
     if (target != null && target > top) top = target;
     final maxY = top <= 0 ? 100.0 : top * 1.15;
     final kind = chartKindOf(unit);
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
       decoration: BoxDecoration(border: Border.all(color: s.outlineVariant), borderRadius: BorderRadius.circular(10)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -335,7 +360,7 @@ class _SmallGraph extends StatelessWidget {
         const SizedBox(height: 6),
         SizedBox(
           height: 170,
-          child: kind == 'tiles'
+          child: IgnorePointer(ignoring: onOpen != null, child: kind == 'tiles'
               ? _YesNoTiles(objective: o, year: year)
               : kind == 'bar'
                   ? BarChart(
@@ -412,9 +437,52 @@ class _SmallGraph extends StatelessWidget {
                 ),
               ],
             ),
-          ),
+          )),
         ),
+        if (onOpen != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Icon(Icons.open_in_full, size: 12, color: AppColors.brand500),
+              const SizedBox(width: 4),
+              Text('Open', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.brand500)),
+            ]),
+          ),
       ]),
+    );
+    if (onOpen == null) return card;
+    return Semantics(
+      button: true,
+      label: 'Open ${kpiTitle(o)} large',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(key: ValueKey('kpi/graph/mini/${o.id}'), borderRadius: BorderRadius.circular(10), onTap: onOpen, child: card),
+      ),
+    );
+  }
+}
+
+/// "+N more" / "Show less" under a long legend: a small pill that folds or opens it.
+class _MoreChip extends StatelessWidget {
+  const _MoreChip({super.key, required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fg = dark ? const Color(0xFFA5B4FC) : const Color(0xFF3B4FD8);
+    return Material(
+      color: dark ? const Color(0xFF1E2340) : const Color(0xFFEEF2FF),
+      shape: StadiumBorder(side: BorderSide(color: dark ? const Color(0xFF4B5694) : const Color(0xFF8FA0D6))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+        ),
+      ),
     );
   }
 }

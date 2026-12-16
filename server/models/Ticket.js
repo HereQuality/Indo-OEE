@@ -3,16 +3,14 @@ const mongoose = require("mongoose");
 /**
  * models/Ticket.js
  * ─────────────────
- * Two-tier support escalation:
- *   - A regular Operator raises a ticket → tier = "agent". It's visible to
- *     every Operator whose role has WRITE ("edit") permission on the
- *     Support menu (see server/utils/supportAgent.js) — that's the support
- *     agent queue, not any one specific person.
- *   - A support-agent Operator raises their OWN ticket → tier = "admin"
- *     straight away (there's nobody else above them except SuperAdmin).
- *   - A support-agent Operator can also FORWARD an "agent" tier ticket
- *     (someone else's) up to "admin" — see forwardTicket in the controller.
- *   - SuperAdmin only ever sees "admin" tier tickets.
+ * Two-tier support escalation, routed by each role's "Ticket level" (Manage
+ * Role — see server/utils/supportLevel.js):
+ *   - A low-level person raises a ticket → tier = "agent": it waits for the
+ *     approvers (high level), who close it (solved internally) or forward it.
+ *   - An approver or an owner raises their OWN ticket → tier = "admin"
+ *     straight away (nobody is above them except Super Admin).
+ *   - An approver FORWARDS an "agent" tier ticket up to "admin".
+ *   - Super Admin only ever sees "admin" tier tickets; owners see every ticket.
  *
  * `raisedByModel`/`raisedById` and each message's `senderModel`/`senderId`
  * use Mongoose's dynamic ref (refPath) since the sender can be either an
@@ -132,11 +130,15 @@ const ticketSchema = new mongoose.Schema(
     },
 
     messages: [messageSchema],
+
+    // Everyone who has opened this ticket or dismissed it in the "new tickets"
+    // pop-up (Operator or User ids). The pop-up lists only tickets you're not
+    // in yet, so each one is announced to you once.
+    seenBy: [{ type: mongoose.Schema.Types.ObjectId }],
   },
   { timestamps: true }
 );
 
-// Auto-generate ticketId before saving — TKT-1001, TKT-1002, ...
 const { getNextSequence } = require("./Counter");
 
 // Auto-generate ticketId before saving — TKT-1001, TKT-1002, ... via an

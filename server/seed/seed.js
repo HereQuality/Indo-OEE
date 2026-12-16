@@ -115,12 +115,13 @@ const EMPLOYEE_MANAGEMENT_MENUS = [
 ];
 
 // Support ticketing. Every role sees it (isLink: true, direct page — no
-// submenu), but what happens on it depends on their Manage Role permission:
-//   - SuperAdmin: always full access (built-in bypass, no permission row needed).
-//   - Operator with "write"/edit on this menu: becomes a support AGENT —
-//     everyone else's tickets land in their queue instead of going straight
-//     to SuperAdmin (see server/utils/supportAgent.js).
-//   - Operator with only "read": can raise their own tickets, nothing else.
+// submenu). What happens on it depends on the role's "Ticket level" in Manage
+// Role (see server/utils/supportLevel.js):
+//   - SuperAdmin: handles every ticket that reaches it (no permission row needed).
+//   - Approver (high level): low-level tickets land in their queue; they close
+//     them or send them on to SuperAdmin.
+//   - Owner: watches every ticket; their own go straight to SuperAdmin.
+//   - Low (the default): raises their own tickets, nothing else.
 const SUPPORT_GROUP = {
   menuGroupName: "Support",
   sequence: 8,

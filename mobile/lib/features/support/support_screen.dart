@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../app/app_scaffold.dart';
 import '../../core/api/api_client.dart';
 import '../../core/utils/alerts.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/page_permissions.dart';
 import '../../core/widgets/states.dart';
 import '../../providers/auth_provider.dart';
@@ -30,6 +31,10 @@ import 'ticket_widgets.dart';
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
 
+  /// A ticket to open as soon as it's in the list — set by the "new support
+  /// tickets" pop-up (ticket_inbox.dart) before it opens this page.
+  static final openRequest = ValueNotifier<String?>(null);
+
   @override
   State<SupportScreen> createState() => _SupportScreenState();
 }
@@ -41,6 +46,7 @@ class _SupportScreenState extends State<SupportScreen> {
   Timer? _refreshDebounce;
 
   List<Ticket> _all = [];
+  String? _level; // Ticket level from the server (Manage Role)
   bool _loading = true;
   String? _error;
 
@@ -61,11 +67,13 @@ class _SupportScreenState extends State<SupportScreen> {
       'ticket_updated': (_) => _scheduleRefresh(),
       'new_message': (_) => _scheduleRefresh(),
     })..start();
+    SupportScreen.openRequest.addListener(_openRequested);
     _load();
   }
 
   @override
   void dispose() {
+    SupportScreen.openRequest.removeListener(_openRequested);
     _debounce?.cancel();
     _refreshDebounce?.cancel();
     _socket.dispose();
@@ -88,16 +96,19 @@ class _SupportScreenState extends State<SupportScreen> {
       });
     }
     try {
-      final list = await _repo.list();
+      final res = await _repo.list();
+      final list = res.tickets;
       if (!mounted) return;
       setState(() {
         _all = list;
+        _level = res.level ?? _level;
         _loading = false;
         _error = null;
         if (_selectedId != null && !list.any((t) => t.id == _selectedId)) {
           _selectedId = null;
         }
       });
+      _openRequested();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (silent && _all.isNotEmpty) return;
@@ -117,27 +128,37 @@ class _SupportScreenState extends State<SupportScreen> {
 
   TicketAccess _access() {
     final user = context.read<AuthProvider>().user;
+    final admin = user?.isSuperAdmin ?? false;
     return TicketAccess(
       myId: user?.id ?? '',
-      isAdmin: user?.isSuperAdmin ?? false,
-      canAct: PagePermissions.of(context).edit,
+      level: admin ? 'superadmin' : (_level ?? 'low'),
     );
+  }
+
+  /// Opens the ticket the pop-up asked for, once it's in the list.
+  void _openRequested() {
+    final id = SupportScreen.openRequest.value;
+    if (id == null || !mounted || _loading) return;
+    final t = _all.where((x) => x.id == id).firstOrNull;
+    if (t == null) return;
+    SupportScreen.openRequest.value = null;
+    final size = MediaQuery.sizeOf(context);
+    final split = size.shortestSide >= 600 && size.width >= 900;
+    _open(t, _access(), split: split);
   }
 
   List<Ticket> _filtered(TicketAccess acc) {
     final q = _q.trim().toLowerCase();
-    final out = _all.where((t) {
-      if (_status != 'all' && t.status != _status) return false;
-      if (_priority != null && t.priority != _priority) return false;
-      if (_platform != null && t.platform != _platform) return false;
-      if (_mineOnly && !acc.isCreator(t)) return false;
-      return t.matches(q);
-    }).toList();
-    out.sort(
-      (a, b) =>
-          (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)),
+    return sortTickets(
+      _all.where((t) {
+        if (_status != 'all' && t.status != _status) return false;
+        if (_priority != null && t.priority != _priority) return false;
+        if (_platform != null && t.platform != _platform) return false;
+        if (_mineOnly && !acc.isCreator(t)) return false;
+        return t.matches(q);
+      }),
+      acc,
     );
-    return out;
   }
 
   List<TicketAction> _actionsFor(Ticket t, TicketAccess acc) => [
@@ -151,9 +172,9 @@ class _SupportScreenState extends State<SupportScreen> {
       context,
       isDelete
           ? 'This cannot be undone.'
-          : 'SuperAdmin will receive full access to this ticket.',
-      title: isDelete ? 'Delete this ticket?' : 'Forward to SuperAdmin?',
-      confirmText: isDelete ? 'Delete' : 'Forward',
+          : 'Super Admin takes it over from here.',
+      title: isDelete ? 'Delete this ticket?' : 'Send to Super Admin?',
+      confirmText: isDelete ? 'Delete' : 'Send',
       danger: isDelete,
     );
     if (!yes || !mounted) return;
@@ -163,7 +184,7 @@ class _SupportScreenState extends State<SupportScreen> {
         Alerts.success('Deleted.');
       } else {
         await _repo.forward(t.id);
-        Alerts.success('Forwarded to SuperAdmin.');
+        Alerts.success('Sent to Super Admin.');
       }
       if (!mounted) return;
       if (_selectedId == t.id && isDelete) setState(() => _selectedId = null);
@@ -245,7 +266,14 @@ class _SupportScreenState extends State<SupportScreen> {
             final filtered = _filtered(acc);
             final filters = Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: TicketFilters(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_level != null || acc.isAdmin) ...[
+                    _LevelStrip(access: acc, tickets: _all),
+                    const SizedBox(height: 8),
+                  ],
+                  TicketFilters(
                 searchController: _search,
                 onSearch: (v) {
                   _debounce?.cancel();
@@ -260,9 +288,11 @@ class _SupportScreenState extends State<SupportScreen> {
                 onStatus: (v) => setState(() => _status = v),
                 onPriority: (v) => setState(() => _priority = v),
                 onPlatform: (v) => setState(() => _platform = v),
-                showScope: acc.canAct && !acc.isAdmin,
+                showScope: acc.seesOthers && !acc.isAdmin,
                 mineOnly: _mineOnly,
                 onScope: (v) => setState(() => _mineOnly = v),
+              ),
+                ],
               ),
             );
             final list = _listBody(acc, filtered, split: split, table: table);
@@ -370,7 +400,8 @@ class _SupportScreenState extends State<SupportScreen> {
             TicketTable(
               tickets: tickets,
               selectedId: _selectedId,
-              showRaisedBy: acc.canAct || acc.isAdmin,
+              showRaisedBy: acc.seesOthers,
+              access: acc,
               onOpen: (t) => _open(t, acc, split: false),
               actionsFor: (t) => _actionsFor(t, acc),
               onAction: _runAction,
@@ -392,7 +423,8 @@ class _SupportScreenState extends State<SupportScreen> {
           return TicketCard(
             ticket: t,
             selected: split && t.id == _selectedId,
-            showRaisedBy: acc.canAct || acc.isAdmin,
+            showRaisedBy: acc.seesOthers,
+            access: acc,
             actions: _actionsFor(t, acc),
             onAction: (a) => _runAction(t, a),
             onTap: () => _open(t, acc, split: split),
@@ -402,3 +434,72 @@ class _SupportScreenState extends State<SupportScreen> {
     );
   }
 }
+
+/// "Your Ticket level" + "N waiting for you · M High" above the filters.
+class _LevelStrip extends StatelessWidget {
+  const _LevelStrip({required this.access, required this.tickets});
+
+  final TicketAccess access;
+  final List<Ticket> tickets;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final waiting = tickets.where(access.needsMe).toList();
+    final high = waiting.where((t) => t.priority == 'High').length;
+    Widget chip(String text, Color bg, Color fg, {Key? key, IconData? icon}) =>
+        Container(
+          key: key,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: fg.withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: fg),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+    final tone = high > 0 ? AppColors.critical : AppColors.warn;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        chip(
+          access.label,
+          s.surfaceContainerHighest,
+          s.onSurface,
+          key: const ValueKey('support/level'),
+          icon: access.isOwner
+              ? Icons.visibility_outlined
+              : Icons.support_agent_rounded,
+        ),
+        if (waiting.isNotEmpty)
+          chip(
+            '${waiting.length} waiting for you${high > 0 ? ' · $high High' : ''}',
+            Color.alphaBlend(tone.withValues(alpha: 0.14), s.surface),
+            AppColors.readable(context, tone),
+            key: const ValueKey('support/waiting'),
+            icon: Icons.priority_high_rounded,
+          ),
+      ],
+    );
+  }
+}
+

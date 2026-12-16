@@ -5,8 +5,9 @@ import {
 } from "reactstrap";
 import {
     Plus, Search, Trash2, ImagePlus, X as XIcon, ArrowUpCircle,
-    Send, Paperclip, Check, CheckCheck, Clock, CheckCircle2
+    Send, Paperclip, Check, CheckCheck, Clock, CheckCircle2, Eye, Lock
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { MenuContext } from "../context/MenuContext";
 import { AuthContext } from "../context/AuthContext";
 import { useSocket } from "../context/SocketContext";
@@ -14,8 +15,9 @@ import { useAlert } from "../context/AlertContext";
 import {
     getTickets, getTicketDetails, createTicket, replyToTicket,
     forwardTicket, startProgress, askForConfirmation, verifyTicket,
-    deleteTicket, markTicketMessagesRead,
+    deleteTicket, markTicketMessagesRead, closeTicket,
 } from "../api/tickets.api";
+import { LEVEL_LABELS, sortTickets, ticketAccess, ticketPlace } from "../utils/ticketAccess";
 
 /* ── Colour maps ─────────────────────────────────────────────────────────── */
 const STATUS_MAP = { Pending: { bg: "#DBEAFE", fg: "#1D4ED8" }, "In Progress": { bg: "#FEF3C7", fg: "#92400E" }, Confirmation: { bg: "#FCE7F3", fg: "#BE185D" }, Resolved: { bg: "#EDE9FE", fg: "#6D28D9" }, Closed: { bg: "#DCFCE7", fg: "#166534" } };
@@ -228,7 +230,7 @@ const Lightbox = ({ url, onClose }) => url ? (
 ) : null;
 
 /* ── Ticket Detail Modal ─────────────────────────────────────────────────── */
-const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDeletePerm, onChanged }) => {
+const DetailModal = ({ isOpen, toggle, ticketId, myId, access, onChanged }) => {
     const { socket, connected } = useSocket();
     const toast = useAlert();
     const [ticket, setTicket] = useState(null);
@@ -241,6 +243,8 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
     const [reason, setReason] = useState("");
     const [delConfirm, setDelConfirm] = useState(false);
     const [fwdConfirm, setFwdConfirm] = useState(false);
+    const [closeOpen, setCloseOpen] = useState(false);
+    const [closeNote, setCloseNote] = useState("");
     const [lightbox, setLightbox] = useState(null);
     const scrollRef = useRef(null);
 
@@ -258,7 +262,7 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
         load();
         markTicketMessagesRead(ticketId).catch(() => { });
         setReply(""); setFiles([]); setRejecting(false); setReason("");
-        setDelConfirm(false); setFwdConfirm(false); setLightbox(null);
+        setDelConfirm(false); setFwdConfirm(false); setCloseOpen(false); setCloseNote(""); setLightbox(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, ticketId]);
 
@@ -280,16 +284,15 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
         return () => clearTimeout(timer);
     }, [ticket?.messages?.length, isOpen, ticketId]);
 
-    const isCreator = ticket && String(ticket.raisedById) === String(myId);
-    const showVerify = ticket?.status === "Confirmation" && isCreator;
-    const canDel = ticket?.status === "Pending" && isCreator;
-    
-    // SuperAdmins handle "admin" tier tickets. Managers handle "agent" tier tickets.
-    const canHandleThisTicket = isAdmin ? ticket?.tier === "admin" : (canAct && ticket?.tier === "agent");
-    
-    const canFwd = canHandleThisTicket && ticket?.tier === "agent" && ticket?.status !== "Closed";
-    const canStart = canHandleThisTicket && ticket?.status === "Pending";
-    const canAskConf = canHandleThisTicket && ticket?.status === "In Progress";
+    // Ticket level rules (utils/ticketAccess.js — the server's own):
+    // approvers handle low-level tickets, Super Admin what reached it, owners watch.
+    const showVerify = !!ticket && access.needsMyVerification(ticket);
+    const canDel = !!ticket && access.canDelete(ticket);
+    const canFwd = !!ticket && access.canForward(ticket);
+    const canStart = !!ticket && access.canStart(ticket);
+    const canAskConf = !!ticket && access.canAskConfirmation(ticket);
+    const canClose = !!ticket && access.canClose(ticket);
+    const watching = !!ticket && access.watching(ticket);
 
     const act = async (fn, successMsg, extra = {}) => {
         setBusy(true);
@@ -340,7 +343,8 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
                                 <Pill map={PLATFORM_MAP} value={ticket.platform} fallback="Web" />
                                 <Pill map={PRIORITY_MAP} value={ticket.priority} fallback="Medium" />
                                 <span className="text-muted" style={{ fontSize: "0.77rem" }}>by {ticket.raisedByName}</span>
-                                {ticket.forwardedByName && <span className="text-muted" style={{ fontSize: "0.77rem" }}>· fwd by {ticket.forwardedByName}</span>}
+                                {ticket.forwardedByName && <span className="text-muted" style={{ fontSize: "0.77rem" }}>· sent on by {ticket.forwardedByName}</span>}
+                                <span className="text-muted" style={{ fontSize: "0.77rem" }} data-testid="ticket-place">· {ticketPlace(ticket)}</span>
 
                                 <div className="ms-auto d-flex gap-2 flex-wrap">
                                     {canStart && (
@@ -355,17 +359,23 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
                                             <CheckCircle2 size={13} /> Ask Confirmation
                                         </button>
                                     )}
+                                    {canClose && (
+                                        <button type="button" disabled={busy} onClick={() => setCloseOpen(true)} data-testid="ticket-close"
+                                            className="btn btn-success btn-sm d-flex align-items-center gap-1" style={{ borderRadius: 7, fontWeight: 600, fontSize: "0.8rem" }}>
+                                            <Lock size={13} /> Close ticket
+                                        </button>
+                                    )}
                                     {canFwd && !fwdConfirm && (
-                                        <button type="button" disabled={busy} onClick={() => setFwdConfirm(true)}
+                                        <button type="button" disabled={busy} onClick={() => setFwdConfirm(true)} data-testid="ticket-forward"
                                             className="btn btn-light btn-sm border d-flex align-items-center gap-1" style={{ borderRadius: 7, fontSize: "0.8rem" }}>
-                                            <ArrowUpCircle size={13} /> Forward to Admin
+                                            <ArrowUpCircle size={13} /> Send to Super Admin
                                         </button>
                                     )}
                                     {canFwd && fwdConfirm && (
                                         <div className="d-flex align-items-center gap-1">
-                                            <span style={{ fontSize: "0.76rem" }} className="text-warning">Forward?</span>
+                                            <span style={{ fontSize: "0.76rem" }} className="text-warning">Send to Super Admin?</span>
                                             <button type="button" className="btn btn-sm btn-primary" disabled={busy}
-                                                onClick={() => act(() => forwardTicket(ticketId), "Forwarded to SuperAdmin!").then(() => setFwdConfirm(false))}>Yes</button>
+                                                onClick={() => act(() => forwardTicket(ticketId), "Sent to Super Admin!").then(() => setFwdConfirm(false))}>Yes</button>
                                             <button type="button" className="btn btn-sm btn-light border" onClick={() => setFwdConfirm(false)}>No</button>
                                         </div>
                                     )}
@@ -506,7 +516,14 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
                                         </div>
                                     )}
 
-                                    {ticket.status !== "Closed" && !showVerify && (
+                                    {watching && ticket.status !== "Closed" && (
+                                        <div className="d-flex align-items-center gap-2 px-3 py-2 text-muted" data-testid="ticket-watching"
+                                            style={{ borderTop: "1px solid var(--bs-border-color,#e2e8f0)", background: "var(--bs-body-bg,#fff)", fontSize: "0.8rem" }}>
+                                            <Eye size={14} /> You're watching this ticket. {ticket.raisedByName} and the people handling it reply here.
+                                        </div>
+                                    )}
+
+                                    {access.canReply(ticket) && (
                                         <form onSubmit={handleSend} style={{ borderTop: "1px solid var(--bs-border-color,#e2e8f0)", padding: 8, background: "var(--bs-body-bg,#fff)" }}>
                                             {files.length > 0 && (
                                                 <div className="d-flex flex-wrap gap-1 mb-2">
@@ -547,6 +564,27 @@ const DetailModal = ({ isOpen, toggle, ticketId, myId, isAdmin, canAct, canDelet
                 </ModalBody>
             </Modal>
             <Lightbox url={lightbox} onClose={() => setLightbox(null)} />
+
+            {/* Close directly: an approver solving it internally, or Super Admin */}
+            <Modal isOpen={closeOpen} toggle={() => setCloseOpen(false)} centered size="sm">
+                <ModalHeader toggle={() => setCloseOpen(false)} style={{ fontWeight: 700 }}>Close this ticket?</ModalHeader>
+                <ModalBody>
+                    <div className="text-muted mb-2" style={{ fontSize: "0.82rem" }}>
+                        {access.level === "approver"
+                            ? "Use this when it was solved here. It won't go to Super Admin."
+                            : "The ticket is closed without asking the raiser to confirm."}
+                    </div>
+                    <Label className="fw-semibold" htmlFor="ticketCloseNote">What was done <span className="fw-normal text-muted">(optional)</span></Label>
+                    <Input id="ticketCloseNote" type="textarea" style={{ height: 70 }} value={closeNote} onChange={e => setCloseNote(e.target.value)} placeholder="e.g. Reset the password" />
+                </ModalBody>
+                <ModalFooter>
+                    <Button color="light" className="border" onClick={() => setCloseOpen(false)}>Cancel</Button>
+                    <Button color="success" disabled={busy} data-testid="ticket-close-confirm"
+                        onClick={() => act(() => closeTicket(ticketId, closeNote.trim() || undefined), "Ticket closed.").then(() => { setCloseOpen(false); setCloseNote(""); })}>
+                        Close ticket
+                    </Button>
+                </ModalFooter>
+            </Modal>
         </>
     );
 };
@@ -566,19 +604,34 @@ const Support = () => {
     const [forwardId, setForwardId] = useState(null);
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
+    const [level, setLevel] = useState(null);
+    // ?ticket=<id> (the "new tickets" pop-up) opens that ticket straight away.
+    const [params, setParams] = useSearchParams();
+    useEffect(() => {
+        const id = params.get("ticket");
+        if (!id) return;
+        setActiveId(id);
+        const next = new URLSearchParams(params);
+        next.delete("ticket");
+        setParams(next, { replace: true });
+    }, [params, setParams]);
 
-    const canAct = !!currentPagePermissions.edit;
-    const canDeletePerm = !!currentPagePermissions.delete;
     const myId = adminData?._id;
+    // The Ticket level (Manage Role) comes back with the list; it decides
+    // every button (utils/ticketAccess.js).
+    const access = useMemo(() => ticketAccess(level, myId), [level, myId]);
     // Super Admin answers tickets but never raises one — the server refuses
     // it ("SuperAdmin doesn't raise support tickets"), so there's no button.
-    const canRaise = adminData?.roleType !== "SuperAdmin" && currentPagePermissions.create !== false;
+    const canRaise = adminData?.roleType !== "SuperAdmin" && access.canCreate && currentPagePermissions.create !== false;
 
     document.title = `Support | ${window.localStorage.getItem("companyName") || import.meta.env.VITE_APP_NAME}`;
 
     const load = () => {
         setLoading(true);
-        getTickets().then(r => setTickets(r?.data?.data || [])).catch(() => setTickets([])).finally(() => setLoading(false));
+        getTickets()
+            .then(r => { setTickets(r?.data?.data || []); setLevel(r?.data?.level || null); })
+            .catch(() => setTickets([]))
+            .finally(() => setLoading(false));
     };
     useEffect(load, []);
 
@@ -594,21 +647,39 @@ const Support = () => {
 
     const sorted = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return [...tickets].filter(t => {
+        return sortTickets(tickets.filter(t => {
             if (statusFilter !== "all" && t.status !== statusFilter) return false;
             if (!q) return true;
             return [t.ticketId, t.subject, t.raisedByName, t.priority, t.status, t.platform, t.forwardedByName].filter(Boolean).some(v => String(v).toLowerCase().includes(q));
-        }).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+        }));
     }, [tickets, search, statusFilter]);
+    const waiting = tickets.filter(t => t.needsMe);
+    const waitingHigh = waiting.filter(t => t.priority === "High").length;
 
     const doDelete = async id => { try { await deleteTicket(id); toast.success("Deleted."); setDeleteId(null); load(); } catch (ex) { toast.error(ex?.response?.data?.message || "Could not delete."); } };
-    const doForward = async id => { try { await forwardTicket(id); toast.success("Forwarded to SuperAdmin."); setForwardId(null); load(); } catch (ex) { toast.error(ex?.response?.data?.message || "Could not forward."); } };
+    const doForward = async id => { try { await forwardTicket(id); toast.success("Sent to Super Admin."); setForwardId(null); load(); } catch (ex) { toast.error(ex?.response?.data?.message || "Could not send."); } };
 
     return (
         <div className="page-content">
             <Container fluid>
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                    <h4 className="mb-0">Support Tickets</h4>
+                    <div className="d-flex flex-wrap align-items-center gap-2">
+                        <h4 className="mb-0">Support Tickets</h4>
+                        {level && (
+                            <span className="badge rounded-pill bg-light text-body border" style={{ fontWeight: 600 }} data-testid="ticket-level-badge"
+                                title="Your Ticket level, set on your role in Manage Role">
+                                {LEVEL_LABELS[level] || level}
+                            </span>
+                        )}
+                        {waiting.length > 0 && (
+                            <button type="button" className="badge rounded-pill border-0" data-testid="ticket-waiting"
+                                onClick={() => { setStatusFilter("all"); setSearch(""); }}
+                                style={{ background: waitingHigh ? "#FEE2E2" : "#FEF3C7", color: waitingHigh ? "#991B1B" : "#92400E", fontWeight: 700, cursor: "pointer" }}
+                                title="Waiting for you: listed first">
+                                {waiting.length} waiting for you{waitingHigh ? ` · ${waitingHigh} High` : ""}
+                            </button>
+                        )}
+                    </div>
                     {canRaise && (
                         <Button className="d-flex align-items-center gap-1" onClick={() => setCreateOpen(true)}
                             style={{ background: "#6366f1", border: "none", borderRadius: 8, fontWeight: 700, padding: "8px 20px", color: "#fff" }}>
@@ -639,34 +710,38 @@ const Support = () => {
                             <Table className="mb-0 align-middle" hover>
                                 <thead style={{ background: "var(--bs-secondary-bg,#f8fafc)" }}>
                                     <tr>
-                                        {["TICKET", "SUBJECT", "PLATFORM", canAct && "RAISED BY", "PRIORITY", "STATUS", "UPDATED", ""].filter(Boolean).map((h, i) => (
+                                        {["TICKET", "SUBJECT", "PLATFORM", access.seesOthers && "RAISED BY", "PRIORITY", "STATUS", "UPDATED", ""].filter(Boolean).map((h, i) => (
                                             <th key={i} style={{ fontSize: "0.72rem", color: "#6b7280", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>
                                         ))}
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {sorted.map(t => {
-                                        const creator = String(t.raisedById) === String(myId);
-                                        const showDel = t.status === "Pending" && (creator || canDeletePerm);
-                                        const showFwd = canAct && t.tier === "agent" && t.status !== "Closed";
+                                        const showDel = access.canDelete(t);
+                                        const showFwd = access.canForward(t);
                                         return (
-                                            <tr key={t._id} onClick={() => setActiveId(t._id)} style={{ cursor: "pointer" }}>
+                                            <tr key={t._id} onClick={() => setActiveId(t._id)} style={{ cursor: "pointer" }} data-testid="ticket-row">
                                                 <td className="fw-semibold">
                                                     <span className="d-inline-flex align-items-center gap-2">
                                                         {t.hasUnread && <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#ef4444", flexShrink: 0 }} />}
                                                         {t.ticketId}
+                                                        {t.needsMe && <span style={{ background: "#FEF3C7", color: "#92400E", fontSize: "0.64rem", fontWeight: 700, padding: "2px 7px", borderRadius: 999, whiteSpace: "nowrap" }}>Needs you</span>}
+                                                        {t.watching && <span title="Watching only" className="text-muted d-inline-flex"><Eye size={13} /></span>}
                                                     </span>
                                                 </td>
                                                 <td style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.subject}</td>
                                                 <td><Pill map={PLATFORM_MAP} value={t.platform} fallback="Web" /></td>
-                                                {canAct && <td style={{ fontSize: "0.84rem" }}>{t.raisedByName}</td>}
+                                                {access.seesOthers && <td style={{ fontSize: "0.84rem" }}>{t.raisedByName}</td>}
                                                 <td><Pill map={PRIORITY_MAP} value={t.priority} fallback="Medium" /></td>
-                                                <td><Pill map={STATUS_MAP} value={t.status} fallback="Pending" /></td>
+                                                <td>
+                                                    <Pill map={STATUS_MAP} value={t.status} fallback="Pending" />
+                                                    {(level === "approver" || level === "owner") && t.status !== "Closed" && <div className="text-muted mt-1" style={{ fontSize: "0.68rem", whiteSpace: "nowrap" }}>{ticketPlace(t)}</div>}
+                                                </td>
                                                 <td className="text-muted" style={{ fontSize: "0.79rem", whiteSpace: "nowrap" }}>{fmt(t.updatedAt)}</td>
                                                 <td onClick={e => e.stopPropagation()}>
                                                     <div className="d-flex gap-1 align-items-center">
                                                         {showFwd && (
-                                                            <button className="btn btn-sm btn-light btn-icon rounded-circle border" title="Forward" onClick={() => setForwardId(t._id)}>
+                                                            <button className="btn btn-sm btn-light btn-icon rounded-circle border" title="Send to Super Admin" aria-label="Send to Super Admin" onClick={() => setForwardId(t._id)}>
                                                                 <ArrowUpCircle size={14} className="text-primary" />
                                                             </button>
                                                         )}
@@ -692,8 +767,7 @@ const Support = () => {
             <DetailModal
                 isOpen={!!activeId} toggle={() => setActiveId(null)}
                 ticketId={activeId} myId={myId}
-                isAdmin={adminData?.roleType === "SuperAdmin" || adminData?.role === "SuperAdmin" || adminData?.role === "HQEPL"}
-                canAct={canAct} canDeletePerm={canDeletePerm}
+                access={access}
                 onChanged={load}
             />
 
@@ -714,12 +788,12 @@ const Support = () => {
             <Modal isOpen={!!forwardId} toggle={() => setForwardId(null)} centered size="sm">
                 <ModalBody className="text-center py-4">
                     <ArrowUpCircle size={28} className="text-primary mb-2" />
-                    <div className="fw-semibold">Forward to SuperAdmin?</div>
-                    <div className="text-muted" style={{ fontSize: "0.82rem" }}>SuperAdmin will receive full access to this ticket.</div>
+                    <div className="fw-semibold">Send to Super Admin?</div>
+                    <div className="text-muted" style={{ fontSize: "0.82rem" }}>Super Admin takes it over from here.</div>
                 </ModalBody>
                 <ModalFooter className="justify-content-center">
                     <Button color="light" className="border" onClick={() => setForwardId(null)}>Cancel</Button>
-                    <Button color="primary" onClick={() => doForward(forwardId)}>Forward</Button>
+                    <Button color="primary" onClick={() => doForward(forwardId)}>Send</Button>
                 </ModalFooter>
             </Modal>
         </div>

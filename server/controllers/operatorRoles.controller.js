@@ -16,7 +16,7 @@ const permissionsView = async (doc) => {
   const d = plain(doc);
   const rows = d.roles || [];
   const [menus, groups] = await Promise.all([nameMap(MenuMaster, rows.map((r) => r.menuId), "menuName"), nameMap(MenuGroupMaster, rows.map((r) => r.menuGroupId), "menuGroupName")]);
-  const view = { fullAccess: d.fullAccess === true, isActive: d.isActive !== false };
+  const view = { fullAccess: d.fullAccess === true, supportLevel: LEVEL_NAMES[d.supportLevel] || LEVEL_NAMES.low, isActive: d.isActive !== false };
   for (const r of rows) {
     const name = r.menuId ? menus[String(r.menuId)] || `Menu ${r.menuId}` : r.menuGroupId ? groups[String(r.menuGroupId)] || `Group ${r.menuGroupId}` : null;
     if (name) view[`menu.${name}`] = flagsText(r);
@@ -28,7 +28,7 @@ const auditPermissions = async (req, before, after) => {
     const [b, a] = await Promise.all([permissionsView(before), permissionsView(after)]);
     const roleId = (after || before)?.roleId;
     const role = roleId ? (await nameMap(RoleMaster, [roleId], "roleName"))[String(roleId?._id || roleId)] : "";
-    const fields = { fullAccess: "Full access", isActive: "Active" };
+    const fields = { fullAccess: "Full access", supportLevel: "Ticket level", isActive: "Active" };
     for (const k of [...new Set([...Object.keys(b), ...Object.keys(a)])]) if (k.startsWith("menu.")) fields[k] = k.slice(5);
     // A menu a role never had reads "none" on the old side, not blank.
     for (const k of Object.keys(fields)) if (k.startsWith("menu.")) { if (!(k in b) && Object.keys(b).length) b[k] = "none"; if (!(k in a)) a[k] = "none"; }
@@ -60,6 +60,11 @@ const fullAccessChange = async (req, current) => {
 };
 const DENIED = { isOk: false, message: "Only a Full Access user or Super Admin can change Full access" };
 
+// Ticket level (utils/supportLevel.js): only a known value is saved; anything
+// else leaves it as it is.
+const LEVEL_NAMES = { low: "Low level", approver: "High level (approver)", owner: "Owner" };
+const supportLevelOf = (body) => (Object.hasOwn(LEVEL_NAMES, body?.supportLevel) ? { supportLevel: body.supportLevel } : {});
+
 // Create Operator Role Permissions
 exports.createOperatorRoles = async (req, res) => {
   try {
@@ -79,6 +84,7 @@ exports.createOperatorRoles = async (req, res) => {
       roles,
       isActive,
       ...(fullAccess.value === undefined ? {} : { fullAccess: fullAccess.value }),
+      ...supportLevelOf(req.body),
     });
 
     await auditPermissions(req, null, operatorRoles);
@@ -121,13 +127,13 @@ exports.updateOperatorRoles = async (req, res) => {
     const { roles, isActive } = req.body;
     await checkMenusExist(roles);
 
-    const current = await OperatorRoles.findOne({ roleId }).select("roleId roles isActive fullAccess").lean();
+    const current = await OperatorRoles.findOne({ roleId }).select("roleId roles isActive fullAccess supportLevel").lean();
     const fullAccess = await fullAccessChange(req, current);
     if (fullAccess.denied) return res.status(403).json(DENIED);
 
     const operatorRoles = await OperatorRoles.findOneAndUpdate(
       { roleId },
-      { roles, isActive, ...(fullAccess.value === undefined ? {} : { fullAccess: fullAccess.value }) },
+      { roles, isActive, ...(fullAccess.value === undefined ? {} : { fullAccess: fullAccess.value }), ...supportLevelOf(req.body) },
       { new: true }
     );
 

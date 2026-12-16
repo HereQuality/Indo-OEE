@@ -58,6 +58,12 @@ const OperatorRolesSchema = new mongoose.Schema(
     // coded "admin" from before this checkbox existed keeps its access until
     // someone saves the box explicitly.
     fullAccess: { type: Boolean, default: undefined },
+    // "Ticket level" — picked in Manage Role. Decides where this role's support
+    // tickets go and what its people may do with others' tickets
+    // (utils/supportLevel.js): low (raises; approvers decide), approver (high
+    // level: closes low-level tickets or sends them to Super Admin), owner
+    // (watches every ticket). Absent = low.
+    supportLevel: { type: String, enum: ["low", "approver", "owner"], default: undefined },
   },
   { timestamps: true, collection: "employeeroles" },
 );

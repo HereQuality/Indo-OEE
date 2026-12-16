@@ -237,13 +237,23 @@ class _TicketDetailState extends State<TicketDetail> with WidgetsBindingObserver
   Future<void> _forward() async {
     final yes = await Alerts.confirm(
       context,
-      'SuperAdmin will receive full access to this ticket.',
-      title: 'Forward to SuperAdmin?',
-      confirmText: 'Forward',
+      'Super Admin takes it over from here.',
+      title: 'Send to Super Admin?',
+      confirmText: 'Send',
       danger: false,
     );
     if (!yes || !mounted) return;
-    await _act(() => widget.repo.forward(_id), ok: 'Forwarded to SuperAdmin.');
+    await _act(() => widget.repo.forward(_id), ok: 'Sent to Super Admin.');
+  }
+
+  /// Close directly: an approver solving it internally, or Super Admin.
+  Future<void> _close() async {
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => _CloseDialog(approver: _acc.isApprover),
+    );
+    if (note == null || !mounted) return;
+    await _act(() => widget.repo.close(_id, note: note), ok: 'Ticket closed.');
   }
 
   Future<void> _delete() async {
@@ -323,6 +333,7 @@ class _TicketDetailState extends State<TicketDetail> with WidgetsBindingObserver
           busy: _busy,
           onStart: () => _act(() => widget.repo.startProgress(_id)),
           onAsk: () => _act(() => widget.repo.askForConfirmation(_id)),
+          onClose: _close,
           onForward: _forward,
           onDelete: _delete,
         );
@@ -393,6 +404,28 @@ class _TicketDetailState extends State<TicketDetail> with WidgetsBindingObserver
   Widget _bottom(Ticket t) {
     final s = Theme.of(context).colorScheme;
     if (_acc.needsMyVerification(t)) return _verifyPanel(s);
+    if (_acc.watching(t) && t.status != 'Closed') {
+      return Container(
+        key: const ValueKey('ticket/watching'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: s.outlineVariant)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.visibility_outlined, size: 16, color: s.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "You're watching this ticket. ${t.raisedByName.isEmpty ? 'The raiser' : t.raisedByName} and the people handling it reply here.",
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (!_acc.canReply(t)) {
       return Container(
         width: double.infinity,
@@ -607,6 +640,7 @@ class _Header extends StatelessWidget {
     required this.busy,
     required this.onStart,
     required this.onAsk,
+    required this.onClose,
     required this.onForward,
     required this.onDelete,
   });
@@ -616,6 +650,7 @@ class _Header extends StatelessWidget {
   final bool busy;
   final VoidCallback onStart;
   final VoidCallback onAsk;
+  final VoidCallback onClose;
   final VoidCallback onForward;
   final VoidCallback onDelete;
 
@@ -625,7 +660,8 @@ class _Header extends StatelessWidget {
     final t = ticket;
     final by = [
       if (t.raisedByName.isNotEmpty) 'by ${t.raisedByName}',
-      if (t.forwardedByName != null) 'forwarded by ${t.forwardedByName}',
+      if (t.forwardedByName != null) 'sent on by ${t.forwardedByName}',
+      if (access.seesOthers && !access.isAdmin) ticketPlace(t),
       if (t.createdAt != null) 'opened ${stamp(t.createdAt)}',
     ].join(' · ');
     final btn = ButtonStyle(
@@ -657,6 +693,7 @@ class _Header extends StatelessWidget {
         ],
         if (access.canStart(t) ||
             access.canAskConfirmation(t) ||
+            access.canClose(t) ||
             access.canForward(t) ||
             access.canDelete(t)) ...[
           const SizedBox(height: 8),
@@ -681,12 +718,28 @@ class _Header extends StatelessWidget {
                   ),
                   label: const Text('Ask confirmation'),
                 ),
+              if (access.canClose(t))
+                FilledButton.icon(
+                  key: const ValueKey('ticket/close'),
+                  style: btn.copyWith(
+                    backgroundColor: WidgetStateProperty.resolveWith(
+                      (st) => st.contains(WidgetState.disabled) ? null : AppColors.ok,
+                    ),
+                    foregroundColor: WidgetStateProperty.resolveWith(
+                      (st) => st.contains(WidgetState.disabled) ? null : Colors.white,
+                    ),
+                  ),
+                  onPressed: busy ? null : onClose,
+                  icon: const Icon(Icons.lock_outline_rounded, size: 16),
+                  label: const Text('Close ticket'),
+                ),
               if (access.canForward(t))
                 OutlinedButton.icon(
+                  key: const ValueKey('ticket/forward'),
                   style: btn,
                   onPressed: busy ? null : onForward,
                   icon: const Icon(Icons.arrow_circle_up_rounded, size: 16),
-                  label: const Text('Forward to admin'),
+                  label: const Text('Send to Super Admin'),
                 ),
               if (access.canDelete(t))
                 OutlinedButton.icon(
@@ -915,3 +968,67 @@ class _Bubble extends StatelessWidget {
     );
   }
 }
+
+/// "Close this ticket?" with an optional note of what was done. Pops the note
+/// ('' when left empty), or null when cancelled.
+class _CloseDialog extends StatefulWidget {
+  const _CloseDialog({required this.approver});
+  final bool approver;
+
+  @override
+  State<_CloseDialog> createState() => _CloseDialogState();
+}
+
+class _CloseDialogState extends State<_CloseDialog> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Close this ticket?'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.approver
+                  ? "Use this when it was solved here. It won't go to Super Admin."
+                  : 'The ticket is closed without asking the raiser to confirm.',
+              style: TextStyle(fontSize: 13, color: s.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('ticket/closeNote'),
+              controller: _note,
+              minLines: 2,
+              maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'What was done (optional)',
+                hintText: 'e.g. Reset the password',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          key: const ValueKey('ticket/closeConfirm'),
+          style: FilledButton.styleFrom(backgroundColor: AppColors.ok, foregroundColor: Colors.white),
+          onPressed: () => Navigator.pop(context, _note.text.trim()),
+          child: const Text('Close ticket'),
+        ),
+      ],
+    );
+  }
+}
+

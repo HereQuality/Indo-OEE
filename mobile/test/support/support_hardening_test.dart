@@ -73,7 +73,7 @@ void main() {
     final summary = Ticket.fromJson((_messy)[2]);
     await pumpScreen(
       tester,
-      TicketDetailPage(summary: summary, access: const TicketAccess(myId: 'u1', isAdmin: false, canAct: true)),
+      TicketDetailPage(summary: summary, access: const TicketAccess(myId: 'u1', level: 'approver')),
       user: _operator,
       perms: _perms,
     );
@@ -123,7 +123,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await pumpScreen(
       tester,
-      TicketDetailPage(summary: Ticket.fromJson((_messy)[2]), access: const TicketAccess(myId: 'u1', isAdmin: false, canAct: true)),
+      TicketDetailPage(summary: Ticket.fromJson((_messy)[2]), access: const TicketAccess(myId: 'u1', level: 'approver')),
       user: _operator,
       perms: _perms,
       dark: true,

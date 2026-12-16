@@ -34,6 +34,13 @@ import { getOperatorRolesByRoleId, createOperatorRoles, updateOperatorRoles } fr
 
 const FLAGS = ["view", "create", "edit", "delete"];
 
+// Ticket level choices (server utils/supportLevel.js).
+const TICKET_LEVELS = [
+  { value: "low", label: "Low level", help: "Raises support tickets. They go to the approvers (high level) first, who solve and close them or send them to Super Admin." },
+  { value: "approver", label: "High level (approver)", help: "Sees every low-level ticket and gets a pop-up when new ones come in. Closes a ticket when it's solved internally, or sends it to Super Admin. Their own tickets go straight to Super Admin." },
+  { value: "owner", label: "Owner", help: "Watches every ticket and its chat (low and high level) and gets a pop-up for new ones, but doesn't reply or act on other people's tickets. Their own tickets go straight to Super Admin." },
+];
+
 const OperatorRoles = () => {
   const toast = useAlert();
   const [loading, setLoading] = useState(false);
@@ -279,6 +286,14 @@ const OperatorRoles = () => {
     setOperatorRoles({ ...ensureBase(), fullAccess: checked });
   };
 
+  // Ticket level (Support): where this role's tickets go and what its people
+  // may do with others' tickets. Never picked = low (server utils/supportLevel.js).
+  const supportLevel = TICKET_LEVELS.some((l) => l.value === operatorRoles?.supportLevel) ? operatorRoles.supportLevel : "low";
+  const handleSupportLevelChange = (value) => {
+    setRolesChanged(true);
+    setOperatorRoles({ ...ensureBase(), supportLevel: value });
+  };
+
   const saveOperatorRoles = async () => {
     if (!selectedRole) return;
     const payload = {
@@ -286,6 +301,7 @@ const OperatorRoles = () => {
       roles: operatorRoles ? operatorRoles.roles : [],
       // Only once it has been set — a role that never saved the box sends nothing.
       ...(typeof operatorRoles?.fullAccess === "boolean" ? { fullAccess: operatorRoles.fullAccess } : {}),
+      ...(operatorRoles?.supportLevel ? { supportLevel: operatorRoles.supportLevel } : {}),
     };
     setSaveLoading(true);
     try {
@@ -476,6 +492,29 @@ const OperatorRoles = () => {
                       Planned Shift. Company holidays and weekly offs only affect when entries lock.
                       {!canGrantFullAccess && " Only a Super Admin or a Full access user can change this."}
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {selectedRole && (
+                <div className="border rounded-3 p-3 mb-3 d-flex flex-wrap align-items-start gap-3" data-testid="ticket-level">
+                  <div style={{ minWidth: 220, flex: "0 0 auto" }}>
+                    <Label htmlFor="ticketLevelSelect" className="fw-bold mb-1">
+                      <i className="bx bx-support me-1 text-primary" />Ticket level (Support)
+                    </Label>
+                    <Input
+                      type="select"
+                      id="ticketLevelSelect"
+                      bsSize="sm"
+                      value={supportLevel}
+                      onChange={(e) => handleSupportLevelChange(e.target.value)}
+                      disabled={!canWrite}
+                    >
+                      {TICKET_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                    </Input>
+                  </div>
+                  <div className="text-muted small" style={{ flex: "1 1 260px", paddingTop: 4 }}>
+                    {TICKET_LEVELS.find((l) => l.value === supportLevel)?.help}
                   </div>
                 </div>
               )}

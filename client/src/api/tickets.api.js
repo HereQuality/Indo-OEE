@@ -31,7 +31,11 @@ export const replyToTicket = (id, message, files) => {
 export const forwardTicket = (id) => api.post(`${BASE}/${id}/forward`);
 export const startProgress = (id) => api.post(`${BASE}/${id}/start-progress`);
 export const askForConfirmation = (id) => api.post(`${BASE}/${id}/ask-confirmation`);
+export const closeTicket = (id, note) => api.post(`${BASE}/${id}/close`, note ? { note } : {});
 export const verifyTicket = (id, action, reason) => api.post(`${BASE}/${id}/verify`, { action, reason });
 export const deleteTicket = (id) => api.delete(`${BASE}/${id}`);
 export const markTicketMessagesRead = (id) => api.patch(`${BASE}/${id}/read`);
 export const getUnreadTicketCount = () => api.get(`${BASE}/unread-count`);
+// The "new tickets for you" pop-up, and dismissing it (those ids count as seen).
+export const getTicketInbox = () => api.get(`${BASE}/inbox`);
+export const markTicketInboxSeen = (ids) => api.post(`${BASE}/inbox/seen`, { ids });

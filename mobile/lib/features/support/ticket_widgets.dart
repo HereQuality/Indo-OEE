@@ -212,6 +212,7 @@ class TicketCard extends StatelessWidget {
     required this.onAction,
     this.selected = false,
     this.showRaisedBy = false,
+    this.access,
   });
 
   final Ticket ticket;
@@ -221,12 +222,18 @@ class TicketCard extends StatelessWidget {
   final bool selected;
   final bool showRaisedBy;
 
+  /// My Ticket level's view of it: "Needs you", watching, where it is.
+  final TicketAccess? access;
+
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
+    final acc = access;
+    final showPlace = acc != null && (acc.isApprover || acc.isOwner) && ticket.status != 'Closed';
     final meta = [
       if (showRaisedBy && ticket.raisedByName.isNotEmpty) ticket.raisedByName,
-      if (ticket.forwardedByName != null) 'fwd by ${ticket.forwardedByName}',
+      if (ticket.forwardedByName != null) 'sent on by ${ticket.forwardedByName}',
+      if (showPlace) ticketPlace(ticket),
       stamp(ticket.updatedAt),
     ].where((e) => e.isNotEmpty).join(' · ');
     return Card(
@@ -288,6 +295,8 @@ class TicketCard extends StatelessWidget {
                           ],
                         ),
                         StatusPill(ticket.status),
+                        if (acc != null && acc.needsMe(ticket)) const NeedsYouTag(),
+                        if (acc != null && acc.watching(ticket)) const WatchingTag(),
                       ],
                     ),
                   ),
@@ -371,7 +380,7 @@ class _RowMenu extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                a == TicketAction.forward ? 'Forward to SuperAdmin' : 'Delete',
+                a == TicketAction.forward ? 'Send to Super Admin' : 'Delete',
               ),
             ],
           ),
@@ -390,6 +399,7 @@ class TicketTable extends StatelessWidget {
     required this.onAction,
     this.showRaisedBy = false,
     this.selectedId,
+    this.access,
   });
 
   final List<Ticket> tickets;
@@ -398,6 +408,7 @@ class TicketTable extends StatelessWidget {
   final void Function(Ticket, TicketAction) onAction;
   final bool showRaisedBy;
   final String? selectedId;
+  final TicketAccess? access;
 
   @override
   Widget build(BuildContext context) {
@@ -490,16 +501,33 @@ class TicketTable extends StatelessWidget {
                               null,
                               Padding(
                                 padding: const EdgeInsets.only(right: 12),
-                                child: Text(
-                                  t.subject,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: t.hasUnread
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      t.subject,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: t.hasUnread
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                    if (access != null && (access!.needsMe(t) || access!.watching(t)))
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 3),
+                                        child: Wrap(
+                                          spacing: 6,
+                                          children: [
+                                            if (access!.needsMe(t)) const NeedsYouTag(),
+                                            if (access!.watching(t)) const WatchingTag(),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -518,7 +546,23 @@ class TicketTable extends StatelessWidget {
                               ),
                             cell(80, pill(PlatformPill(t.platform))),
                             cell(84, pill(PriorityPill(t.priority))),
-                            cell(108, pill(StatusPill(t.status))),
+                            cell(
+                              108,
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  pill(StatusPill(t.status)),
+                                  if (access != null && (access!.isApprover || access!.isOwner) && t.status != 'Closed')
+                                    Text(
+                                      ticketPlace(t),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 10.5, color: s.onSurfaceVariant),
+                                    ),
+                                ],
+                              ),
+                            ),
                             cell(
                               100,
                               Text(
@@ -610,3 +654,36 @@ class TicketListSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// "Needs you": a ticket waiting on me (TicketAccess.needsMe).
+class NeedsYouTag extends StatelessWidget {
+  const NeedsYouTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(AppColors.warn.withValues(alpha: 0.16), s.surface),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'Needs you',
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.readable(context, AppColors.warn)),
+      ),
+    );
+  }
+}
+
+/// An owner watching someone else's ticket.
+class WatchingTag extends StatelessWidget {
+  const WatchingTag({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Watching only',
+    child: Icon(Icons.visibility_outlined, size: 15, color: Theme.of(context).colorScheme.onSurfaceVariant),
+  );
+}
+

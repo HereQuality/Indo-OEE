@@ -5,9 +5,13 @@ import '../../../../core/theme/app_colors.dart';
 
 /// One choice on the process selector. [id] null = "All machines".
 class ProcessChoice {
-  const ProcessChoice({required this.id, required this.label});
+  const ProcessChoice({required this.id, required this.label, this.apart = false});
   final String? id;
   final String label;
+
+  /// Set apart from the choices before it by a thin divider (KPI after "All
+  /// machines" — the web puts the KPI tile on a line of its own).
+  final bool apart;
 }
 
 /// The row that replaces the old "pick a process" landing page: a chip per
@@ -92,7 +96,14 @@ class _ProcessSelectorState extends State<ProcessSelector> {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) SizedBox(width: widget.tabs ? 2 : 6),
+          if (i > 0 && widget.choices[i].apart)
+            Padding(
+              key: ValueKey('proc-apart:${widget.choices[i].id}'),
+              padding: EdgeInsets.symmetric(horizontal: widget.tabs ? 6 : 8),
+              child: SizedBox(height: widget.tabs ? 22 : 24, child: VerticalDivider(width: 1, thickness: 1.5, color: cs.outlineVariant)),
+            )
+          else if (i > 0)
+            SizedBox(width: widget.tabs ? 2 : 6),
           items[i],
         ],
       ],

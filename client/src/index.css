@@ -901,3 +901,12 @@ html:not(.dark) .nav-link[role="tab"]:not(.active) { color: #0a58ca; }
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
+
+/* "New support tickets" pop-up (Components/Common/TicketInboxPopup.jsx):
+   on a phone, Later + Mark as seen share a row and Open Support fills the next. */
+.ticket-inbox__foot { flex-wrap: wrap; }
+@media (max-width: 575.98px) {
+  .ticket-inbox__foot > .btn { flex: 1 1 0; }
+  .ticket-inbox__foot > .ticket-inbox__open { flex: 1 1 100%; }
+}
+

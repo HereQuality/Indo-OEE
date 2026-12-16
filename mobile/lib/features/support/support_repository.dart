@@ -10,9 +10,13 @@ class SupportRepository {
 
   static const base = '/api/v1/tickets';
 
-  Future<List<Ticket>> list() async {
+  /// Every ticket I may see, plus my Ticket level (Manage Role).
+  Future<TicketList> list() async {
     final res = await Api.get(base);
-    return asList(res).map(Ticket.fromJson).toList();
+    return TicketList(
+      asList(res).map(Ticket.fromJson).toList(),
+      res['level']?.toString(),
+    );
   }
 
   Future<Ticket> details(String id) async =>
@@ -57,6 +61,29 @@ class SupportRepository {
   Future<void> askForConfirmation(String id) =>
       Api.post('$base/$id/ask-confirmation');
 
+  /// The handler closes it directly (an approver solving it internally).
+  Future<void> close(String id, {String? note}) => Api.post(
+    '$base/$id/close',
+    body: {if (note != null && note.isNotEmpty) 'note': note},
+  );
+
+  /// The "new support tickets" pop-up: tickets that came to me and I haven't
+  /// opened or dismissed yet, High priority first.
+  Future<TicketInbox> inbox() async {
+    final res = await Api.get('$base/inbox');
+    final list = asList(res).map(Ticket.fromJson).toList();
+    final count = res['count'];
+    return TicketInbox(
+      tickets: list,
+      level: res['level']?.toString(),
+      count: count is num ? count.toInt() : list.length,
+    );
+  }
+
+  /// The pop-up was dismissed: it won't list these tickets again.
+  Future<void> markInboxSeen(List<String> ids) =>
+      Api.post('$base/inbox/seen', body: {'ids': ids});
+
   /// [accept] true = "Accept" (closes), false = "Reject" (reopens, optional reason).
   Future<void> verify(String id, {required bool accept, String? reason}) =>
       Api.post(
@@ -82,3 +109,19 @@ class SupportRepository {
     return form;
   }
 }
+
+class TicketList {
+  const TicketList(this.tickets, this.level);
+  final List<Ticket> tickets;
+
+  /// low | approver | owner | superadmin (null from an older server).
+  final String? level;
+}
+
+class TicketInbox {
+  const TicketInbox({required this.tickets, required this.count, this.level});
+  final List<Ticket> tickets; // at most 20
+  final int count; // all of them
+  final String? level;
+}
+

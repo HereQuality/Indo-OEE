@@ -12,6 +12,7 @@ import DynamicIcon from '../Components/Common/DynamicIcon';
 import NotificationBell from '../Components/Common/NotificationBell';
 import { useSocket } from '../context/SocketContext';
 import { getUnreadTicketCount } from '../api/tickets.api';
+import TicketInboxPopup from '../Components/Common/TicketInboxPopup';
 
 // One layout for every role (SuperAdmin / Operator) — there is no separate
 // "AdminLayout" anymore. The sidebar itself is already fully dynamic
@@ -597,6 +598,9 @@ export default function Layout({ children }) {
             {children}
           </div>
         </main>
+
+        {/* New support tickets for approvers / owners / Super Admin */}
+        <TicketInboxPopup />
 
       </div>
 

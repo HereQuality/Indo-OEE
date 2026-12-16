@@ -57,27 +57,19 @@ const initSocket = (httpServer) => {
         // Lazy-require to avoid a require cycle at module-load time
         // (ticket.controller.js also requires this socket module).
         const Ticket = require("../models/Ticket");
-        const { isSupportAgent } = require("../utils/supportAgent");
+        const { supportLevelOf, canSee } = require("../utils/supportLevel");
         const Operator = require("../models/Operator");
 
         const ticket = await Ticket.findById(ticketId).select("tier raisedById forwardedByEmployeeId").lean();
         if (!ticket) return;
 
-        const isAdmin = socket.data.roleType === "SuperAdmin";
         const personId = String(socket.data.personId);
-        let allowed = false;
-
-        if (isAdmin) {
-          allowed = ticket.tier === "admin";
-        } else if (String(ticket.raisedById) === personId) {
-          allowed = true;
-        } else {
-          const employee = await Operator.findById(personId).populate("roleId");
-          const amAgent = employee ? await isSupportAgent(employee) : false;
-          if (amAgent && (ticket.tier === "agent" || ticket.forwardedByEmployeeId)) {
-            allowed = true;
-          }
-        }
+        const person =
+          socket.data.roleType === "SuperAdmin"
+            ? { roleType: "SuperAdmin" }
+            : await Operator.findById(personId).select("roleId").lean();
+        if (!person) return;
+        const allowed = canSee(ticket, await supportLevelOf(person), personId);
 
         if (allowed) socket.join(room);
       } catch {
