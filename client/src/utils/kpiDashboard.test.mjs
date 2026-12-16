@@ -77,15 +77,17 @@ test("the sheet as Excel rows: a header, twelve months, then Year / Target / Ach
   assert.equal(rows.length, 17);
 });
 
-test("the Graph draws every line when there are few, else the first six with figures", () => {
+test("the Graph draws every objective by default; with a max, the ones with figures first", () => {
   assert.deepEqual(defaultGraphPick([manual, grievances, entries]), ["a", "b", "c"]);
   const many = Array.from({ length: 20 }, (_, i) => ({ ...grievances, _id: `g${i}`, monthsWithData: i % 3 === 0 ? 1 : 0 }));
-  assert.deepEqual(defaultGraphPick(many), ["g0", "g3", "g6", "g9", "g12", "g15"]);
+  assert.deepEqual(defaultGraphPick(many), many.map((o) => o._id)); // all 20, in the sheet order
+  assert.deepEqual(defaultGraphPick(many, 6), ["g0", "g3", "g6", "g9", "g12", "g15"]);
   assert.deepEqual(defaultGraphPick(many, 2), ["g0", "g3"]);
   const none = many.map((o) => ({ ...o, monthsWithData: 0 }));
   assert.deepEqual(defaultGraphPick(none, 3), ["g0", "g1", "g2"]);
   const few = many.slice(0, 8).map((o, i) => ({ ...o, monthsWithData: i === 2 ? 4 : 0 }));
-  assert.deepEqual(defaultGraphPick(few), ["g2", "g0", "g1", "g3", "g4", "g5"]);
+  assert.deepEqual(defaultGraphPick(few), few.map((o) => o._id));
+  assert.deepEqual(defaultGraphPick(few, 6), ["g2", "g0", "g1", "g3", "g4", "g5"]);
 });
 
 test("each objective's mini graph type follows its MOU", () => {

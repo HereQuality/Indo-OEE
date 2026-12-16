@@ -177,13 +177,11 @@ export const sheetRows = (objectives, year) => {
 };
 
 /** How many lines the Graph draws by itself — more are a tangle; the picker adds any others. */
-export const GRAPH_MAX_DEFAULT = 6;
-
 /**
- * The objectives the Graph draws before anyone picks: all of them when there
- * are few, else `max` of them — the ones with figures first (an empty line tells nothing).
+ * The objectives the Graph draws before anyone picks: every objective of the
+ * department. Given a `max`, only that many — the ones with figures first.
  */
-export const defaultGraphPick = (objectives, max = GRAPH_MAX_DEFAULT) => {
+export const defaultGraphPick = (objectives, max = Infinity) => {
   if (objectives.length <= max) return objectives.map((o) => String(o._id));
   const withData = objectives.filter((o) => (o.monthsWithData || 0) > 0);
   const rest = objectives.filter((o) => !((o.monthsWithData || 0) > 0));

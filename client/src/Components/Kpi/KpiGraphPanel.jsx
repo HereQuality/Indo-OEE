@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, Table2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "reactstrap";
 import Select from "react-select";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -7,7 +7,7 @@ import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
 import { StatusBadge } from "./kpiBits";
 import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, kpiTitle, targetText, unitLabel, unitOf } from "../../utils/kpi";
-import { GRAPH_MAX_DEFAULT, YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDashboard";
+import { YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDashboard";
 
 /**
  * The KPI page's Graph tab — the picked objectives' figures, month by month,
@@ -40,6 +40,8 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const options = objectives.map((o) => ({ value: String(o._id), label: nameOf(o), unit: unitOf(o), months: o.monthsWithData || 0 }));
   const shown = objectives.filter((o) => shownIds.has(String(o._id)));
   const series = shown.map((o, i) => ({ key: o._id, name: nameOf(o), unit: unitOf(o), color: LINE_COLORS[i % LINE_COLORS.length] }));
+  // The big chart's narrowest width: about 4px per bar in each of the 12 months, plus the axis. Narrower screens scroll it sideways.
+  const chartMinWidth = 72 + 12 * Math.ceil((series.length * 4) / 0.82);
   const rows = MONTHS.map((m, i) => {
     const row = { month: m };
     // An empty month stays empty (null) — never a 0 that would draw a false dip.
@@ -143,7 +145,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                   ) : o.label)}
                 />
                 <div className="text-muted small mt-1">
-                  {objectives.length > GRAPH_MAX_DEFAULT ? `The first ${GRAPH_MAX_DEFAULT} objectives with figures draw by themselves — add or remove any here. ` : ""}
+                  {objectives.length > 1 ? `Every objective of the department is on the graph — remove any here to compare fewer. ` : ""}
                   {units.length > 1 ? `Each line reads in its own unit (${units.map((u) => unitLabel(u) || u).join(", ")}); the table under the graph shows the exact figures.` : ""}
                 </div>
               </div>
@@ -156,9 +158,11 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                       No figure typed yet for these lines — the graphs fill in as this year's figures are typed on the Dashboard or the Sheet.
                     </div>
                   )}
-                  <div ref={chartRef} style={{ width: "100%", height: "min(55vh, 380px)", minHeight: 240 }}>
+                  {/* Every objective is drawn, so with many of them the chart grows wider and scrolls sideways — each bar keeps a readable width. */}
+                  <div className="kpi-graph__scroll" data-testid="kpi-graph-scroll">
+                  <div ref={chartRef} style={{ width: "100%", minWidth: chartMinWidth, height: "min(55vh, 380px)", minHeight: 240 }}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }} barCategoryGap="18%" barGap={2}>
+                      <ComposedChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }} barCategoryGap="18%" barGap={series.length > 8 ? 1 : 2}>
                         <CartesianGrid {...GRID} />
                         <XAxis dataKey="month" {...AXIS} />
                         <YAxis type="number" tickFormatter={(v) => fmtQty(v)} width={56} domain={[0, "auto"]} {...AXIS} />
@@ -169,6 +173,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                         ))}
                       </ComposedChart>
                     </ResponsiveContainer>
+                  </div>
                   </div>
                   <ul className="kpi-graph__legend" aria-label="Lines" data-testid="kpi-graph-legend">
                     {series.map((s) => (
@@ -252,13 +257,19 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
 
       {series.length > 0 && (
         <Card className="border-0 shadow-sm mb-4">
-          <CardHeader className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <h6 className="mb-0">Figures by month · the objectives on the graph</h6>
-            <div className="d-flex align-items-center gap-2">
-              <span className="small text-muted fw-semibold">Year</span>
-              <div className="btn-group btn-group-sm" role="group" aria-label="Year figure: total or average of the filled months" data-testid="kpi-figs-yearby">
+          <CardHeader className="kpi-figs__header d-flex flex-wrap align-items-center justify-content-between gap-2" data-testid="kpi-figs-header">
+            <div className="kpi-figs__title">
+              <span className="kpi-figs__icon" aria-hidden="true"><Table2 size={18} /></span>
+              <div style={{ minWidth: 0 }}>
+                <h6 className="mb-0">Figures by month</h6>
+                <div className="kpi-figs__sub">{series.length} objective{series.length === 1 ? "" : "s"} on the graph · {year}{departmentName ? ` · ${departmentName}` : ""}</div>
+              </div>
+            </div>
+            <div className="kpi-figs__yearby">
+              <span className="kpi-figs__yearby-label">Year figure</span>
+              <div className="btn-group btn-group-sm kpi-figs__seg" role="group" aria-label="Year figure: total or average of the filled months" data-testid="kpi-figs-yearby">
                 {YEAR_BY.map((b) => (
-                  <button key={b.value} type="button" className={`btn ${yearHow === b.value ? "btn-primary" : "btn-outline-primary"}`} aria-pressed={yearHow === b.value} onClick={() => setYearHow(b.value)} title={b.value === "avg" ? "Average of the filled months" : "Total of the filled months"}>{b.label}</button>
+                  <button key={b.value} type="button" className={`btn ${yearHow === b.value ? "is-on" : ""}`} aria-pressed={yearHow === b.value} onClick={() => setYearHow(b.value)} title={b.value === "avg" ? "Average of the filled months" : "Total of the filled months"}>{b.label}</button>
                 ))}
               </div>
             </div>

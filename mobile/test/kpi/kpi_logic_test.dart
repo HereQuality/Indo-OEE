@@ -134,14 +134,16 @@ void main() {
     expect(from.target, '2');
   });
 
-  test('the graph draws the first six objectives with figures by default', () {
+  test('the graph draws every objective by default; with a max, the ones with figures first', () {
     KpiObjective g(int i, {bool data = false}) => KpiObjective.from({'_id': 'g$i', 'objective': 'O$i', 'department': {'_id': 'd', 'departmentName': 'HR'}, 'year': 2026, 'unit': 'Rs', 'source': 'manual', 'months': [], 'monthsWithData': data ? 2 : 0});
     expect(defaultGraphPick([g(0), g(1), g(2)]), ['g0', 'g1', 'g2']);
     final twenty = [for (var i = 0; i < 20; i++) g(i, data: i % 3 == 0)];
-    expect(defaultGraphPick(twenty), ['g0', 'g3', 'g6', 'g9', 'g12', 'g15']);
+    expect(defaultGraphPick(twenty), [for (final o in twenty) o.id]); // all 20, in the sheet order
+    expect(defaultGraphPick(twenty, max: 6), ['g0', 'g3', 'g6', 'g9', 'g12', 'g15']);
     expect(defaultGraphPick(twenty, max: 2), ['g0', 'g3']);
     expect(defaultGraphPick([for (var i = 0; i < 5; i++) g(i)], max: 3), ['g0', 'g1', 'g2']);
-    expect(defaultGraphPick([for (var i = 0; i < 8; i++) g(i, data: i == 2)]), ['g2', 'g0', 'g1', 'g3', 'g4', 'g5']);
+    expect(defaultGraphPick([for (var i = 0; i < 8; i++) g(i, data: i == 2)]), ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7']);
+    expect(defaultGraphPick([for (var i = 0; i < 8; i++) g(i, data: i == 2)], max: 6), ['g2', 'g0', 'g1', 'g3', 'g4', 'g5']);
     expect(graphLineName(g(1)), 'HR · O1 (₹)');
     expect(graphLineName(KpiObjective.from({'_id': 'x', 'objective': 'CNC', 'department': 'd9', 'year': 2026, 'months': []})), 'CNC (Qty)');
   });

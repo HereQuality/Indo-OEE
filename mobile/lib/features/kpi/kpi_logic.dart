@@ -189,10 +189,11 @@ Map<String, int> statusCounts(Iterable<KpiObjective> objectives) {
 
 // ── the graph ─────────────────────────────────────────────────────────────
 
-/// The lines drawn by default: every objective when there are [max] or fewer, else the
-/// first [max] of "the ones with a figure, then the others", each in list order.
-List<String> defaultGraphPick(List<KpiObjective> objectives, {int max = 6}) {
-  if (objectives.length <= max) return [for (final o in objectives) o.id];
+/// The lines drawn by default: every objective of the department (client
+/// defaultGraphPick). Given a [max], only that many — "the ones with a figure,
+/// then the others", each in list order.
+List<String> defaultGraphPick(List<KpiObjective> objectives, {int? max}) {
+  if (max == null || objectives.length <= max) return [for (final o in objectives) o.id];
   return [
     for (final o in objectives) if (o.monthsWithData > 0) o.id,
     for (final o in objectives) if (o.monthsWithData == 0) o.id,

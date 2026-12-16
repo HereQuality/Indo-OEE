@@ -76,7 +76,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               label: Text('Lines on the graph · ${lines.length} of ${widget.objectives.length}'),
             ),
           ]),
-          if (widget.objectives.length > 6) Padding(padding: const EdgeInsets.only(top: 4), child: Text('The first 6 objectives with figures draw by themselves — add or remove any here.', style: muted)),
+          if (widget.objectives.length > 1) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Every objective of the department is on the graph — remove any here to compare fewer.', style: muted)),
           if (units.length > 1) Padding(padding: const EdgeInsets.only(top: 2), child: Text('Each line reads in its own unit (${units.map(unitSuffix).join(', ')}); the table under the graph shows the exact figures.', style: muted)),
           const SizedBox(height: 10),
           if (lines.isEmpty)
@@ -92,9 +92,13 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: LayoutBuilder(builder: (context, c) {
-                  // Grouped bars: one bar per objective in each month, thin enough to fit 12 groups.
-                  final rodW = ((c.maxWidth - 44) / 12 / (lines.isEmpty ? 1 : lines.length) * .7).clamp(2.0, 12.0);
-                  return BarChart(
+                  // Grouped bars: one bar per objective in each month. Every objective is
+                  // drawn, so with many of them the chart grows wider than the screen and
+                  // scrolls sideways — each bar keeps a readable width (client .kpi-graph__scroll).
+                  final n = lines.isEmpty ? 1 : lines.length;
+                  final w = c.maxWidth > 44 + 12 * (n * 4.0 + 8) ? c.maxWidth : 44 + 12 * (n * 4.0 + 8);
+                  final rodW = ((w - 44) / 12 / n * .7).clamp(2.0, 12.0);
+                  final chart = BarChart(
                     BarChartData(
                       minY: 0,
                       maxY: maxY <= 0 ? 100 : maxY * 1.1,
@@ -125,6 +129,12 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
                       ],
                     ),
                   );
+                  if (w <= c.maxWidth) return chart;
+                  return SingleChildScrollView(
+                    key: const ValueKey('kpi/graph/scroll'),
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(width: w, height: c.maxHeight, child: chart),
+                  );
                 }),
               ),
             ),
@@ -143,18 +153,12 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(children: [
-              Text('Year', style: muted.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(width: 8),
-              SegmentedButton<String>(
-                key: const ValueKey('kpi/graph/yearBy'),
-                segments: [for (final e in kpiYearBy.entries) ButtonSegment(value: e.key, label: Text(e.value), tooltip: e.key == 'avg' ? 'Average of the filled months' : 'Total of the filled months')],
-                selected: {_yearBy},
-                onSelectionChanged: (v) => setState(() => _yearBy = v.first),
-                showSelectedIcon: false,
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              ),
-            ]),
+            _FiguresHeader(
+              count: lines.length,
+              year: widget.year,
+              yearBy: _yearBy,
+              onYearBy: (v) => setState(() => _yearBy = v),
+            ),
             const SizedBox(height: 6),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -196,6 +200,98 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
 }
 
 /// One objective's twelve months in its own colour, with its target as a dashed line.
+/// The highlighted band over the "Figures by month" table (client
+/// KpiGraphPanel.jsx .kpi-figs__header): an icon, a bold title, a short line
+/// under it, and the Year figure switch (Total / Avg). On a narrow phone the
+/// switch drops under the title.
+class _FiguresHeader extends StatelessWidget {
+  const _FiguresHeader({required this.count, required this.year, required this.yearBy, required this.onYearBy});
+  final int count;
+  final int year;
+  final String yearBy;
+  final ValueChanged<String> onYearBy;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const accent = [Color(0xFF3B82F6), Color(0xFF6366F1)];
+    final title = Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: accent, begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: [BoxShadow(color: const Color(0xFF4F46E5).withValues(alpha: .28), blurRadius: 8, offset: const Offset(0, 3))],
+        ),
+        child: const Icon(Icons.table_chart_outlined, color: Colors.white, size: 19),
+      ),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('Figures by month', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: dark ? const Color(0xFFF3F4F6) : const Color(0xFF1E2A4A))),
+          const SizedBox(height: 1),
+          Text('$count objective${count == 1 ? '' : 's'} on the graph · $year', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: dark ? const Color(0xFFA1A7B8) : const Color(0xFF5B6B99))),
+        ]),
+      ),
+    ]);
+    final yearSwitch = Container(
+      padding: const EdgeInsets.fromLTRB(12, 3, 3, 3),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1C1C21) : Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: dark ? const Color(0xFF3A3A40) : const Color(0xFFD3DBF1)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text('YEAR FIGURE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .6, color: dark ? const Color(0xFFA1A7B8) : const Color(0xFF5B6B99))),
+        const SizedBox(width: 8),
+        SegmentedButton<String>(
+          key: const ValueKey('kpi/graph/yearBy'),
+          segments: [for (final e in kpiYearBy.entries) ButtonSegment(value: e.key, label: Text(e.value), tooltip: e.key == 'avg' ? 'Average of the filled months' : 'Total of the filled months')],
+          selected: {yearBy},
+          onSelectionChanged: (v) => onYearBy(v.first),
+          showSelectedIcon: false,
+          style: ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            textStyle: const WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            side: const WidgetStatePropertyAll(BorderSide.none),
+            backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? AppColors.brand500 : (dark ? const Color(0xFF2A2A31) : const Color(0xFFEEF2FB))),
+            foregroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? Colors.white : (dark ? const Color(0xFFC7CBE0) : const Color(0xFF46557F))),
+          ),
+        ),
+      ]),
+    );
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(colors: dark ? const [Color(0xFF262A40), Color(0xFF1F1F24)] : const [Color(0xFFE8EEFF), Color(0xFFF8FAFF)]),
+        border: Border.all(color: dark ? const Color(0xFF3A3F5C) : const Color(0xFFC9D5F5)),
+      ),
+      child: Stack(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(17, 10, 10, 10),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [title, yearSwitch],
+          ),
+        ),
+        const Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 5,
+          child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: accent, begin: Alignment.topCenter, end: Alignment.bottomCenter))),
+        ),
+      ]),
+    );
+  }
+}
+
 class _SmallGraph extends StatelessWidget {
   const _SmallGraph({required this.objective, required this.color, required this.year, this.yearBy = 'total'});
   final KpiObjective objective;
