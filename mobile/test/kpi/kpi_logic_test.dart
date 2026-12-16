@@ -103,6 +103,7 @@ void main() {
     expect(r.problem, 'Type the objective');
     r.objective = '5S';
     expect(r.problem, startsWith('Pick the MOU')); // MOU starts empty and must be picked
+    expect(r.problem, contains('Custom'));
     r.unit = '%';
     r.rollup = defaultRollup(r.unit); // what tapping a MOU chip does in the form
     expect(r.problem, startsWith('Type the Target')); // Target is compulsory too
@@ -113,7 +114,7 @@ void main() {
     expect(r.problem, 'Target: a Yes/No figure is 1 (Yes) or 0 (No)');
     r.target = '1';
     expect(r.toBody(), {
-      'objective': '5S', 'source': 'manual', 'unit': 'Yes/No', 'direction': 'up', 'rollup': 'avg', 'processes': <String>[], 'okQtyUom': 'Yes/No',
+      'kpi': '', 'objective': '5S', 'source': 'manual', 'unit': 'Yes/No', 'direction': 'up', 'rollup': 'avg', 'processes': <String>[], 'okQtyUom': 'Yes/No',
       'target': {'value': '1', 'uom': 'Yes/No'}, 'baseline': {'value': '', 'uom': 'Yes/No'}, 'targetPeriod': 'Monthly', 'owner': '', 'remarks': '',
     });
     final e = ObjectiveDraft(objective: 'CNC output', source: 'entries');
@@ -218,5 +219,79 @@ void main() {
     final yearly = KpiObjective.from({'_id': 'y', 'objective': 'Sales', 'source': 'manual', 'unit': 'Rs', 'targetPeriod': 'Yearly', 'owner': 'Ravi', 'months': const []});
     expect(sheetExtraRows([_manual(), yearly]).map((r) => r.key), ['period', 'owner']);
     expect(sheetExtraRowsAll.first.text(_manual()), 'For each month');
+  });
+
+  test('the KPI comes first, its objectives under it', () {
+    KpiObjective o(String id, String kpi, String name) => KpiObjective.from({'_id': id, 'kpi': kpi, 'objective': name, 'year': 2026, 'source': 'manual', 'unit': 'Nos.', 'months': []});
+    final a = o('1', 'On-Time Procurement', 'To reduce delay days');
+    final b = o('2', 'Supplier Rating Score', 'To rate suppliers on time');
+    final c = o('3', ' on-time procurement ', 'To reduce pending WO');
+    final old = o('4', '', '5S');
+    final groups = kpiGroups([a, b, old, c]);
+    expect(groups.map((g) => g.kpi).toList(), ['On-Time Procurement', 'Supplier Rating Score', '']);
+    expect(groups.first.objectives.map((x) => x.id).toList(), ['1', '3']);
+    expect(kpiTitle(a), 'On-Time Procurement');
+    expect(kpiTitle(old), '5S');
+    final d = ObjectiveDraft(kpi: ' PO Compliance ', objective: 'To reduce overdue PO', unit: 'Nos.', target: '2');
+    expect(d.toBody()['kpi'], 'PO Compliance');
+    expect(draftsProblem([ObjectiveDraft(objective: 'x', unit: 'Nos.', target: '1')], needKpi: true)?.$2, 'Type the KPI');
+    expect(draftsProblem([ObjectiveDraft(objective: 'x', unit: 'Nos.', target: '1')]), isNull);
+  });
+
+  test('a custom MOU: Custom is picked, the unit is typed (up to 20), the year adds up as a sum', () {
+    final r = ObjectiveDraft(kpi: 'Scrap', objective: 'To reduce scrap', target: '10');
+    r.pickMou(null);
+    expect(r.isCustomMou, isTrue);
+    expect(r.problem, startsWith('Type the MOU'));
+    r.typeMou(' Kg ');
+    expect(r.problem, isNull);
+    expect(r.rollup, 'sum');
+    expect(r.toBody()['unit'], 'Kg');
+    expect((r.toBody()['target'] as Map)['uom'], 'Kg');
+    r.typeMou('x' * 30);
+    expect(r.unit.length, customMouMax);
+    r.pickMou('%');
+    expect(r.isCustomMou, isFalse);
+    expect(r.rollup, 'avg');
+    // An objective saved with a custom unit opens with Custom picked.
+    expect(ObjectiveDraft(unit: 'Hours').isCustomMou, isTrue);
+    expect(stdMous, ['%', 'Nos.', 'Ratio', 'Rs', 'Days', 'Yes/No']);
+  });
+
+  test('a range of months: only those months count, the way the server counts the year', () {
+    Map<String, dynamic> m(int month, num? v, [num? pct]) => {'month': month, 'value': v, 'okQty': v ?? 0, 'pctOfTarget': pct};
+    final rs = KpiObjective.from({'_id': 'r', 'objective': 'x', 'department': 'd', 'year': 2026, 'source': 'manual', 'unit': 'Rs', 'rollup': 'sum', 'target': {'value': 100, 'uom': 'Rs'}, 'targetPeriod': 'Monthly', 'months': [m(1, 10, 10), m(2, 20, 20), m(3, 30, 30), m(4, 50, 50), m(5, 70, 70), m(6, null), m(7, 90, 90)]});
+    expect(rangeLabel(4, 6), 'Apr – Jun');
+    expect(rangeLabel(4, 4), 'Apr');
+    final r = rangeSummary(rs, 4, 6);
+    expect(r.value, 120);
+    expect(r.pct, 60);
+    expect(r.status, 'Behind');
+    expect(rangeText(rs, 8, 12), '—');
+    final pct = KpiObjective.from({'_id': 'p', 'objective': 'y', 'department': 'd', 'year': 2026, 'source': 'manual', 'unit': '%', 'rollup': 'avg', 'direction': 'down', 'target': {'value': 80, 'uom': '%'}, 'targetPeriod': 'Yearly', 'months': [m(1, 50), m(2, 60), m(3, 70)]});
+    expect(rangeSummary(pct, 1, 3).value, 60);
+    expect(rangeSummary(pct, 1, 3).pct, 100);
+    final ent = KpiObjective.from({'_id': 'e', 'objective': 'CNC', 'department': 'd', 'year': 2026, 'target': {'value': 1000, 'uom': 'Qty'}, 'targetPeriod': 'Yearly', 'months': [m(1, 100), m(2, 300), m(3, 200)]});
+    expect(rangeSummary(ent, 2, 3).value, 500);
+    expect(rangeSummary(ent, 2, 3).pct, 50);
+  });
+
+  test("the graph page's Year button: Total or Avg of the filled months, for every objective", () {
+    KpiObjective o(String unit, List<num?> vals, {String rollup = 'sum'}) => KpiObjective.from({
+          '_id': unit, 'objective': unit, 'source': 'manual', 'unit': unit, 'rollup': rollup,
+          'months': [for (var i = 0; i < vals.length; i++) {'month': i + 1, 'value': vals[i]}],
+        });
+    final pay = o('Rs', [4, 7, null]);
+    final pei = o('%', [7, 8], rollup: 'avg');
+    expect(yearBy(pay, 'total'), 11);
+    expect(yearBy(pay, 'avg'), 5.5);
+    expect(yearBy(pei, 'total'), 15); // the button wins over the objective's own rollup
+    expect(yearBy(pei, 'avg'), 7.5);
+    expect(yearBy(o('%', [null]), 'avg'), isNull);
+    expect(yearByText(pei, 'avg'), fmtValue(7.5, '%'));
+    expect(yearByText(o('Nos.', []), 'total'), '—');
+    final yn = o('Yes/No', [1, 0, 1, 1]);
+    expect(yearByText(yn, 'total'), '3 Yes');
+    expect(yearByText(yn, 'avg'), '${fmtValue(75, '%')} Yes');
   });
 }

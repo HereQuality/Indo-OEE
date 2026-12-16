@@ -113,6 +113,31 @@ export const measureText = (m) => {
 /** Short label shown beside every figure of a column: the unit the objective was given. */
 export const unitLabel = (unit) => (unit === "Rs" ? "₹" : unit || "");
 
+// The KPI comes first ("Attendance Accuracy"), the objective under it ("To
+// increase the attendance accuracy"). An older objective with no KPI shows its
+// objective alone.
+export const kpiTitle = (o) => String(o?.kpi || "").trim() || o?.objective || "";
+export const kpiSub = (o) => {
+  const kpi = String(o?.kpi || "").trim();
+  const obj = String(o?.objective || "").trim();
+  return kpi && obj && kpi.toLowerCase() !== obj.toLowerCase() ? obj : "";
+};
+
+// Objectives under their KPI, like the company's sheet (one KPI — "PO
+// Compliance" — over several objectives). Groups keep the order the KPI first
+// appears in; an objective with no KPI is a group of its own (kpi "").
+export const kpiGroups = (objectives) => {
+  const order = [];
+  const byKey = new Map();
+  (objectives || []).forEach((o) => {
+    const kpi = String(o?.kpi || "").trim();
+    const key = kpi ? `k:${kpi.toLowerCase()}` : `o:${o?._id ?? order.length}`;
+    if (!byKey.has(key)) { byKey.set(key, { kpi, objectives: [] }); order.push(key); }
+    byKey.get(key).objectives.push(o);
+  });
+  return order.map((k) => byKey.get(k));
+};
+
 export const unitOf = (o) => (o?.source === "manual" ? o.unit || "Nos." : o?.okQtyUom === "%" ? "%" : "Qty");
 
 // "Target ≥ 95%" / "Target ≤ 2" / "No target" — the objective's target, the right way round.

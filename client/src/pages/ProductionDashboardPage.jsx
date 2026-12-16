@@ -1,11 +1,16 @@
-import React from "react";
-import { useSearchParams } from "react-router-dom";
+import React, { useContext } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import { Container } from "reactstrap";
 import ProcessOverview from "../Components/ProcessDashboard/ProcessOverview";
 import ProcessDashboard from "../Components/ProcessDashboard/ProcessDashboard";
 import { useMachines } from "../hooks/useMachines";
 import { useProcesses } from "../hooks/useProcesses";
 import { useProcessAccess } from "../utils/processAccess";
+import { MenuContext } from "../context/MenuContext";
+import { toRolePath } from "../utils/roleUrl";
+import Kpi from "./Kpi";
+
+const KPI_PAGE = "/hqepl/production/kpi";
 
 /**
  * Production Dashboard.
@@ -29,6 +34,12 @@ const ProductionDashboardPage = () => {
   const { data: machines = [] } = useMachines();
   const { data: allProcesses = [], isLoading } = useProcesses();
   const { canView, ready } = useProcessAccess();
+  // KPI: the KPI page's graphs, for whoever can View the KPI page (the server
+  // refuses the figures to anyone else).
+  const { roleSlug } = useParams();
+  const { isAdmin, findMenuIdByUrl, getPermissionsForMenu } = useContext(MenuContext) || {};
+  const kpiMenu = roleSlug ? findMenuIdByUrl?.(toRolePath(KPI_PAGE, roleSlug)) : null;
+  const canSeeKpi = Boolean(isAdmin || (kpiMenu && getPermissionsForMenu?.(kpiMenu)?.view));
 
   const processes = allProcesses.filter(canView);
   // Someone who can't view every process sees only their processes' machines —
@@ -38,14 +49,17 @@ const ProductionDashboardPage = () => {
   const shownMachines = limited ? machines.filter((m) => shownIds.has(String(m.process?._id ?? m.process ?? ""))) : machines;
 
   const process = selected && selected !== "all" ? processes.find((p) => p._id === selected) : null;
+  const showKpi = selected === "kpi" && canSeeKpi;
   const showDashboard = (selected === "all" && shownMachines.length > 0) || !!process;
 
-  document.title = `${process ? `${process.processName} Dashboard` : "Production Dashboard"} | ${window.localStorage.getItem("companyName") || import.meta.env.VITE_APP_NAME}`;
+  document.title = `${showKpi ? "KPI graphs" : process ? `${process.processName} Dashboard` : "Production Dashboard"} | ${window.localStorage.getItem("companyName") || import.meta.env.VITE_APP_NAME}`;
 
   return (
     <div className="page-content">
       <Container fluid>
-        {showDashboard ? (
+        {showKpi ? (
+          <Kpi graphOnly onBack={() => setParams({})} />
+        ) : showDashboard ? (
           <ProcessDashboard
             key={selected}
             process={process}
@@ -62,6 +76,7 @@ const ProductionDashboardPage = () => {
             limited={limited}
             loading={isLoading || !ready}
             onOpen={(id) => setParams({ process: id })}
+            showKpi={canSeeKpi}
           />
         )}
       </Container>

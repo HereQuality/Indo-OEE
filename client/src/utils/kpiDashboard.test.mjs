@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, kpiReport, sheetRows, statusCounts, sheetExtraRows, yearHow, yearText } from "./kpiDashboard.js";
-import { chartKindOf, fmtValue, mouProblem, targetText, typedOk, unitOf } from "./kpi.js";
+import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, kpiReport, sheetRows, statusCounts, sheetExtraRows, yearHow, yearText, rangeLabel, rangeSummary, rangeText, yearBy, yearByText } from "./kpiDashboard.js";
+import { chartKindOf, fmtValue, kpiGroups, kpiSub, kpiTitle, mouProblem, targetText, typedOk, unitOf } from "./kpi.js";
 
 const months = (values, statuses = []) => values.map((v, i) => ({ month: i + 1, value: v, okQty: v ?? 0, status: statuses[i] || null, pctOfTarget: null, source: v === null ? null : "manual" }));
 const manual = { _id: "a", objective: "5S", source: "manual", unit: "%", direction: "up", rollup: "avg", department: { _id: "d1", departmentName: "HR" }, target: { value: 80, uom: "%" }, months: months([70, 85, null, null, null, null, null, null, null, null, null, null], ["Near", "On track"]), yearValue: 77.5, yearPct: 96.9, yearStatus: "Near", monthsWithData: 2 };
@@ -162,4 +162,57 @@ test("the 12-month table adds Target is / Baseline / Owner / Remarks rows only w
   assert.deepEqual(rows.map((r) => r.key), ["period", "baseline", "owner"]);
   assert.equal(rows[0].text({ targetPeriod: "Monthly" }), "For each month");
   assert.equal(rows[2].text({ owner: "" }), "");
+});
+
+test("the KPI comes first, its objectives under it", () => {
+  const a = { _id: "1", kpi: "On-Time Procurement", objective: "To reduce delay days" };
+  const b = { _id: "2", kpi: "Supplier Rating Score", objective: "To rate suppliers on time" };
+  const c = { _id: "3", kpi: " on-time procurement ", objective: "To reduce pending WO" };
+  const old = { _id: "4", objective: "5S" };
+  const groups = kpiGroups([a, b, old, c]);
+  assert.deepEqual(groups.map((g) => g.kpi), ["On-Time Procurement", "Supplier Rating Score", ""]);
+  assert.deepEqual(groups[0].objectives.map((o) => o._id), ["1", "3"]);
+  assert.equal(kpiTitle(a), "On-Time Procurement");
+  assert.equal(kpiSub(a), "To reduce delay days");
+  assert.equal(kpiTitle(old), "5S");
+  assert.equal(kpiSub(old), "");
+  assert.equal(kpiSub({ kpi: "5S", objective: "5s" }), "");
+});
+
+test("a range of months: only those months count, the way the server counts the year", () => {
+  const months = (vals, pcts = []) => vals.map((v, i) => ({ month: i + 1, value: v, pctOfTarget: pcts[i] ?? null }));
+  // Rs, summed, Monthly target 100: Apr–Jun = 50 + 70 + (blank) = 120; achievement = average of the months' %.
+  const rs = { source: "manual", unit: "Rs", rollup: "sum", direction: "up", targetPeriod: "Monthly", target: { value: 100 }, months: months([10, 20, 30, 50, 70, null, 90, null, null, null, null, null], [10, 20, 30, 50, 70, null, 90]) };
+  assert.equal(rangeLabel(4, 6), "Apr – Jun");
+  assert.equal(rangeLabel(4, 4), "Apr");
+  assert.deepEqual(rangeSummary(rs, 4, 6), { value: 120, pct: 60, status: "Behind", filled: 2 });
+  assert.equal(rangeText(rs, 4, 6), "₹ 120");
+  assert.equal(rangeText(rs, 8, 12), "—");
+  // %, averaged, Yearly target 80, lower is better: Jan–Mar average 60 ≤ 80 → 100%.
+  const pct = { source: "manual", unit: "%", rollup: "avg", direction: "down", targetPeriod: "Yearly", target: { value: 80 }, months: months([50, 60, 70]) };
+  assert.equal(rangeSummary(pct, 1, 3).value, 60);
+  assert.equal(rangeSummary(pct, 1, 3).pct, 100);
+  // Entries, Yearly Qty target 1000: OK Qty of Feb–Mar = 300 + 200 → 50%.
+  const ent = { source: "entries", targetPeriod: "Yearly", target: { value: 1000, uom: "Qty" }, months: [{ month: 1, value: 100, okQty: 100 }, { month: 2, value: 300, okQty: 300 }, { month: 3, value: 200, okQty: 200 }] };
+  assert.equal(rangeSummary(ent, 2, 3).value, 500);
+  assert.equal(rangeSummary(ent, 2, 3).pct, 50);
+});
+
+test("the graph page's Year button: Total or Avg of the filled months, for every objective", () => {
+  const m = (month, value) => ({ month, value });
+  const pay = { source: "manual", unit: "Rs", rollup: "sum", months: [m(1, 4), m(2, 7), m(3, null)] };
+  const pei = { source: "manual", unit: "%", rollup: "avg", months: [m(1, 7), m(2, 8)] };
+  assert.equal(yearBy(pay, "total"), 11);
+  assert.equal(yearBy(pay, "avg"), 5.5);
+  assert.equal(yearBy(pei, "total"), 15); // the button wins over the objective's own rollup
+  assert.equal(yearBy(pei, "avg"), 7.5);
+  assert.equal(yearBy({ source: "manual", unit: "%", months: [m(1, null)] }, "avg"), null);
+  assert.equal(yearByText(pei, "avg"), "7.5%");
+  assert.equal(yearByText({ source: "manual", unit: "Nos.", months: [] }, "total"), "—");
+  const yn = { source: "manual", unit: "Yes/No", months: [m(1, 1), m(2, 0), m(3, 1), m(4, 1)] };
+  assert.equal(yearByText(yn, "total"), "3 Yes");
+  assert.equal(yearByText(yn, "avg"), "75.0% Yes");
+  // An entries objective shown in % adds its months' Quality %.
+  const q = { source: "entries", okQtyUom: "%", months: [{ month: 1, value: 90, qualityPct: 98 }, { month: 2, value: 80, qualityPct: 96 }] };
+  assert.equal(yearBy(q, "avg"), 97);
 });

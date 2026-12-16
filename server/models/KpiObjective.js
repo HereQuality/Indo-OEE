@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { UNITS, DIRECTIONS, ROLLUPS } = require("../utils/kpiStandard");
+const { UNITS, DIRECTIONS, ROLLUPS, isUnit } = require("../utils/kpiStandard");
 
 /**
  * models/KpiObjective.js
@@ -16,23 +16,29 @@ const { UNITS, DIRECTIONS, ROLLUPS } = require("../utils/kpiStandard");
  * Baseline and Target are set once per objective, each in the objective's unit.
  */
 const UOMS = UNITS;
+// A standard unit or a custom one typed on the form (utils/kpiStandard.js cleanUnit).
+const unitField = { type: String, default: "Qty", validate: { validator: isUnit, message: (p) => `"${p.value}" is not a unit — up to 20 letters, numbers or % . / ( ) ₹` } };
 const TARGET_PERIODS = ["Monthly", "Yearly"];
 const SOURCES = ["entries", "manual"];
 
 const measure = {
   value: { type: Number, min: [0, "Value cannot be negative"], default: null },
-  uom: { type: String, enum: UOMS, default: "Qty" },
+  uom: unitField,
 };
 
 const KpiObjectiveSchema = new mongoose.Schema(
   {
     department: { type: mongoose.Schema.Types.ObjectId, ref: "Department", required: [true, "Department is required"] },
     objective: { type: String, required: [true, "Objective is required"], trim: true, maxlength: 200 },
+    // The KPI — the short measure the sheet's column shows first ("Attendance
+    // Accuracy"), with the objective ("To increase the attendance accuracy")
+    // under it. Older objectives may have none: the objective is shown alone.
+    kpi: { type: String, trim: true, maxlength: 200, default: "" },
     year: { type: Number, required: true, min: 2000, max: 2100 },
     // Where the monthly figure comes from (see above).
     source: { type: String, enum: SOURCES, default: "entries" },
     // Manual: the figure's unit, which way is good, and how the year adds up.
-    unit: { type: String, enum: UOMS, default: "Qty" },
+    unit: unitField,
     direction: { type: String, enum: DIRECTIONS, default: "up" },
     rollup: { type: String, enum: ROLLUPS, default: "sum" },
     // Manual: the typed figures, one per month (a month not here is blank).
@@ -42,7 +48,7 @@ const KpiObjectiveSchema = new mongoose.Schema(
     baseline: measure,
     target: measure,
     // How the OK Qty column reads: the count itself, or as a % of Target.
-    okQtyUom: { type: String, enum: UOMS, default: "Qty" },
+    okQtyUom: unitField,
     // A Monthly target is compared with each month's figure; a Yearly target
     // with the year so far — the KPI page's Achievement column.
     targetPeriod: { type: String, enum: TARGET_PERIODS, default: "Monthly" },

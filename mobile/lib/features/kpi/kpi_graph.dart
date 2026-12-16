@@ -36,6 +36,10 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
     }
   }
 
+  /// The one Year button: 'total' or 'avg' of the filled months, for every line (kept while the app runs).
+  static String _yearBy = 'total';
+  String get _yearLabel => _yearBy == 'avg' ? 'Year average' : 'Year total';
+
   List<KpiObjective> get _lines => [for (final o in widget.objectives) if (_picked.contains(o.id)) o];
 
   Future<void> _pick() async {
@@ -139,6 +143,19 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               ),
             ),
             const SizedBox(height: 12),
+            Row(children: [
+              Text('Year', style: muted.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              SegmentedButton<String>(
+                key: const ValueKey('kpi/graph/yearBy'),
+                segments: [for (final e in kpiYearBy.entries) ButtonSegment(value: e.key, label: Text(e.value), tooltip: e.key == 'avg' ? 'Average of the filled months' : 'Total of the filled months')],
+                selected: {_yearBy},
+                onSelectionChanged: (v) => setState(() => _yearBy = v.first),
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              ),
+            ]),
+            const SizedBox(height: 6),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(
@@ -147,7 +164,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
                 dataRowMaxHeight: 36,
                 columnSpacing: 18,
                 headingTextStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                columns: [const DataColumn(label: Text('Month')), for (final o in lines) DataColumn(label: Text(o.objective), numeric: true, tooltip: graphLineName(o))],
+                columns: [const DataColumn(label: Text('Month')), for (final o in lines) DataColumn(label: Text(kpiTitle(o)), numeric: true, tooltip: graphLineName(o))],
                 rows: [
                   for (var m = 0; m < 12; m++)
                     DataRow(color: m + 1 == widget.month ? WidgetStatePropertyAll(AppColors.brand600.withValues(alpha: .06)) : null, cells: [
@@ -155,12 +172,8 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
                       for (final o in lines) DataCell(Text(o.months.length > m && o.figure(o.months[m]) != null ? fmtValue(o.figure(o.months[m]), unitOf(o)) : '—')),
                     ]),
                   DataRow(color: WidgetStatePropertyAll(s.surfaceContainerHighest.withValues(alpha: .5)), cells: [
-                    const DataCell(Text('Year', style: TextStyle(fontWeight: FontWeight.w700))),
-                    for (final o in lines) DataCell(Text(o.yearValue == null ? '—' : yearText(o), style: const TextStyle(fontWeight: FontWeight.w700))),
-                  ]),
-                  DataRow(color: WidgetStatePropertyAll(s.surfaceContainerHighest.withValues(alpha: .5)), cells: [
-                    const DataCell(Text('Counted as', style: TextStyle(fontWeight: FontWeight.w700))),
-                    for (final o in lines) DataCell(Text(yearHow(o), style: TextStyle(fontSize: 12, color: s.onSurfaceVariant))),
+                    DataCell(Text(_yearLabel, style: const TextStyle(fontWeight: FontWeight.w700))),
+                    for (final o in lines) DataCell(Text(yearByText(o, _yearBy), style: const TextStyle(fontWeight: FontWeight.w700))),
                   ]),
                 ],
               ),
@@ -172,7 +185,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 640 ? 2 : 1;
               final w = (c.maxWidth - (cols - 1) * 10) / cols;
               return Wrap(spacing: 10, runSpacing: 10, children: [
-                for (var i = 0; i < lines.length; i++) SizedBox(width: w, child: _SmallGraph(objective: lines[i], color: kpiLineColors[i % kpiLineColors.length], year: widget.year)),
+                for (var i = 0; i < lines.length; i++) SizedBox(width: w, child: _SmallGraph(objective: lines[i], color: kpiLineColors[i % kpiLineColors.length], year: widget.year, yearBy: _yearBy)),
               ]);
             }),
           ],
@@ -184,8 +197,9 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
 
 /// One objective's twelve months in its own colour, with its target as a dashed line.
 class _SmallGraph extends StatelessWidget {
-  const _SmallGraph({required this.objective, required this.color, required this.year});
+  const _SmallGraph({required this.objective, required this.color, required this.year, this.yearBy = 'total'});
   final KpiObjective objective;
+  final String yearBy;
   final Color color;
   final int year;
 
@@ -209,13 +223,13 @@ class _SmallGraph extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 4, right: 6), child: Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle))),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(o.objective, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(kpiTitle(o), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
               Text('${o.departmentName.isEmpty ? '' : '${o.departmentName} · '}${targetText(o)}', style: muted, maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
           const SizedBox(width: 8),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('Year ${o.yearValue == null ? '—' : yearText(o)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            Text('${yearBy == 'avg' ? 'Year average' : 'Year total'} ${yearByText(o, yearBy)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
             if (o.yearPct != null)
               Row(mainAxisSize: MainAxisSize.min, children: [Text(fmtPct(o.yearPct), style: muted), const SizedBox(width: 4), StatusPill(o.yearStatus)])
             else

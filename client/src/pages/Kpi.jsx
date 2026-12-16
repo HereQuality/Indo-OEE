@@ -1,17 +1,16 @@
 import indoMark from "../assets/indo-mark.png";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Building2, CopyPlus, LineChart, Pencil, Plus, Table2, Trash2 } from "lucide-react";
+import { ArrowLeft, Building2, CopyPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { Container, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader } from "reactstrap";
 import KpiGraphPanel from "../Components/Kpi/KpiGraphPanel";
 import KpiSheet from "../Components/Kpi/KpiSheet";
 import AddObjectivesModal from "../Components/Kpi/AddObjectivesModal";
 import useDragScroll from "../Components/Kpi/useDragScroll";
 import KpiAccessModal from "../Components/Kpi/KpiAccessModal";
-import { DatePicker, HowItWorks, PeriodPicker } from "../Components/Kpi/kpiBits";
+import { DatePicker, PeriodPicker } from "../Components/Kpi/kpiBits";
 import { useAlert } from "../context/AlertContext";
 import { MenuContext } from "../context/MenuContext";
-import { useProcesses } from "../hooks/useProcesses";
 import { applyKpiCarry, hideKpiDepartment, getKpiCarryPlan, getKpiObjectives, saveKpiMonthly } from "../api/kpi.api";
 import { createDepartment } from "../api/departments.api";
 import { useInvalidateDepartments } from "../hooks/useDepartments";
@@ -30,26 +29,16 @@ import { cellKey, cellProblem, cellValue, dirtyCells, groupByDepartment, serverC
  *              the OK Qty summed from the data entries (an entries objective)
  *   Graph      a line per objective (up to six by themselves; pick any others)
  */
-const HELP = [
-  "The department buttons at the top switch department; each shows its objectives, and a red number when some are Behind (hover for on track / near / behind). The page, view and month stay in the address, so Refresh or Back keeps them.",
-  "Copy from last year (shown when last year has objectives this year doesn't): copies them with their unit, target, baseline, owner and remarks — never last year's figures. Super Admin can copy every department at once. Objectives already there are left alone.",
-  "Add Objective: pick the department first, then type one objective or many (Add another) and save them together. Say where the figure comes from — typed each month (a %, Nos., Ratio, ₹, Days or Yes/No) or the OK Qty of ticked processes — which way is better, and the Target.",
-  "Sheet: a row per month, a column per objective — the KPI sheet's layout. Each column's header shows its Target, the Year total (or average) and the Achievement. Type a month's figure in its box; the Save bar sends every change together. Each MOU has its rule: % is 0–100, Qty and Nos. whole numbers, Rs and Ratio up to 2 decimals, Days up to 366. The Date button picks the month and year. An entries objective's months are summed from the data entries and can't be typed.",
-  "Achievement: higher is better → Figure ÷ Target; lower is better → on track at or under the target, else Target ÷ Figure. On track from 100%, Near from 80%, Behind below. A % or Ratio averages over the year; a count or amount adds up.",
-  "Delete (the bin on a department button, or on an objective) asks first, then takes it off your own KPI page only — every other login still sees it, and nothing is erased.",
-  "Graph: up to six objectives draw by themselves (the first with figures); the Lines on the graph box adds or removes any. Each line reads in its own unit; the table under it has the exact figures.",
-  "Download Excel is on each list, never at the top: a department's sheet card downloads that department (a row per month, a column per objective); the Graph downloads the lines shown, and as PDF too.",
-];
 
-const VIEWS = [
-  { key: "sheet", label: "Sheet", icon: Table2 },
-  { key: "graph", label: "Graph", icon: LineChart },
-];
 
-const Kpi = () => {
+// graphOnly: the Graph, opened from Dashboard › KPI — the same departments,
+// Date and graph, read only (no Sheet, no adding or changing); onBack returns
+// to the Dashboard. The KPI page itself is the Sheet.
+const READ_ONLY = { view: true, create: false, edit: false, delete: false };
+const Kpi = ({ graphOnly = false, onBack }) => {
   const toast = useAlert();
-  const { currentPagePermissions = { view: true, create: true, edit: true, delete: true } } = useContext(MenuContext) || {};
-  const { data: processes = [] } = useProcesses();
+  const { currentPagePermissions: pagePermissions = { view: true, create: true, edit: true, delete: true } } = useContext(MenuContext) || {};
+  const currentPagePermissions = graphOnly ? READ_ONLY : pagePermissions;
   useDragScroll(".kpi-page");
   // The sticky department header sits flush with the top of the scrolling area:
   // pull it up by that area's own top padding (it changes with the window size).
@@ -77,8 +66,7 @@ const Kpi = () => {
     return next;
   }, { replace }), [setSearchParams]);
   const setDepartmentId = useCallback((id, replace = false) => setParams({ department: id || "" }, replace), [setParams]);
-  const view = VIEWS.some((v) => v.key === searchParams.get("view")) ? searchParams.get("view") : "sheet";
-  const setView = useCallback((v) => setParams({ view: v === "sheet" ? "" : v }), [setParams]);
+  const view = graphOnly ? "graph" : "sheet";
   // Departments opened by hand while "All departments" is listed (each starts closed so the page stays short).
   const [openDepts, setOpenDepts] = useState(() => new Set());
   const toggleDept = useCallback((d) => setOpenDepts((prev) => { const next = new Set(prev); const id = String(d._id); if (next.has(id)) next.delete(id); else next.add(id); return next; }), []);
@@ -86,7 +74,11 @@ const Kpi = () => {
   // column is that month's, typed straight in and saved by itself.
   const urlMonth = Number(searchParams.get("month"));
   const month = Number.isInteger(urlMonth) && urlMonth >= 1 && urlMonth <= 12 ? urlMonth : thisMonth();
-  const setMonth = useCallback((m) => setParams({ month: m === thisMonth() ? "" : m }, true), [setParams]);
+  const setMonth = useCallback((m) => setParams({ month: m === thisMonth() ? "" : m, to: "" }, true), [setParams]);
+  // Date › Range: the sheet shows months month..toMonth (one year) and their total.
+  const urlTo = Number(searchParams.get("to"));
+  const toMonth = Number.isInteger(urlTo) && urlTo > month && urlTo <= 12 ? urlTo : month;
+  const setRange = useCallback((from, to) => setParams({ month: from, to: to > from ? to : "" }, true), [setParams]);
   const [fill, setFill] = useState({}); // { "<id>:<month>": text } being typed on the Dashboard
   const [fillState, setFillState] = useState({}); // { key: "saving" | "saved" | "<error text>" }
   const fillTimers = useRef({});
@@ -127,6 +119,7 @@ const Kpi = () => {
   const mayChange = (id) => !data.editableDepartmentIds || data.editableDepartmentIds.map(String).includes(String(id));
   const editableDepartments = data.departments.filter((d) => mayChange(d._id));
   const editHere = department ? mayChange(department._id) : editableDepartments.length > 0;
+  const canAddDept = !graphOnly && Boolean(data.canAddAnyDepartment);
   const can = { create: currentPagePermissions.create && editHere, edit: currentPagePermissions.edit && editHere, delete: currentPagePermissions.delete && editHere };
   // A department id in the URL that isn't ours any more (deleted, no access) falls back to the cards.
   useEffect(() => { if (!loading && !departmentId && data.departments.length) setDepartmentId(String(data.departments[0]._id), true); }, [loading, departmentId, data.departments, setDepartmentId]);
@@ -214,6 +207,13 @@ const Kpi = () => {
       setYearRaw(y);
     }
     setMonth(m);
+  };
+  const pickRange = (y, from, to) => {
+    if (y !== year) {
+      if (dirty.length && !window.confirm(`${dirty.length} figure${dirty.length === 1 ? " is" : "s are"} typed on the Sheet but not saved. Change the year and lose ${dirty.length === 1 ? "it" : "them"}?`)) return;
+      setYearRaw(y);
+    }
+    setRange(from, to);
   };
 
   // Back on this tab after a while: fetch again, so figures typed by others show
@@ -309,7 +309,7 @@ const Kpi = () => {
 
   const addButtons = (
     <>
-      {data.canAddAnyDepartment && (
+      {canAddDept && (
         <button type="button" className="btn btn-success btn-sm d-inline-flex align-items-center gap-1" onClick={() => setNewDeptOpen(true)} title="Make a new department — it is saved in Operator Management › Department and picked here at once" data-testid="kpi-add-department">
           <Building2 size={16} /> Add Department
         </button>
@@ -317,19 +317,13 @@ const Kpi = () => {
     </>
   );
 
+  // The Date: in each sheet's header (before Download Excel); over the graph on the KPI graphs page.
+  const datePicker = <DatePicker compact years={yearOptions(data.objectives.map((o) => o.year))} year={year} month={month} to={toMonth} hasData={monthHasData} onPick={pickDate} onPickRange={pickRange} />;
+
   const actionBar = (
         <div className="d-flex flex-wrap align-items-center gap-2 kpi-hero__actions">
-          {!onFront && <DatePicker compact years={yearOptions(data.objectives.map((o) => o.year))} year={year} month={month} hasData={monthHasData} onPick={pickDate} />}
-          {!onFront && (
-            <div className="btn-group btn-group-sm" role="group" aria-label="View">
-              {VIEWS.map((v) => (
-                <button key={v.key} type="button" className={`btn ${view === v.key ? "btn-primary" : "btn-outline-primary"} d-inline-flex align-items-center gap-1`} onClick={() => setView(v.key)} aria-pressed={view === v.key} data-testid={`kpi-view-${v.key}`}>
-                  <v.icon size={15} /> {v.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {can.create && (carryHere > 0 || (onFront && data.canAddAnyDepartment && carryAll > 0)) && (
+          {!onFront && view === "graph" && datePicker}
+          {can.create && (carryHere > 0 || (onFront && canAddDept && carryAll > 0)) && (
             <button type="button" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" onClick={() => openCarry(department ? String(department._id) : "all")} title={`Copy ${data.carry.fromYear}'s objectives into ${year} — targets, units and owners kept, no figures`} data-testid="kpi-carry">
               <CopyPlus size={16} /> Copy from {data.carry.fromYear}
             </button>
@@ -348,7 +342,7 @@ const Kpi = () => {
               <em className="kpi-hero__dept-name">{d.departmentName}</em>
             </button>
             {c.Behind > 0 && <i className="kpi-hero__dept-alert" aria-label={`${c.Behind} behind`}>{c.Behind}</i>}
-            {data.canAddAnyDepartment && (
+            {canAddDept && (
               <button type="button" className="kpi-hero__dept-edit" onClick={(e) => { e.stopPropagation(); setAccessDept(d); }} title={`Who can see ${d.departmentName}'s KPI — Super Admin and Full access always see every department`} aria-label={`Who can see ${d.departmentName}'s KPI`} data-testid="kpi-access">
                 <Pencil size={13} />
               </button>
@@ -371,11 +365,14 @@ const Kpi = () => {
         <div className="kpi-hero kpi-hero--dept kpi-hero--sticky mb-3" data-testid="kpi-dept-hero">
           <div className="kpi-hero__avatar" aria-hidden="true"><img src={indoMark} alt="" /></div>
           <div className="min-w-0">
-            <h4 className="mb-0 text-truncate kpi-hero__title">KPI <span className="kpi-hero__title-sub">· {department?.departmentName || "…"}</span></h4>
-            <div className="small kpi-hero__sub">{`${department?.departmentName || "This department"}'s objectives, month by month — the KPI sheet on the page`}</div>
+            <h4 className="mb-0 text-truncate kpi-hero__title">{graphOnly ? "KPI graphs" : "KPI"} <span className="kpi-hero__title-sub">· {department?.departmentName || "…"}</span></h4>
+            <div className="small kpi-hero__sub">{graphOnly ? `${department?.departmentName || "This department"}'s figures from the KPI sheet, month by month` : `${department?.departmentName || "This department"}'s objectives, month by month — the KPI sheet on the page`}</div>
           </div>
-          {department && !editHere && <span className="badge rounded-pill text-bg-light border align-self-center" title="You were picked in Who can see — ask a Super Admin to add you to Who can edit" data-testid="kpi-view-only">View only</span>}
-          <div className="ms-auto d-flex flex-wrap align-items-center gap-2 kpi-hero__top-actions">{addButtons}</div>
+          {department && !editHere && !graphOnly && <span className="badge rounded-pill text-bg-light border align-self-center" title="You were picked in Who can see — ask a Super Admin to add you to Who can edit" data-testid="kpi-view-only">View only</span>}
+          <div className="ms-auto d-flex flex-wrap align-items-center gap-2 kpi-hero__top-actions">
+            {graphOnly && onBack && <button type="button" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" onClick={onBack} data-testid="kpi-graph-back"><ArrowLeft size={15} /> Dashboard</button>}
+            {addButtons}
+          </div>
           {deptPills}
           {actionBar}
         </div>
@@ -383,12 +380,12 @@ const Kpi = () => {
       {onFront && (
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
           <div className="min-w-0">
-            <h4 className="mb-0 text-truncate">KPI</h4>
-            <div className="text-muted small">Department objectives, month by month — click a department to open its KPI sheet</div>
+            <h4 className="mb-0 text-truncate">{graphOnly ? "KPI graphs" : "KPI"}</h4>
+            <div className="text-muted small">{graphOnly ? "The figures typed on the KPI sheet, as graphs — click a department to see its graphs" : "Department objectives, month by month — click a department to open its KPI sheet"}</div>
           </div>
+          {graphOnly && onBack && <button type="button" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" onClick={onBack} data-testid="kpi-graph-back"><ArrowLeft size={15} /> Dashboard</button>}
         </div>
       )}
-      <HowItWorks storageKey="kpi-help" items={HELP} />
 
       {onFront && (
         <>
@@ -398,14 +395,14 @@ const Kpi = () => {
             </div>
             {data.departments.length === 0 ? (
               <div className="kpi-hero__note">
-                {loading ? "Loading…" : data.canAddAnyDepartment ? <>No department yet — click <strong>Add Department</strong> to make one.</> : "No department on your Employee record yet — ask the Super Admin."}
+                {loading ? "Loading…" : canAddDept ? <>No department yet — click <strong>Add Department</strong> to make one.</> : "No department on your Employee record yet — ask the Super Admin."}
               </div>
             ) : (
               <div className="kpi-hero__stats">
                 <div><strong>{data.departments.length}</strong><span>department{data.departments.length === 1 ? "" : "s"}</span></div>
                 <div><strong>{data.objectives.length}</strong><span>objective{data.objectives.length === 1 ? "" : "s"} in {year}</span></div>
                 <div><strong>{data.objectives.reduce((a, o) => a + (o.monthsWithData || 0), 0)}</strong><span>month figures filled</span></div>
-                <div className="kpi-hero__tip">Pick a department to open its objectives</div>
+                <div className="kpi-hero__tip">{graphOnly ? "Pick a department to see its graphs" : "Pick a department to open its objectives"}</div>
               </div>
             )}
             {actionBar}
@@ -423,6 +420,8 @@ const Kpi = () => {
               key={g.department._id}
               year={year}
               month={month}
+              toMonth={toMonth}
+              datePicker={datePicker}
               department={g.department}
               objectives={g.objectives}
               edits={edits}
@@ -460,8 +459,7 @@ const Kpi = () => {
         year={year}
         departments={editableDepartments}
         departmentId={modal.departmentId}
-        canAddAnyDepartment={data.canAddAnyDepartment}
-        processes={processes}
+        canAddAnyDepartment={canAddDept}
         existing={modal.existing}
         onSaved={onSaved}
         onAddDepartment={() => setNewDeptOpen(true)}
@@ -489,7 +487,7 @@ const Kpi = () => {
       <Modal isOpen={carry.open} toggle={() => !carry.busy && setCarry({ open: false, scope: "", plan: null, busy: false })} centered scrollable>
         <ModalHeader toggle={() => !carry.busy && setCarry({ open: false, scope: "", plan: null, busy: false })}>Copy {data.carry.fromYear} objectives into {year}</ModalHeader>
         <ModalBody>
-          {data.canAddAnyDepartment && department && carryAll > carryHere && (
+          {canAddDept && department && carryAll > carryHere && (
             <div className="btn-group btn-group-sm mb-3" role="group" aria-label="Which departments">
               <button type="button" className={`btn ${carry.scope !== "all" ? "btn-primary" : "btn-outline-primary"}`} onClick={() => openCarry(String(department._id))} disabled={carry.busy}>{department.departmentName} ({carryHere})</button>
               <button type="button" className={`btn ${carry.scope === "all" ? "btn-primary" : "btn-outline-primary"}`} onClick={() => openCarry("all")} disabled={carry.busy}>Every department ({carryAll})</button>

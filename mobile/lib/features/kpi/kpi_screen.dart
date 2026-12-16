@@ -23,19 +23,14 @@ import 'kpi_widgets.dart';
 ///
 /// Excel upload / download stay on the website.
 class KpiScreen extends StatefulWidget {
-  const KpiScreen({super.key});
+  const KpiScreen({super.key, this.graphOnly = false});
+  /// Dashboard › KPI: the same departments, opening their graphs — read only
+  /// (no adding or changing). The KPI page itself is the Sheet.
+  final bool graphOnly;
   @override
   State<KpiScreen> createState() => _KpiScreenState();
 }
 
-const _help = [
-  "Each card is a department; tap it to open its objectives. Each department's own people fill its sheet; Super Admin and Full access users see every department.",
-  "On a department's page: Dashboard lists its objectives — type the picked month's figure in the box and it saves by itself. Sheet is the KPI sheet's layout, a row per month and a column per objective; its Save bar sends every change together. Graph draws the picked objectives.",
-  'Add Objective: pick the department first, then type one objective or many (Add another) and save them together. Say where the figure comes from — typed each month (a %, Nos., Ratio, ₹, Days or Yes/No) or the OK Qty of ticked processes — which way is better, and the Target.',
-  'Achievement: higher is better → Figure ÷ Target; lower is better → on track at or under the target, else Target ÷ Figure. On track from 100%, Near from 80%, Behind below. A % or Ratio averages over the year; a count or amount adds up.',
-  "Delete Department (on a department's page, Super Admin / Full access) takes it off this page and every department dropdown at once; its objectives and typed figures stay stored, hidden with it. Operator Management › Department can make it Active again, or delete it there a second time to remove it for good.",
-  'Excel: old sheets are loaded with Upload Excel on the website. Downloads are there too, one per list — a department sheet or the dashboard list. The app has no download of its own.',
-];
 
 class _KpiScreenState extends State<KpiScreen> {
   final _repo = const KpiRepository();
@@ -94,8 +89,8 @@ class _KpiScreenState extends State<KpiScreen> {
 
   /// The department page keeps this screen's permissions (an inherited widget doesn't cross a route).
   MaterialPageRoute<bool> _route(String departmentId) {
-    final perms = PagePermissions.of(context);
-    return MaterialPageRoute<bool>(builder: (_) => PagePermissions(perms: perms, child: KpiDepartmentScreen(departmentId: departmentId, year: _year)));
+    final perms = widget.graphOnly ? const PagePerms(view: true) : PagePermissions.of(context);
+    return MaterialPageRoute<bool>(builder: (_) => PagePermissions(perms: perms, child: KpiDepartmentScreen(departmentId: departmentId, year: _year, graphOnly: widget.graphOnly)));
   }
 
   Future<void> _open(KpiDepartment d) async {
@@ -145,12 +140,12 @@ class _KpiScreenState extends State<KpiScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = PagePermissions.of(context);
+    final perms = widget.graphOnly ? const PagePerms(view: true) : PagePermissions.of(context);
     final page = _page;
     return AppScaffold(
-      title: 'KPI',
+      title: widget.graphOnly ? 'KPI graphs' : 'KPI',
       actions: [
-        if (page?.canAddAnyDepartment == true) IconButton(tooltip: 'Add Department', onPressed: _addDepartment, icon: const Icon(Icons.domain_add_outlined)),
+        if (page?.canAddAnyDepartment == true && !widget.graphOnly) IconButton(tooltip: 'Add Department', onPressed: _addDepartment, icon: const Icon(Icons.domain_add_outlined)),
         IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
       ],
       body: _error != null && page == null
@@ -168,7 +163,6 @@ class _KpiScreenState extends State<KpiScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
       children: [
         Text('Department objectives, month by month — the KPI sheet on the screen', style: muted),
-        const HowItWorks(items: _help),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             const FieldCaption('Year'),
@@ -202,7 +196,7 @@ class _KpiScreenState extends State<KpiScreen> {
                   onOpen: () => _open(d),
                   onAdd: perms.create && page.mayChange(d.id) ? () => _addObjective(department: d) : null,
                   onDelete: perms.delete ? () => _deleteDepartment(d, page) : null,
-                  onAccess: page.canAddAnyDepartment ? () => showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => KpiAccessSheet(department: d, repo: _repo)) : null,
+                  onAccess: page.canAddAnyDepartment && !widget.graphOnly ? () => showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => KpiAccessSheet(department: d, repo: _repo)) : null,
                 ),
               ),
           ]);
@@ -251,7 +245,8 @@ class _DepartmentCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(department.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  // One line: a long name shrinks a little rather than wrapping.
+                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(department.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13), maxLines: 1, softWrap: false)),
                   Text('${objectives.length} objective${objectives.length == 1 ? '' : 's'} · $year', style: muted),
                 ]),
               ),

@@ -27,7 +27,7 @@ const machineCount = (count) => `${count} machine${count === 1 ? "" : "s"}`;
 // worker), so "0 machines" was wrong — they're named for what they count by.
 const processSubtitle = (p) => (isWorkerProcess(p) ? "Per worker" : machineCount(p.machines.length));
 
-const ProcessOverview = ({ processes, machines, limited, loading, onOpen }) => {
+const ProcessOverview = ({ processes, machines, limited, loading, onOpen, showKpi = false }) => {
   // Machines "not in any process" are only shown to someone who can see every
   // process — otherwise there's no way to tell "unassigned" apart from "in a
   // process this role can't view", and showing it would leak that count.
@@ -63,11 +63,15 @@ const ProcessOverview = ({ processes, machines, limited, loading, onOpen }) => {
         </section>
       )}
 
-      {machines.length > 0 && (
+      {(machines.length > 0 || showKpi) && (
         <section className="pd-group">
           <div className="pd-tiles">
-            <Tile title="All machines" onOpen={() => onOpen("all")}
-              subtitle={`${machineCount(machines.length)}${unassigned ? ` · ${unassigned} not in any process` : ""}`} />
+            {machines.length > 0 && (
+              <Tile title="All machines" onOpen={() => onOpen("all")}
+                subtitle={`${machineCount(machines.length)}${unassigned ? ` · ${unassigned} not in any process` : ""}`} />
+            )}
+            {/* KPI: the graphs of the figures typed on the KPI sheet. */}
+            {showKpi && <Tile title="KPI" subtitle="Graphs of the KPI sheet" onOpen={() => onOpen("kpi")} />}
           </div>
         </section>
       )}

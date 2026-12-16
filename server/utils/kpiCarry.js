@@ -30,6 +30,7 @@ const planCarry = (previous, existing, year, { departments = null } = {}) => {
     out.push({
       department: dept,
       objective: String(o.objective).trim(),
+      kpi: String(o.kpi || "").trim(),
       year,
       source: o.source || "entries",
       unit: o.unit || "Qty",

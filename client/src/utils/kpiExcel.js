@@ -78,7 +78,7 @@ export const downloadKpiExcel = async ({ objectives, year, department }) => {
   // ---------- 1. Summary ----------
   const sum = wb.addWorksheet("Summary", { views: [{ state: "frozen", ySplit: 7, showGridLines: false }], properties: { tabColor: { argb: BRAND } } });
   const cols = [
-    ["#", 5], ["Objective", 38], ["Measured in", 11], ["Good when", 15], ["Target", 13], ["Target is for", 13],
+    ["#", 5], ["KPI / Objective", 42], ["Measured in", 11], ["Good when", 15], ["Target", 13], ["Target is for", 13],
     ["This year so far", 16], ["How the year is counted", 22], ["Target achieved", 13], ["Result", 17],
     ["Months filled", 12], ["Best month", 16], ["Weakest month", 16], ["Latest month", 16],
   ];
@@ -120,8 +120,8 @@ export const downloadKpiExcel = async ({ objectives, year, department }) => {
 
   report.lines.forEach((l, i) => {
     const row = sum.getRow(8 + i);
-    row.values = [l.no, l.objective, l.unit, l.goodWhen, asCell(l.target, l.unit), l.targetFor, asCell(l.year, l.unit), l.yearHow, l.achieved === null ? null : l.achieved / 100, l.result, l.monthsFilled, l.best, l.worst, l.latest];
-    row.height = 20;
+    row.values = [l.no, l.sub ? `${l.kpi}\n${l.sub}` : l.kpi, l.unit, l.goodWhen, asCell(l.target, l.unit), l.targetFor, asCell(l.year, l.unit), l.yearHow, l.achieved === null ? null : l.achieved / 100, l.result, l.monthsFilled, l.best, l.worst, l.latest];
+    row.height = l.sub ? 32 : 20;
     row.eachCell({ includeEmpty: true }, (c, col) => {
       c.border = box;
       c.font = { size: 10, color: { argb: NAVY } };
@@ -148,7 +148,7 @@ export const downloadKpiExcel = async ({ objectives, year, department }) => {
   grid.columns = [{ width: 16 }, ...report.lines.map(() => ({ width: 18 }))];
   titleBand(grid, wb, logoId, `Month by month  ·  ${name}  ·  ${year}`, "Each box is that month's figure. Colour = how the month did against its monthly target (green met · amber close · red below). Blank = not filled.", Math.max(n + 1, 6));
   const gh = grid.getRow(4);
-  gh.values = ["Month", ...report.lines.map((l) => l.objective)];
+  gh.values = ["Month", ...report.lines.map((l) => l.kpi)];
   headerRow(gh);
   gh.height = 48;
   const gs = grid.getRow(5);

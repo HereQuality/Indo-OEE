@@ -17,6 +17,13 @@ import 'dashboard/shell/dashboard_layout.dart';
 import 'dashboard/shell/process_dashboard_page.dart';
 import 'dashboard/widgets/process_selector.dart';
 import 'dashboard/widgets/skeleton.dart';
+import '../kpi/kpi_screen.dart';
+import '../../core/widgets/page_permissions.dart';
+import '../../models/menu_models.dart';
+
+/// The KPI chip: opens the KPI page's graphs (for whoever can View the KPI page).
+const _kpiChoice = '__kpi__';
+const _kpiPath = '/production/kpi';
 
 /// Production dashboard tab (port of ProductionDashboardPage.jsx).
 ///
@@ -160,6 +167,10 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> w
   }
 
   void _select(String? id) {
+    if (id == _kpiChoice) {
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PagePermissions(perms: PagePerms(view: true), child: KpiScreen(graphOnly: true))));
+      return;
+    }
     if (_chosen && id == _selected) return;
     final ctl = _ctlFor(id);
     final at = ctl.loadedAt;
@@ -228,6 +239,7 @@ class _ProductionDashboardScreenState extends State<ProductionDashboardScreen> w
     final choices = [
       for (final p in _processes.selectable) ProcessChoice(id: p.id, label: p.name),
       if (_processes.hasAllMachines) const ProcessChoice(id: null, label: 'All machines'),
+      if (_menu.isAdmin || _menu.permissionsForPath(_kpiPath).view) const ProcessChoice(id: _kpiChoice, label: 'KPI'),
     ];
     return ProcessDashboardPage(
       key: ValueKey(_selected ?? '__all__'),

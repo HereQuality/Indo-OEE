@@ -6,8 +6,8 @@ import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, Responsiv
 import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
 import { StatusBadge } from "./kpiBits";
-import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, targetText, unitLabel, unitOf } from "../../utils/kpi";
-import { GRAPH_MAX_DEFAULT, defaultGraphPick, yearHow, yearText } from "../../utils/kpiDashboard";
+import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, kpiTitle, targetText, unitLabel, unitOf } from "../../utils/kpi";
+import { GRAPH_MAX_DEFAULT, YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDashboard";
 
 /**
  * The KPI page's Graph tab — the picked objectives' figures, month by month,
@@ -15,7 +15,8 @@ import { GRAPH_MAX_DEFAULT, defaultGraphPick, yearHow, yearText } from "../../ut
  * dashed line; then the same figures in a table. Up to six lines draw by
  * themselves (the ones with figures first); the "Lines on the graph" box adds
  * or removes any. Downloads as Excel (the table) or PDF (chart + table,
- * through the browser's print-to-PDF).
+ * through the browser's print-to-PDF). One Year button — Total or Avg — says
+ * how every objective's Year figure is worked out (table, graphs, downloads).
  * `objectives` are already the year's and the picked department's.
  */
 const AXIS = { tick: { fill: "#6b7799", fontSize: 12 }, axisLine: false, tickLine: false };
@@ -35,7 +36,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const shownIds = useMemo(() => new Set(picked ?? defaultGraphPick(objectives)), [picked, objectives]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One option per objective, named "Department · Objective (unit)" so two departments' same-named objectives read apart.
-  const nameOf = (o) => `${o.department?.departmentName ? `${o.department.departmentName} · ` : ""}${o.objective}${unitLabel(unitOf(o)) ? ` (${unitLabel(unitOf(o))})` : ""}`;
+  const nameOf = (o) => `${o.department?.departmentName ? `${o.department.departmentName} · ` : ""}${kpiTitle(o)}${unitLabel(unitOf(o)) ? ` (${unitLabel(unitOf(o))})` : ""}`;
   const options = objectives.map((o) => ({ value: String(o._id), label: nameOf(o), unit: unitOf(o), months: o.monthsWithData || 0 }));
   const shown = objectives.filter((o) => shownIds.has(String(o._id)));
   const series = shown.map((o, i) => ({ key: o._id, name: nameOf(o), unit: unitOf(o), color: LINE_COLORS[i % LINE_COLORS.length] }));
@@ -46,8 +47,13 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
     row._scale = i === 0 ? 0 : i === 11 ? 100 : null; // invisible line that keeps an empty chart's axes at 0–100
     return row;
   });
-  // The year's figure as the server worked it out (sum or average) — blank until a month has one.
-  const totals = Object.fromEntries(shown.map((o) => [o._id, o.yearValue ?? null]));
+  // The Year figure: the Total or the Average of the filled months, for every
+  // objective alike (the one Year button; remembered) — blank until a month has one.
+  const [yearHow, setYearHowState] = useState(() => (localStorage.getItem("kpiGraphYearBy") === "avg" ? "avg" : "total"));
+  const setYearHow = (v) => { setYearHowState(v); try { localStorage.setItem("kpiGraphYearBy", v); } catch { /* private mode */ } };
+  const yearLabel = yearHow === "avg" ? "Year average" : "Year total";
+  const totals = Object.fromEntries(shown.map((o) => [o._id, yearBy(o, yearHow)]));
+  const totalText = Object.fromEntries(shown.map((o) => [o._id, yearByText(o, yearHow)]));
   const noData = shown.every((o) => !(o.monthsWithData || 0));
   const targetOf = (o) => (o?.target && o.target.value !== null && o.target.value !== undefined && o.target.value !== "" ? Number(o.target.value) : null);
   const units = [...new Set(series.map((s) => s.unit))];
@@ -58,8 +64,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const downloadExcel = () => {
     const header = ["Month", ...series.map((s) => s.name)];
     const body = rows.map((r) => [`${r.month} ${year}`, ...series.map((s) => r[s.key] ?? "")]);
-    body.push(["Year", ...series.map((s) => totals[s.key] ?? "")]);
-    body.push(["Counted as", ...shown.map((o) => yearHow(o))]);
+    body.push([yearLabel, ...series.map((s) => totals[s.key] ?? "")]);
     const ws = XLSX.utils.aoa_to_sheet([header, ...body]);
     ws["!cols"] = header.map((h, i) => ({ wch: i === 0 ? 14 : Math.min(40, Math.max(12, String(h).length)) }));
     const wb = XLSX.utils.book_new();
@@ -74,7 +79,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
     const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     const table = `<table><thead><tr><th>Month</th>${series.map((s) => `<th>${esc(s.name)}</th>`).join("")}</tr></thead><tbody>${rows
       .map((r) => `<tr><td>${r.month} ${year}</td>${series.map((s) => `<td class="n">${esc(cellText(r[s.key], s.unit))}</td>`).join("")}</tr>`)
-      .join("")}<tr class="t"><td>Year</td>${series.map((s) => `<td class="n">${esc(cellText(totals[s.key], s.unit))}</td>`).join("")}</tr><tr><td>Counted as</td>${shown.map((o) => `<td class="n">${esc(yearHow(o))}</td>`).join("")}</tr></tbody></table>`;
+      .join("")}<tr class="t"><td>${yearLabel}</td>${series.map((s) => `<td class="n">${esc(totalText[s.key])}</td>`).join("")}</tr></tbody></table>`;
     const legend = series.map((s) => `<span class="k"><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
     const w = window.open("", "_blank", "width=1000,height=800");
     if (!w) return toast.error("Allow pop-ups for this site to download the PDF");
@@ -193,16 +198,16 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                   <div key={o._id} className="kpi-graph__mini" style={{ "--kpi-line": s.color }} data-testid="kpi-graph-mini">
                     <div className="d-flex justify-content-between align-items-start gap-2">
                       <div className="min-w-0">
-                        <div className="fw-semibold text-truncate" title={s.name}><span className="kpi-graph__swatch" style={{ background: s.color }} />{o.objective}</div>
+                        <div className="fw-semibold text-truncate" title={s.name}><span className="kpi-graph__swatch" style={{ background: s.color }} />{kpiTitle(o)}</div>
                         <div className="text-muted small">{o.department?.departmentName ? `${o.department.departmentName} · ` : ""}{targetText(o)}</div>
                       </div>
                       <div className="text-end small flex-shrink-0">
-                        <div><span className="text-muted">Year</span> <strong>{yearText(o)}</strong></div>
+                        <div><span className="text-muted">{yearLabel}</span> <strong>{totalText[o._id]}</strong></div>
                         {o.yearPct !== null && o.yearPct !== undefined ? <div>{fmtPct(o.yearPct)} <StatusBadge status={o.yearStatus} /></div> : !has ? <div className="text-muted">No figure yet</div> : null}
                       </div>
                     </div>
                     {chartKindOf(unit) === "tiles" ? (
-                      <div className="kpi-graph__tiles" role="img" aria-label={`${o.objective}: Yes / No by month`}>
+                      <div className="kpi-graph__tiles" role="img" aria-label={`${kpiTitle(o)}: Yes / No by month`}>
                         {data.map((d) => {
                           const v = d.v;
                           const cls = v === null || v === undefined ? "is-empty" : Number(v) >= 1 ? "is-yes" : "is-no";
@@ -227,12 +232,12 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                           <CartesianGrid {...GRID} />
                           <XAxis dataKey="month" {...AXIS} tick={{ fill: "#6b7799", fontSize: 10 }} interval={0} tickFormatter={(m) => m[0]} />
                           <YAxis type="number" {...AXIS} tick={{ fill: "#6b7799", fontSize: 10 }} tickFormatter={(v) => fmtQty(v)} width={48} domain={[0, unit === "%" ? (max) => Math.max(100, max) : "auto"]} />
-                          <Tooltip {...TIP} cursor={chartKindOf(unit) === "bar" ? { fill: "rgba(79, 70, 229, .06)" } : undefined} labelFormatter={(m) => `${m} ${year}`} formatter={(v) => [cellText(v, unit), o.objective]} />
+                          <Tooltip {...TIP} cursor={chartKindOf(unit) === "bar" ? { fill: "rgba(79, 70, 229, .06)" } : undefined} labelFormatter={(m) => `${m} ${year}`} formatter={(v) => [cellText(v, unit), kpiTitle(o)]} />
                           {scaleless && <Line dataKey="_scale" stroke="none" dot={false} activeDot={false} legendType="none" tooltipType="none" isAnimationActive={false} />}
                           {target !== null && <ReferenceLine y={target} stroke={s.color} strokeDasharray="5 4" strokeOpacity={0.8} label={{ value: `Target ${fmtValue(target, unit)}`, position: "insideTopRight", fontSize: 10, fill: s.color, fontWeight: 600 }} />}
-                          {chartKindOf(unit) === "bar" && <Bar dataKey="v" name={o.objective} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />}
-                          {chartKindOf(unit) === "area" && <Area type="monotone" dataKey="v" name={o.objective} stroke={s.color} strokeWidth={2.5} fill={`url(#kpi-fill-${o._id})`} dot={dot(s.color)} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />}
-                          {chartKindOf(unit) === "line" && <Line type="linear" dataKey="v" name={o.objective} stroke={s.color} strokeWidth={2.5} strokeLinecap="round" dot={{ r: 5, fill: "#fff", stroke: s.color, strokeWidth: 2.5 }} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />}
+                          {chartKindOf(unit) === "bar" && <Bar dataKey="v" name={kpiTitle(o)} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />}
+                          {chartKindOf(unit) === "area" && <Area type="monotone" dataKey="v" name={kpiTitle(o)} stroke={s.color} strokeWidth={2.5} fill={`url(#kpi-fill-${o._id})`} dot={dot(s.color)} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />}
+                          {chartKindOf(unit) === "line" && <Line type="linear" dataKey="v" name={kpiTitle(o)} stroke={s.color} strokeWidth={2.5} strokeLinecap="round" dot={{ r: 5, fill: "#fff", stroke: s.color, strokeWidth: 2.5 }} activeDot={activeDot(s.color)} connectNulls isAnimationActive={false} />}
                         </ComposedChart>
                       </ResponsiveContainer>
                     </div>
@@ -247,7 +252,17 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
 
       {series.length > 0 && (
         <Card className="border-0 shadow-sm mb-4">
-          <CardHeader><h6 className="mb-0">Figures by month · the objectives on the graph</h6></CardHeader>
+          <CardHeader className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <h6 className="mb-0">Figures by month · the objectives on the graph</h6>
+            <div className="d-flex align-items-center gap-2">
+              <span className="small text-muted fw-semibold">Year</span>
+              <div className="btn-group btn-group-sm" role="group" aria-label="Year figure: total or average of the filled months" data-testid="kpi-figs-yearby">
+                {YEAR_BY.map((b) => (
+                  <button key={b.value} type="button" className={`btn ${yearHow === b.value ? "btn-primary" : "btn-outline-primary"}`} aria-pressed={yearHow === b.value} onClick={() => setYearHow(b.value)} title={b.value === "avg" ? "Average of the filled months" : "Total of the filled months"}>{b.label}</button>
+                ))}
+              </div>
+            </div>
+          </CardHeader>
           <CardBody className="p-0">
             <div className="table-responsive kpi-figs__scroll">
               <table className="table mb-0 align-middle kpi-figs" style={{ minWidth: 140 + series.length * 170 }} data-testid="kpi-figs">
@@ -257,7 +272,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                     {shown.map((o, i) => (
                       <th key={o._id} scope="col" className="kpi-figs__head" title={series[i].name}>
                         <span className="kpi-figs__bar" style={{ background: series[i].color }} />
-                        <span className="kpi-figs__name">{o.objective}</span>
+                        <span className="kpi-figs__name">{kpiTitle(o)}</span>
                         <span className="kpi-figs__meta">{[o.department?.departmentName, unitLabel(series[i].unit)].filter(Boolean).join(" · ")}</span>
                       </th>
                     ))}
@@ -273,12 +288,8 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row" className="kpi-figs__month">Year</th>
-                    {series.map((s) => (totals[s.key] === null || totals[s.key] === undefined ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num">{cellText(totals[s.key], s.unit)}</td>))}
-                  </tr>
-                  <tr className="kpi-figs__how">
-                    <th scope="row" className="kpi-figs__month">Counted as</th>
-                    {shown.map((o) => <td key={o._id} className="kpi-figs__num">{yearHow(o)}</td>)}
+                    <th scope="row" className="kpi-figs__month">{yearLabel}</th>
+                    {series.map((s) => (totals[s.key] === null ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num" data-testid="kpi-figs-year">{totalText[s.key]}</td>))}
                   </tr>
                 </tfoot>
               </table>

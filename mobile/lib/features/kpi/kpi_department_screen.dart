@@ -23,7 +23,9 @@ import 'kpi_widgets.dart';
 /// `true` when something changed that the cards should reload (a department
 /// deleted, objectives added).
 class KpiDepartmentScreen extends StatefulWidget {
-  const KpiDepartmentScreen({super.key, required this.departmentId, required this.year, this.month});
+  const KpiDepartmentScreen({super.key, required this.departmentId, required this.year, this.month, this.graphOnly = false});
+  /// Dashboard › KPI: the department's Graph only (read only); otherwise the Sheet.
+  final bool graphOnly;
   final String departmentId;
   final int year;
   final int? month;
@@ -38,10 +40,12 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
   final _repo = const KpiRepository();
   late int _year = widget.year;
   late int _month = widget.month ?? DateTime.now().month;
+  /// Date › Range: the last month (> _month), or 0 for one month.
+  int _to = 0;
   late String _departmentId = widget.departmentId;
   /// Something changed that the cards behind should know about.
   bool _changed = false;
-  _View _view = _View.sheet;
+  late final _View _view = widget.graphOnly ? _View.graph : _View.sheet;
   KpiPage? _page;
   String? _error;
   bool _loading = true;
@@ -136,10 +140,10 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
         if (!didPop) Navigator.pop(context, _changed);
       },
       child: AppScaffold(
-        title: 'KPI',
+        title: widget.graphOnly ? 'KPI graphs' : 'KPI',
         subtitle: dept?.name ?? 'Department',
         actions: [
-          if (page != null && page.canAddAnyDepartment && dept != null)
+          if (page != null && page.canAddAnyDepartment && dept != null && !widget.graphOnly)
             TextButton.icon(
               key: const ValueKey('kpi/access'),
               onPressed: () => showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => KpiAccessSheet(department: dept, repo: _repo)),
@@ -224,25 +228,41 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
     });
   }
 
-  /// The Date filter beside Sheet / Graph: "Dec 2026", opening a month calendar.
-  Widget _dateButton(BuildContext context, List<bool> hasData) => OutlinedButton.icon(
+  /// The Date filter — in each sheet's header (over the graph on the KPI
+  /// graphs page): "Dec 2026", opening a month calendar; a range gets a Clear.
+  Widget _dateButton(BuildContext context, List<bool> hasData) => Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        _datePick(context, hasData),
+        if (_to > _month)
+          OutlinedButton.icon(
+            key: const ValueKey('kpi/date/clear'),
+            onPressed: () {
+              final now = DateTime.now();
+              setState(() { _month = _year == now.year ? now.month : _month; _to = 0; });
+            },
+            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 10)),
+            icon: const Icon(Icons.close, size: 16),
+            label: const Text('Clear'),
+          ),
+      ]);
+
+  Widget _datePick(BuildContext context, List<bool> hasData) => OutlinedButton.icon(
         key: const ValueKey('kpi/date'),
         onPressed: () async {
-          final picked = await showDialog<(int, int)>(
+          final picked = await showDialog<(int, int, int)>(
             context: context,
-            builder: (_) => MonthCalendarDialog(year: _year, month: _month, years: _years, hasData: hasData),
+            builder: (_) => MonthCalendarDialog(year: _year, month: _month, to: _to, years: _years, hasData: hasData),
           );
           if (picked == null || !mounted) return;
-          final (y, m) = picked;
+          final (y, m, to) = picked;
           if (y != _year) {
-            setState(() { _year = y; _month = m; _edits.clear(); });
+            setState(() { _year = y; _month = m; _to = to > m ? to : 0; _edits.clear(); });
             _load();
           } else {
-            setState(() => _month = m);
+            setState(() { _month = m; _to = to > m ? to : 0; });
           }
         },
         icon: const Icon(Icons.calendar_month_outlined, size: 18),
-        label: Text('${kpiMonths[_month - 1]} $_year'),
+        label: Text(_to > _month ? '${rangeLabel(_month, _to)} $_year' : '${kpiMonths[_month - 1]} $_year'),
       );
 
   Widget _body(BuildContext context, KpiPage page, PagePerms perms) {
@@ -257,29 +277,17 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
         _controls(context, page, perms, dept, hasData),
         const SizedBox(height: 12),
         if (page.departments.isNotEmpty) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-             _dateButton(context, hasData),
-             const SizedBox(width: 8),
-             SegmentedButton<_View>(
-              segments: const [
-                ButtonSegment(value: _View.sheet, icon: Icon(Icons.grid_on), label: Text('Sheet')),
-                ButtonSegment(value: _View.graph, icon: Icon(Icons.show_chart), label: Text('Graph')),
-              ],
-              selected: {_view},
-              onSelectionChanged: (v) => setState(() => _view = v.first),
-              showSelectedIcon: false,
-            ),
-            ]),
-          ),
-          const SizedBox(height: 12),
+          if (_view == _View.graph) ...[
+            _dateButton(context, hasData),
+            const SizedBox(height: 12),
+          ],
           switch (_view) {
             _View.sheet => Column(children: [
                 for (final g in _groups)
                   KpiSheetCard(
                     year: _year,
                     month: _month,
+                    toMonth: _to,
                     department: g.department,
                     objectives: g.objectives,
                     edits: _edits,
@@ -287,6 +295,7 @@ class _KpiDepartmentScreenState extends State<KpiDepartmentScreen> {
                     canEdit: perms.edit,
                     onEdit: (o) => _openForm(existing: o),
                     onAdd: perms.create ? (d) => _openForm(department: d) : null,
+                    dateButton: _dateButton(context, hasData),
                   ),
               ]),
             _View.graph => objectives.isEmpty

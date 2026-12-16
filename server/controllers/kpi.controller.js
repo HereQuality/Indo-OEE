@@ -19,7 +19,7 @@ const CompanyMonthly = require("../models/CompanyMonthly");
 const Process = require("../models/Process");
 const { METRICS, METRIC_KEYS, summarizeMetrics, monthsWithFigures } = require("../utils/companyMetrics");
 const { UOMS, TARGET_PERIODS, SOURCES } = require("../models/KpiObjective");
-const { DIRECTIONS, ROLLUPS, defaultRollup, mouProblem } = require("../utils/kpiStandard");
+const { DIRECTIONS, ROLLUPS, defaultRollup, mouProblem, cleanUnit, isUnit, CUSTOM_UNIT_MAX } = require("../utils/kpiStandard");
 const { pctOfTarget, statusOf, withMonths, summarizeDepartments } = require("../utils/kpiMonths");
 const { isAdminUser, adminRecipients } = require("../utils/adminAccess");
 const Operator = require("../models/Operator");
@@ -31,7 +31,7 @@ const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
 // The audit trail's view of an objective: department and processes by name,
 // Baseline / Target as "value unit".
 const measureText = (m) => (m && m.value !== null && m.value !== undefined ? `${m.value} ${m.uom || ""}`.trim() : null);
-const OBJECTIVE_FIELDS = { objective: "Objective", department: "Department", year: "Year", source: "Figure from", unit: "Unit", direction: "Better when", rollup: "Year adds up as", processes: "Processes", baseline: "Baseline", target: "Target", targetPeriod: "Target period", okQtyUom: "OK Qty unit", owner: "Owner", remarks: "Remarks", isActive: "Active" };
+const OBJECTIVE_FIELDS = { kpi: "KPI", objective: "Objective", department: "Department", year: "Year", source: "Figure from", unit: "Unit", direction: "Better when", rollup: "Year adds up as", processes: "Processes", baseline: "Baseline", target: "Target", targetPeriod: "Target period", okQtyUom: "OK Qty unit", owner: "Owner", remarks: "Remarks", isActive: "Active" };
 const objectiveView = async (o) => {
   if (!o) return {};
   const d = plain(o);
@@ -58,8 +58,8 @@ const parseYear = (raw) => {
 const pickMeasure = (raw, label) => {
   const value = raw?.value === "" || raw?.value === null || raw?.value === undefined ? null : Number(raw.value);
   if (value !== null && (!Number.isFinite(value) || value < 0)) return { error: `${label} must be a number of 0 or more` };
-  const uom = raw?.uom === undefined ? "Qty" : raw.uom;
-  if (!UOMS.includes(uom)) return { error: `${label} unit must be one of ${UOMS.join(", ")}` };
+  const uom = raw?.uom === undefined ? "Qty" : cleanUnit(raw.uom);
+  if (!uom) return { error: `${label} unit must be one of ${UOMS.join(", ")} or a custom unit of up to ${CUSTOM_UNIT_MAX} characters` };
   return { measure: { value, uom } };
 };
 
@@ -163,6 +163,7 @@ exports.listObjectives = async (req, res) => {
 const pickObjective = async (body, scope, { allowNoProcesses = false, skipDepartmentCheck = false } = {}) => {
   const objective = String(body.objective || "").trim();
   if (!objective) return { error: "Objective is required" };
+  const kpi = String(body.kpi || "").trim().slice(0, 200);
   if (!mongoose.isValidObjectId(body.department)) return { error: "Select a department" };
   if (!inScope(scope, body.department)) return { error: "You don't have access to this department", status: 403 };
   if (!skipDepartmentCheck && !(await Department.exists({ _id: body.department }))) return { error: "Unknown department" };
@@ -176,8 +177,8 @@ const pickObjective = async (body, scope, { allowNoProcesses = false, skipDepart
   if (processes.some((id) => !mongoose.isValidObjectId(id)) || (processes.length && (await Process.countDocuments({ _id: { $in: processes } })) !== processes.length)) {
     return { error: "Unknown process selected" };
   }
-  const unit = manual ? (body.unit === undefined || body.unit === "" ? "Nos." : body.unit) : "Qty";
-  if (!UOMS.includes(unit)) return { error: `Unit must be one of ${UOMS.join(", ")}` };
+  const unit = manual ? (body.unit === undefined || body.unit === "" ? "Nos." : cleanUnit(body.unit)) : "Qty";
+  if (!unit) return { error: `MOU must be one of ${UOMS.join(", ")} or a custom unit of up to ${CUSTOM_UNIT_MAX} letters, numbers or % . / ( ) ₹` };
   const direction = body.direction === undefined || body.direction === "" ? "up" : body.direction;
   if (!DIRECTIONS.includes(direction)) return { error: "Better when must be up (higher is better) or down (lower is better)" };
   const rollup = body.rollup === undefined || body.rollup === "" ? defaultRollup(unit) : body.rollup;
@@ -193,12 +194,12 @@ const pickObjective = async (body, scope, { allowNoProcesses = false, skipDepart
     if (bad) return { error: `${label} ${bad}` };
   }
   const okQtyUom = manual ? unit : body.okQtyUom === undefined ? "Qty" : body.okQtyUom;
-  if (!UOMS.includes(okQtyUom)) return { error: `OK Qty unit must be one of ${UOMS.join(", ")}` };
+  if (!isUnit(okQtyUom)) return { error: `OK Qty unit must be one of ${UOMS.join(", ")}` };
   const targetPeriod = body.targetPeriod === undefined || body.targetPeriod === "" ? "Monthly" : body.targetPeriod;
   if (!TARGET_PERIODS.includes(targetPeriod)) return { error: `Target period must be one of ${TARGET_PERIODS.join(", ")}` };
   const owner = String(body.owner || "").trim().slice(0, 100);
   const remarks = String(body.remarks || "").trim().slice(0, 500);
-  return { data: { objective, department: body.department, year, source, unit, direction, rollup, processes, baseline: baseline.measure, target: target.measure, okQtyUom, targetPeriod, owner, remarks } };
+  return { data: { objective, kpi, department: body.department, year, source, unit, direction, rollup, processes, baseline: baseline.measure, target: target.measure, okQtyUom, targetPeriod, owner, remarks } };
 };
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

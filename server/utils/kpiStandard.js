@@ -42,6 +42,21 @@ const mouProblem = (n, unit) => {
 // A % / ratio / day-count / yes-no averages over the months; a count or an amount adds up.
 const defaultRollup = (unit) => (["%", "Ratio", "Days", "Yes/No"].includes(unit) ? "avg" : "sum");
 
+// A unit: one of UNITS, or a custom one the user typed on the Add Objectives
+// form ("Kg", "Hours", "Ltr") — up to 20 characters. A custom unit's figures are
+// 0 or more with no other rule, and its year adds up as a sum by default.
+// "rs" / "NOS." etc. map to the standard unit. Returns the unit, or null if bad.
+const CUSTOM_UNIT_MAX = 20;
+const cleanUnit = (u) => {
+  if (typeof u !== "string") return null;
+  const t = u.trim().replace(/\s+/g, " ");
+  if (!t || t.length > CUSTOM_UNIT_MAX) return null;
+  const std = UNITS.find((x) => x.toLowerCase() === t.toLowerCase() || x.replace(/\.$/, "").toLowerCase() === t.toLowerCase());
+  if (std) return std;
+  return /^[\p{L}\p{N} %./()₹$&+-]+$/u.test(t) ? t : null;
+};
+const isUnit = (u) => cleanUnit(u) === u;
+
 const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 
-module.exports = { MOU_RULES, mouProblem, UNITS, DIRECTIONS, ROLLUPS, defaultRollup, norm };
+module.exports = { MOU_RULES, mouProblem, UNITS, CUSTOM_UNIT_MAX, cleanUnit, isUnit, DIRECTIONS, ROLLUPS, defaultRollup, norm };

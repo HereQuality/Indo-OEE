@@ -52,6 +52,9 @@ void main() {
       expect((await SharedPreferences.getInstance()).getString(DashboardRepository.lastProcessKey), DashboardRepository.allMachinesChoice);
 
       // Back to VMC: served from what is already loaded — no new request.
+      // (The row scrolls; the KPI chip at its end can push VMC out of view.)
+      await tester.ensureVisible(chip('VMC'));
+      await tester.pumpAndSettle();
       await tester.tap(chip('VMC'));
       await tester.pumpAndSettle();
       expect(api.called('GET', '/api/v1/processes/entries'), hasLength(2));

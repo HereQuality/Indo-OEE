@@ -17,6 +17,7 @@ class KpiSheetCard extends StatelessWidget {
     super.key,
     required this.year,
     required this.month,
+    this.toMonth = 0,
     required this.department,
     required this.objectives,
     required this.edits,
@@ -26,11 +27,17 @@ class KpiSheetCard extends StatelessWidget {
     this.onAdd,
     this.folded,
     this.onToggle,
+    this.dateButton,
   });
 
   final int year;
   /// The month picked at the top — its row is marked.
   final int month;
+  /// Date › Range: the last month (> [month]) — the sheet then shows only
+  /// month..toMonth, with the range's total / achievement under them.
+  final int toMonth;
+  bool get _ranged => toMonth > month && toMonth <= 12;
+  bool _shows(int m) => !_ranged || (m >= month && m <= toMonth);
   final KpiDepartment department;
   final List<KpiObjective> objectives;
   /// What's typed and not yet saved: `{ "id:month": text }`.
@@ -42,10 +49,13 @@ class KpiSheetCard extends StatelessWidget {
   /// null = always open (one department picked); true/false = folded to its header line / open, with an Open / Close button.
   final bool? folded;
   final VoidCallback? onToggle;
+  /// The screen's Date button (and its Clear), shown in the card's header.
+  final Widget? dateButton;
 
   static const _monthW = 84.0;
   static const _colW = 150.0;
   static const _headH = 104.0;
+  static const _bandH = 36.0;
   static const _footH = 44.0;
   static const _rowH = 40.0;
 
@@ -81,6 +91,7 @@ class KpiSheetCard extends StatelessWidget {
             if (onAdd != null && !isFolded) TextButton.icon(onPressed: () => onAdd!(department), icon: const Icon(Icons.add, size: 18), label: const Text('Add Objective')),
           ]),
         ),
+        if (dateButton != null && !isFolded) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Align(alignment: Alignment.centerLeft, child: dateButton)),
         if (isFolded)
           const SizedBox(height: 4)
         else if (objectives.isEmpty)
@@ -100,25 +111,41 @@ class KpiSheetCard extends StatelessWidget {
   Widget _grid(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     final head = s.surfaceContainerHighest.withValues(alpha: .6);
-    final border = BorderSide(color: s.outlineVariant);
+    // Darker, slightly thicker grid lines so the sheet reads like the Excel one.
+    final border = BorderSide(color: Color.lerp(s.outlineVariant, s.outline, .6)!, width: 1.3);
     // Target is / Baseline / Owner / Remarks rows only when some objective has them.
+    // KPI first, its objectives under it: the columns go KPI by KPI.
+    final groups = kpiGroups(this.objectives);
+    final objectives = [for (final g in groups) ...g.objectives];
+    final banded = groups.any((g) => g.kpi.isNotEmpty);
     final extra = sheetExtraRows(objectives);
     final before = [for (final r in extra) if (r.key == 'period' || r.key == 'baseline') r];
     final after = [for (final r in extra) if (r.key == 'owner' || r.key == 'remarks') r];
-    final footLabels = ['YEAR', 'COUNTED AS', 'TARGET', for (final r in before) r.label, 'ACHIEVEMENT', for (final r in after) r.label];
+    final footLabels = [_ranged ? rangeLabel(month, toMonth).toUpperCase() : 'YEAR', 'COUNTED AS', 'TARGET', for (final r in before) r.label, 'ACHIEVEMENT', for (final r in after) r.label];
     // The fixed Month column and the scrolling objective columns share every row height.
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Column(children: [
         _box(_monthW, _headH, const Text('Month', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), color: head, border: border),
-        for (var i = 0; i < 12; i++) _box(_monthW, _rowH, Text('${kpiMonths[i]} - $year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: i + 1 == month ? AppColors.brand600 : null)), color: i + 1 == month ? AppColors.brand600.withValues(alpha: .08) : null, border: border),
+        for (var i = 0; i < 12; i++)
+          if (_shows(i + 1)) _box(_monthW, _rowH, Text('${kpiMonths[i]} - $year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: i + 1 == month ? AppColors.brand600 : null)), color: i + 1 == month ? AppColors.brand600.withValues(alpha: .08) : null, border: border),
         for (final label in footLabels) _box(_monthW, _footH, Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant)), color: head, border: border),
       ]),
       Expanded(
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Column(children: [
-            Row(children: [for (final o in objectives) _head(context, o, head, border)]),
-            for (var i = 0; i < 12; i++) Row(children: [for (final o in objectives) _cell(context, o, i + 1, border)]),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, key: const ValueKey('kpi/sheet/head'), children: [
+              for (final g in groups)
+                if (banded && g.kpi.isNotEmpty)
+                  Column(children: [
+                    _box(_colW * g.objectives.length, _bandH, Text(g.kpi, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: g.objectives.length > 3 ? TextAlign.left : TextAlign.center, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.15)), color: head, border: border, align: g.objectives.length > 3 ? Alignment.centerLeft : Alignment.center),
+                    Row(children: [for (final o in g.objectives) _head(context, o, head, border, height: _headH - _bandH, label: o.objective)]),
+                  ])
+                else
+                  for (final o in g.objectives) _head(context, o, head, border, label: kpiTitle(o)),
+            ]),
+            for (var i = 0; i < 12; i++)
+              if (_shows(i + 1)) Row(children: [for (final o in objectives) _cell(context, o, i + 1, border)]),
             Row(children: [for (final o in objectives) _foot(context, o, _Foot.year, head, border)]),
             Row(children: [for (final o in objectives) _foot(context, o, _Foot.how, head, border)]),
             Row(children: [for (final o in objectives) _foot(context, o, _Foot.target, head, border)]),
@@ -144,12 +171,14 @@ class KpiSheetCard extends StatelessWidget {
   Widget _foot(BuildContext context, KpiObjective o, _Foot row, Color color, BorderSide border) {
     final s = Theme.of(context).colorScheme;
     final muted = TextStyle(fontSize: 12, color: s.outline);
+    final r = _ranged ? rangeSummary(o, month, toMonth) : (value: o.yearValue, pct: o.yearPct, status: o.yearStatus);
+    final total = _ranged ? rangeText(o, month, toMonth) : yearText(o);
     final Widget child = switch (row) {
-      _Foot.year => yearText(o) == '—'
+      _Foot.year => total == '—'
           ? Text('—', style: muted)
           : Text.rich(
               TextSpan(children: [
-                TextSpan(text: yearText(o), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                TextSpan(text: total, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               ]),
               key: ValueKey('kpi/sheet/year/${o.id}'),
               maxLines: 1,
@@ -159,12 +188,12 @@ class KpiSheetCard extends StatelessWidget {
       _Foot.target => targetText(o) == 'No target'
           ? Text('No target', style: muted.copyWith(fontStyle: FontStyle.italic))
           : Text(targetText(o).replaceFirst(RegExp(r'^Target '), ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-      _Foot.achievement => o.yearPct == null
+      _Foot.achievement => r.pct == null
           ? Text('—', style: muted)
           : Column(key: ValueKey('kpi/sheet/ach/${o.id}'), mainAxisSize: MainAxisSize.min, children: [
-              Text(fmtPct(o.yearPct), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              Text(fmtPct(r.pct), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               const SizedBox(height: 3),
-              SizedBox(width: 100, height: 4, child: AchievementBar(pct: o.yearPct, status: o.yearStatus)),
+              SizedBox(width: 100, height: 4, child: AchievementBar(pct: r.pct, status: r.status)),
             ]),
     };
     return _box(_colW, _footH, child, color: color, border: border, align: Alignment.center);
@@ -184,15 +213,15 @@ class KpiSheetCard extends StatelessWidget {
     );
   }
 
-  Widget _head(BuildContext context, KpiObjective o, Color color, BorderSide border) {
+  Widget _head(BuildContext context, KpiObjective o, Color color, BorderSide border, {double height = _headH, required String label}) {
     final s = Theme.of(context).colorScheme;
     return _box(
       _colW,
-      _headH,
+      height,
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Flexible(child: Tooltip(message: '${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}', child: Text(o.objective, softWrap: true, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
+            Flexible(child: Tooltip(message: '${o.kpi.isEmpty ? '' : 'KPI: ${o.kpi}\n'}${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}', child: Text(label, softWrap: true, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
           ]),
         ),
         if (canEdit)

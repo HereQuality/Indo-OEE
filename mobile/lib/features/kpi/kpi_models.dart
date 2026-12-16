@@ -74,6 +74,7 @@ class KpiObjective {
   const KpiObjective({
     required this.id,
     required this.objective,
+    this.kpi = '',
     required this.departmentId,
     required this.departmentName,
     required this.year,
@@ -101,6 +102,8 @@ class KpiObjective {
 
   final String id;
   final String objective;
+  /// The KPI over the objective ("PO Compliance"); '' for an older objective without one.
+  final String kpi;
   final String departmentId;
   final String departmentName;
   final int year;
@@ -146,6 +149,7 @@ class KpiObjective {
     return KpiObjective(
       id: _str(j['_id']),
       objective: _str(j['objective']),
+      kpi: _str(j['kpi']).trim(),
       departmentId: dept is Map ? _str(dept['_id']) : _str(dept),
       departmentName: dept is Map ? _str(dept['departmentName']) : '',
       year: (_num(j['year']) ?? 0).toInt(),

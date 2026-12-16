@@ -92,6 +92,73 @@ final sheetExtraRowsAll = <SheetExtraRow>[
 
 List<SheetExtraRow> sheetExtraRows(List<KpiObjective> objectives) => [for (final r in sheetExtraRowsAll) if (objectives.any(r.shows)) r];
 
+// ── A range of months (the Date filter's Range: "Apr – Sep 2026") ──
+/// "Apr – Sep" / "Apr" (client utils/kpiDashboard.js rangeLabel).
+String rangeLabel(int from, int to) => from == to ? kpiMonths[from - 1] : '${kpiMonths[from - 1]} – ${kpiMonths[to - 1]}';
+
+String? _statusFor(double? pct) => pct == null ? null : pct >= 100 ? 'On track' : pct >= 80 ? 'Near' : 'Behind';
+double? _avg(Iterable<double> l) => l.isEmpty ? null : l.reduce((a, b) => a + b) / l.length;
+
+/// The objective's figure and achievement over months [from]..[to] only, the way
+/// the server works out the year (client rangeSummary): a typed objective sums /
+/// averages its filled months, an entries one adds its OK Qty; a Monthly target
+/// averages the months' achievement, a Yearly one compares the range's figure.
+({double? value, double? pct, String? status}) rangeSummary(KpiObjective o, int from, int to) {
+  final rows = [for (final m in o.months) if (m.month >= from && m.month <= to) m];
+  final filled = [for (final m in rows) if (m.value != null) m];
+  final t = o.target.value;
+  final monthsPct = _avg([for (final m in rows) if (m.pctOfTarget != null) m.pctOfTarget!]);
+  double? value;
+  double? pct;
+  if (o.manual) {
+    final vals = [for (final m in filled) m.value!];
+    value = vals.isEmpty ? null : (o.rollup == 'avg' ? _avg(vals) : vals.reduce((a, b) => a + b));
+    if (o.yearly) {
+      if (value != null && t != null) pct = o.direction == 'down' ? (value <= t ? 100 : t > 0 ? t / value * 100 : 0) : (t > 0 ? value / t * 100 : null);
+    } else {
+      pct = monthsPct;
+    }
+  } else {
+    final ok = filled.fold<double>(0, (a, m) => a + m.okQty);
+    final rejected = filled.fold<double>(0, (a, m) => a + m.rejectedQty);
+    value = filled.isEmpty ? null : ok;
+    if (o.yearly) {
+      if (o.target.uom == '%') {
+        pct = t != null && t > 0 && ok + rejected > 0 ? (ok / (ok + rejected) * 100) / t * 100 : null;
+      } else {
+        pct = o.target.uom == 'Qty' && t != null && t > 0 && filled.isNotEmpty ? ok / t * 100 : null;
+      }
+    } else {
+      pct = monthsPct;
+    }
+  }
+  return (value: value, pct: pct, status: _statusFor(pct));
+}
+
+String rangeText(KpiObjective o, int from, int to) {
+  final v = rangeSummary(o, from, to).value;
+  return v == null ? '—' : fmtValue(v, unitOf(o));
+}
+
+/// The KPI graphs page's one Year button (client kpiDashboard.js yearBy):
+/// every objective's year figure as the Total or the Average of its filled
+/// months (the months' figures as shown).
+const kpiYearBy = {'total': 'Total', 'avg': 'Avg'};
+double? yearBy(KpiObjective o, String how) {
+  final vals = [for (final m in o.months) if (o.figure(m) != null) o.figure(m)!];
+  if (vals.isEmpty) return null;
+  final total = vals.fold<double>(0, (a, b) => a + b);
+  return how == 'avg' ? total / vals.length : total;
+}
+
+/// Its text: Yes/No reads as a count of Yes (Total) or the share of Yes (Avg).
+String yearByText(KpiObjective o, String how) {
+  final v = yearBy(o, how);
+  if (v == null) return '—';
+  if (unitOf(o) == 'Yes/No') return how == 'avg' ? '${fmtValue(v * 100, '%')} Yes' : '${v.round()} Yes';
+  return fmtValue(v, unitOf(o));
+}
+
 String yearText(KpiObjective o) => o.yearValue == null ? '—' : fmtValue(o.yearValue, unitOf(o));
 
 const kpiStatusFilters = ['All', 'On track', 'Near', 'Behind', 'No data'];
@@ -103,7 +170,7 @@ List<KpiObjective> filterObjectives(Iterable<KpiObjective> objectives, {String s
     for (final o in objectives)
       if (!(status == 'No data' && o.monthsWithData > 0) &&
           !(const ['On track', 'Near', 'Behind'].contains(status) && o.yearStatus != status) &&
-          (needle.isEmpty || '${o.objective} ${o.owner} ${o.departmentName}'.toLowerCase().contains(needle)))
+          (needle.isEmpty || '${o.kpi} ${o.objective} ${o.owner} ${o.departmentName}'.toLowerCase().contains(needle)))
         o,
   ];
 }
@@ -133,7 +200,7 @@ List<String> defaultGraphPick(List<KpiObjective> objectives, {int max = 6}) {
 }
 
 /// "Department · Objective (unit)" — the department only when the objective carries one.
-String graphLineName(KpiObjective o) => '${o.departmentName.isEmpty ? '' : '${o.departmentName} · '}${o.objective} (${unitSuffix(unitOf(o))})';
+String graphLineName(KpiObjective o) => '${o.departmentName.isEmpty ? '' : '${o.departmentName} · '}${kpiTitle(o)} (${unitSuffix(unitOf(o))})';
 
 // ── the sheet grid's typed cells ──────────────────────────────────────────
 
@@ -238,11 +305,41 @@ double? cellValue(String? text, String unit) {
 /// The body of one cell for PUT /kpi/objectives/monthly.
 Map<String, dynamic> cellBody(String id, int month, String? text, String unit) => {'id': id, 'month': month, 'value': text == null ? null : cellValue(text, unit)};
 
+// ── KPI over its objectives ──
+
+/// The KPI first ("Attendance Accuracy"); an older objective with no KPI shows its objective.
+String kpiTitle(KpiObjective o) => o.kpi.trim().isNotEmpty ? o.kpi.trim() : o.objective;
+
+/// Objectives under their KPI, like the company's sheet (one KPI over several
+/// objectives), in the order each KPI first appears; an objective with no KPI
+/// is a group of its own with kpi ''. (client utils/kpi.js kpiGroups)
+List<({String kpi, List<KpiObjective> objectives})> kpiGroups(List<KpiObjective> objectives) {
+  final order = <String>[];
+  final byKey = <String, ({String kpi, List<KpiObjective> objectives})>{};
+  for (final o in objectives) {
+    final kpi = o.kpi.trim();
+    final key = kpi.isEmpty ? 'o:${o.id}:${order.length}' : 'k:${kpi.toLowerCase()}';
+    if (!byKey.containsKey(key)) {
+      byKey[key] = (kpi: kpi, objectives: <KpiObjective>[]);
+      order.add(key);
+    }
+    byKey[key]!.objectives.add(o);
+  }
+  return [for (final k in order) byKey[k]!];
+}
+
 // ── the Add Objectives form rows ──────────────────────────────────────────
+
+/// The MOU list: the standard units, then "Custom" to type one ("Kg", "Hours") —
+/// up to 20 characters (server utils/kpiStandard.js cleanUnit).
+final stdMous = [for (final u in kpiUoms) if (u != 'Qty') u];
+const customMouMax = 20;
 
 /// One row of the Add Objectives form (client AddObjectivesModal.jsx blankRow / rowToBody).
 class ObjectiveDraft {
   ObjectiveDraft({
+    this.gid = 0,
+    this.kpi = '',
     this.objective = '',
     this.source = 'manual',
     this.unit = '',
@@ -257,9 +354,30 @@ class ObjectiveDraft {
     this.targetPeriod = 'Monthly',
     this.owner = '',
     this.remarks = '',
+    this.customMou = false,
   })  : rollup = rollup ?? defaultRollup(unit),
         processes = processes ?? <String>{};
 
+  /// "Custom" was picked: the MOU is typed, not chosen from the list.
+  bool customMou;
+  bool get isCustomMou => customMou || (manual && unit.isNotEmpty && !stdMous.contains(unit));
+
+  /// Pick a standard MOU, or null for "Custom" (then [typeMou]).
+  void pickMou(String? u) {
+    customMou = u == null;
+    unit = u ?? '';
+    rollup = u == null ? 'sum' : defaultRollup(u);
+  }
+
+  void typeMou(String text) {
+    customMou = true;
+    unit = text.length > customMouMax ? text.substring(0, customMouMax) : text;
+    rollup = defaultRollup(unit.trim());
+  }
+
+  /// Add form: the KPI block the row sits in, and that block's KPI.
+  int gid;
+  String kpi;
   String objective;
   String source;
   String unit;
@@ -278,6 +396,7 @@ class ObjectiveDraft {
   bool get manual => source == 'manual';
 
   factory ObjectiveDraft.from(KpiObjective o) => ObjectiveDraft(
+        kpi: o.kpi,
         objective: o.objective,
         source: o.manual ? 'manual' : 'entries',
         unit: o.manual ? o.unit : 'Nos.',
@@ -295,6 +414,8 @@ class ObjectiveDraft {
       );
 
   ObjectiveDraft copy({bool blankName = false}) => ObjectiveDraft(
+        gid: gid,
+        kpi: kpi,
         objective: blankName ? '' : objective,
         source: source,
         unit: unit,
@@ -309,13 +430,14 @@ class ObjectiveDraft {
         targetPeriod: targetPeriod,
         owner: owner,
         remarks: remarks,
+        customMou: customMou,
       );
 
   /// What's wrong with the row before it's sent, or null.
   String? get problem {
     if (objective.trim().isEmpty) return 'Type the objective';
     if (!manual && processes.isEmpty) return 'Tick at least one process — its OK Qty is what the objective counts';
-    if (manual && unit.isEmpty) return 'Pick the MOU — %, Nos., Ratio, Rs, Days or Yes/No';
+    if (manual && unit.trim().isEmpty) return customMou ? 'Type the MOU — e.g. Kg, Hours' : 'Pick the MOU — %, Nos., Ratio, Rs, Days, Yes/No or Custom';
     if (target.trim().isEmpty) return 'Type the Target — Achievement is measured against it';
     for (final (label, v) in [('Target', target), ('Baseline', baseline)]) {
       if (v.trim().isEmpty) continue;
@@ -329,10 +451,13 @@ class ObjectiveDraft {
   }
 
   /// The body the server's pickObjective reads.
-  Map<String, dynamic> toBody() => {
+  Map<String, dynamic> toBody() {
+    final unit = manual ? this.unit.trim() : 'Qty';
+    return {
+        'kpi': kpi.trim(),
         'objective': objective.trim(),
         'source': source,
-        'unit': manual ? unit : 'Qty',
+        'unit': unit,
         'direction': manual ? direction : 'up',
         'rollup': manual ? rollup : 'sum',
         'processes': manual ? <String>[] : processes.toList(),
@@ -343,11 +468,13 @@ class ObjectiveDraft {
         'owner': owner.trim(),
         'remarks': remarks.trim(),
       };
+  }
 }
 
 /// The first row that's wrong, with its message — or null when all pass (a name typed twice counts).
-(int, String)? draftsProblem(List<ObjectiveDraft> rows) {
+(int, String)? draftsProblem(List<ObjectiveDraft> rows, {bool needKpi = false}) {
   for (var i = 0; i < rows.length; i++) {
+    if (needKpi && rows[i].kpi.trim().isEmpty) return (i, 'Type the KPI');
     final p = rows[i].problem;
     if (p != null) return (i, p);
   }

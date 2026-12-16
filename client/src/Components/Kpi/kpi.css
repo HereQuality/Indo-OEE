@@ -44,7 +44,7 @@
 /* Separate borders: with collapsed borders a frozen cell leaves a 1px sliver of
    the column scrolling under it visible on its left edge. */
 .kpi-sheet__table { border-collapse: separate; border-spacing: 0; }
-.kpi-sheet__table th, .kpi-sheet__table td { border-width: 0 1px 1px 0; }
+.kpi-sheet__table th, .kpi-sheet__table td { border-width: 0 1.5px 1.5px 0; }
 .kpi-sheet__table tr > :first-child { border-left-width: 1px; }
 .kpi-sheet__table thead tr:first-child > * { border-top-width: 1px; }
 .kpi-sheet__table thead th { position: sticky; top: 0; z-index: 2; vertical-align: top; font-weight: 600; }
@@ -96,7 +96,7 @@ html.dark body .kpi-sheet__table > tbody > tr > .kpi-sheet__month { background-c
 .kpi-graph__swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: .35rem; vertical-align: middle; flex: 0 0 auto; }
 .kpi-graph__table th { font-size: .8rem; font-weight: 600; white-space: normal; max-width: 220px; }
 .kpi-graph__table th .kpi-graph__swatch { margin-right: .3rem; }
-.kpi-graph__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: .75rem; }
+.kpi-graph__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .75rem; }
 .kpi-graph__mini { border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .6rem .75rem .25rem; background: var(--bs-body-bg); min-width: 0; }
 @media (max-width: 400px) { .kpi-graph__grid { grid-template-columns: 1fr; } }
 
@@ -144,16 +144,16 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-page .card .btn-outline-primary:hover, .kpi-page .card .btn-outline-primary:focus-visible { background: #eef2ff; color: #3b49c6; }
 
 /* ── The department sheet table: clean grid, quiet borders, clear hierarchy. ── */
-.kpi-sheet__table { --bs-table-border-color: #e6eaf4; font-size: .9rem; }
-.kpi-sheet__table th, .kpi-sheet__table td { border-color: #e6eaf4 !important; }
+.kpi-sheet__table { --bs-table-border-color: #a4afcf; font-size: .9rem; }
+.kpi-sheet__table th, .kpi-sheet__table td { border-color: #a4afcf !important; }
 .kpi-sheet__table > thead > tr > th { padding: .75rem .85rem !important; vertical-align: top; }
 .kpi-sheet__table > thead .kpi-sheet__month { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; vertical-align: middle; }
 .kpi-sheet__name { font-size: .92rem; font-weight: 700; color: #1e2a4a; margin-bottom: .35rem; }
 .kpi-sheet__head .badge, .kpi-sheet__head .kpi-chip-unit { border-radius: 999px; font-weight: 600; }
 .kpi-sheet__head .fst-italic, .kpi-sheet__head .text-muted.fst-italic { color: #8793b5 !important; font-size: .84rem; }
-.kpi-sheet__table > thead .btn { border-radius: .5rem; background: #fff; border: 1px solid #d6ddf0; padding: .15rem .4rem; }
+.kpi-sheet__table > thead .btn { border-radius: .5rem; background: #fff; border: 1px solid #97a4cc; padding: .15rem .4rem; }
 .kpi-sheet__table > thead .btn:hover { border-color: #93b4fb; background: #f4f7ff; }
-.kpi-sheet__table > tbody > tr > .kpi-sheet__month { font-weight: 700; color: #33406b; padding-left: 1rem; border-right: 2px solid #d6ddf0 !important; background-color: #f8faff !important; }
+.kpi-sheet__table > tbody > tr > .kpi-sheet__month { font-weight: 700; color: #33406b; padding-left: 1rem; border-right: 2px solid #97a4cc !important; background-color: #f8faff !important; }
 .kpi-sheet__table > tbody > tr:nth-child(even) > td:not([class*="kpi-cell--"]) { background-color: #fbfcff; }
 .kpi-sheet__table > tbody > tr:hover > td:not([class*="kpi-cell--"]) { background-color: #f1f5ff; }
 .kpi-sheet__table > tbody > tr > td { transition: background-color .15s; }
@@ -161,9 +161,9 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-cell__input:focus { background: #fff; box-shadow: inset 0 0 0 2px #6366f1; border-radius: .35rem; }
 .kpi-cell__unit { color: #8793b5; font-weight: 600; }
 .kpi-sheet__table > tfoot > tr > th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; font-weight: 700; padding-left: 1rem; }
-.kpi-sheet__table > tfoot > tr:first-child > * { border-top: 2px solid #c9d5f5 !important; }
+.kpi-sheet__table > tfoot > tr:first-child > * { border-top: 2px solid #8796c4 !important; }
 .kpi-sheet__table > tfoot > tr > td { font-variant-numeric: tabular-nums; color: #1e2a4a; }
-.kpi-sheet__scroll { border-top: 1px solid #e6eaf4; scrollbar-width: thin; scrollbar-color: #b9c4e6 transparent; }
+.kpi-sheet__scroll { border-top: 1px solid #a4afcf; scrollbar-width: thin; scrollbar-color: #b9c4e6 transparent; }
 .kpi-sheet__scroll::-webkit-scrollbar { height: 10px; width: 10px; }
 .kpi-sheet__scroll::-webkit-scrollbar-thumb { background: #b9c4e6; border-radius: 999px; }
 .kpi-sheet__scroll::-webkit-scrollbar-thumb:hover { background: #8fa0d6; }
@@ -188,13 +188,19 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-graph__table > thead > tr > th, .kpi-dash__table > thead > tr > th { border-bottom: 2px solid #c9d5f5 !important; }
 .kpi-graph__table > tfoot > tr > * { border-top: 2px solid #c9d5f5 !important; }
 .kpi-graph__table td:first-child, .kpi-graph__table th:first-child { white-space: nowrap; }
-.kpi-sheet__table > tbody > tr > td { border-right: 1px solid #e1e7f5 !important; border-bottom: 1px solid #e1e7f5 !important; }
-.kpi-sheet__table > thead > tr > th { border-bottom: 2px solid #c9d5f5 !important; }
+.kpi-sheet__table > tbody > tr > td { border-right: 1.5px solid #a4afcf !important; border-bottom: 1.5px solid #a4afcf !important; }
+.kpi-sheet__table > thead > tr > th { border-bottom: 2px solid #8796c4 !important; }
 
 /* Cards hold dropdowns (Department, Month, Lines on the graph): their menus must not be clipped. Only table cards clip their corners. */
 .kpi-page .card { overflow: visible; }
 .kpi-page .card > .card-header { border-radius: 1rem 1rem 0 0; }
-.kpi-page .card.kpi-sheet, .kpi-page .card.kpi-dash { overflow: hidden; }
+.kpi-page .card.kpi-dash { overflow: hidden; }
+/* The sheet card lets the Date calendar in its header spill out; its table
+   rounds its own bottom corners instead of the card clipping them. */
+.kpi-page .card.kpi-sheet, .kpi-page .card.kpi-sheet:has(> .card-body > .table-responsive) { overflow: visible; }
+.kpi-page .card.kpi-sheet > .card-body { border-radius: 0 0 1rem 1rem; }
+.kpi-page .card.kpi-sheet .kpi-sheet__scroll { border-radius: 0 0 1rem 1rem; }
+.kpi-sheet .kpi-date__pop { z-index: 1065; }
 .kpi-page .card:has(> .card-body > .table-responsive) { overflow: hidden; }
 
 /* Landscape department rows: name | progress | chips | arrow, one department per row */
@@ -249,10 +255,10 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-hero__actions > .btn-primary:hover, .kpi-hero__top-actions > .btn-primary:hover { background: #4338ca; border-color: #4338ca; }
 
 /* Department buttons: one colour for all — white tiles, indigo when picked */
-.kpi-hero__depts { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: .6rem; padding-top: .9rem; border-top: 1px dashed #dbe2f5; }
+.kpi-hero__depts { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .6rem; padding-top: .9rem; border-top: 1px dashed #dbe2f5; }
 .kpi-hero__dept { --c: #4f46e5; --bg: #fff; display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; padding: .5rem .75rem .5rem .65rem; border-radius: .75rem; border: 1px solid #dbe2f5; background: var(--bg); color: #2b3656; font-size: .85rem; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; transition: transform .15s, box-shadow .15s, background .15s; }
 .kpi-hero__dept::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
-.kpi-hero__dept-name { font-style: normal; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kpi-hero__dept-name { font-style: normal; font-size: .78rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .kpi-hero__dept span { flex-shrink: 0; min-width: 1.7rem; text-align: center; font-size: .72rem; padding: .05rem .45rem; border-radius: 999px; background: #eef2ff; color: var(--c); font-weight: 700; }
 .kpi-hero__dept:hover { border-color: #c7cdf5; transform: translateY(-1px); box-shadow: 0 .35rem .8rem color-mix(in srgb, var(--c) 20%, transparent); }
 .kpi-hero__dept.is-active { background: var(--c); border-color: var(--c); color: #fff; box-shadow: 0 .4rem .9rem color-mix(in srgb, var(--c) 35%, transparent); }
@@ -264,7 +270,7 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
   .kpi-hero__depts { display: flex; flex-wrap: nowrap; overflow-x: auto; padding-bottom: .35rem; scrollbar-width: thin; }
   .kpi-hero__dept { flex: 0 0 auto; }
 }
-@media (min-width: 576px) { .kpi-hero__dept { white-space: normal; } .kpi-hero__dept-name { overflow: visible; } }
+/* A department name stays on one line; a very long one ends in … (the full name is in the tooltip). */
 
 /* Department page: department tiles first, then the view + action buttons under a dashed line */
 .kpi-hero--dept .kpi-hero__depts { border-top: 0; padding-top: 0; }
@@ -357,6 +363,9 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 
 /* Date filter: one button, a month calendar under it */
 .kpi-date { position: relative; }
+.kpi-date__row { display: flex; align-items: center; gap: .35rem; }
+.kpi-date__clear { display: inline-flex; align-items: center; gap: .2rem; height: 31px; padding: 0 .6rem; border: 1px solid #d6dcec; border-radius: 999px; background: #fff; color: #5b6478; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.kpi-date__clear:hover { border-color: #c0392b; color: #c0392b; background: #fff5f4; }
 .kpi-date__btn { display: flex; align-items: center; gap: .5rem; min-width: 190px; height: 42px; padding: 0 .85rem; background: #fff; border: 1px solid #d6dcec; border-radius: 10px; color: #1f2a4d; }
 .kpi-date__btn:hover, .kpi-date__btn[aria-expanded="true"] { border-color: #4f5bd5; box-shadow: 0 0 0 3px rgba(79, 91, 213, .12); }
 .kpi-date__pop { position: absolute; z-index: 1060; top: calc(100% + 6px); left: 0; width: 264px; padding: .75rem; background: #fff; border: 1px solid #e3e8f6; border-radius: 12px; box-shadow: 0 12px 32px rgba(31, 42, 77, .16); }
@@ -372,6 +381,11 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-date__month.is-picked .kpi-date__dot { background: #fff; }
 .kpi-date__today { display: block; width: 100%; margin-top: .6rem; padding: .35rem; border: 0; border-radius: 8px; background: transparent; color: #4f5bd5; font-weight: 600; font-size: .85rem; }
 .kpi-date__today:hover { background: #f4f6fc; }
+.kpi-date__modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; margin-bottom: .6rem; border-radius: 9px; background: #f0f2f9; }
+.kpi-date__modes button { height: 30px; border: 0; border-radius: 7px; background: transparent; color: #46527a; font-weight: 600; font-size: .84rem; }
+.kpi-date__modes button.is-on { background: #fff; color: #4f5bd5; box-shadow: 0 1px 3px rgba(31, 42, 77, .15); }
+.kpi-date__hint { margin: -.15rem 0 .45rem; text-align: center; color: #6b7699; font-size: .78rem; }
+.kpi-date__month.is-between { background: #dfe3fb; color: #2b3487; }
 .kpi-date--compact .kpi-date__btn { min-width: 0; height: 31px; padding: 0 .7rem; border-radius: 999px; font-size: .875rem; }
 .kpi-date__cap { color: #7a86a6; font-size: inherit; font-weight: 600; }
 .kpi-hero__dept-del { color: #c0392b; }
@@ -380,6 +394,16 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 
 .kpi-hero__title-sub { font-size: .72em; font-weight: 600; color: #6b7699; letter-spacing: .02em; margin-left: .15rem; }
 .kpi-sheet__head.has-edit .kpi-sheet__name { padding-right: 26px; }
+/* KPI band: the KPI over its objectives (two header rows stick together) */
+.kpi-sheet__table > thead.is-banded { position: sticky; top: 0; z-index: 3; }
+.kpi-sheet__table > thead.is-banded th { top: auto; }
+.kpi-sheet__table > thead > tr > th.kpi-sheet__kpi { text-align: center; vertical-align: middle; font-size: .9rem; font-weight: 700; color: #1e2a4a; padding: .5rem .6rem !important; border-bottom: 1.5px solid #8796c4 !important; }
+.kpi-sheet__table > thead.is-banded tr.kpi-sheet__objrow > th .kpi-sheet__name { font-size: .8rem; font-weight: 600; }
+/* A KPI over many objectives: its name sits at the left and stays in view while the row scrolls. */
+.kpi-sheet__table > thead > tr > th.kpi-sheet__kpi.is-wide { text-align: left; }
+th.kpi-sheet__kpi.is-wide .kpi-sheet__kpi-label { position: sticky; left: 108px; display: inline-block; }
+html.dark .kpi-sheet__table > thead > tr > th.kpi-sheet__kpi { color: #f3f4f6; border-bottom-color: #4d4d58 !important; }
+.kpi-sheet__head .kpi-sheet__obj { font-size: .72rem; font-weight: 400; line-height: 1.25; color: #6b7894; margin-top: .2rem; white-space: normal; overflow-wrap: break-word; text-transform: none; letter-spacing: 0; }
 .kpi-sheet__head .kpi-sheet__edit { position: absolute; top: .55rem; right: .5rem; }
 .kpi-access__box { border: 1px solid #e3e8f6; border-radius: 12px; padding: .85rem; background: #fafbfe; }
 .kpi-access__box-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .25rem; font-size: 1rem; }
@@ -420,6 +444,8 @@ html.dark .kpi-hero__actions > .btn-outline-danger { background: #26262b; color:
 
 /* date button and its calendar */
 html.dark .kpi-date__btn { background: #26262b; border-color: #3a3a40; color: #e5e7eb; }
+html.dark .kpi-date__clear { background: #26262b; border-color: #3a3a40; color: #c7c9d1; }
+html.dark .kpi-date__clear:hover { border-color: #f87171; color: #fca5a5; background: #2f2224; }
 html.dark .kpi-date__cap { color: #9ca3af; }
 html.dark .kpi-date__pop { background: #1f1f24; border-color: #36363d; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
 html.dark .kpi-date__nav { background: #26262b; border-color: #3a3a40; color: #e5e7eb; }
@@ -428,7 +454,14 @@ html.dark .kpi-date__month:hover { background: #34343e; }
 html.dark .kpi-date__month.is-now { border-color: #818cf8; }
 html.dark .kpi-date__month.is-picked { background: #4f46e5; color: #fff; }
 html.dark .kpi-date__today { color: #a5b4fc; }
+.kpi-date__foot { display: grid; gap: .15rem; margin-top: .45rem; }
+.kpi-date__foot .kpi-date__today { margin-top: 0; }
 html.dark .kpi-date__today:hover { background: #2a2a30; }
+html.dark .kpi-date__modes { background: #2a2a30; }
+html.dark .kpi-date__modes button { color: #c7cbe0; }
+html.dark .kpi-date__modes button.is-on { background: #3a3a44; color: #c7d2fe; box-shadow: none; }
+html.dark .kpi-date__hint { color: #9ca3af; }
+html.dark .kpi-date__month.is-between { background: #33365e; color: #e0e7ff; }
 
 /* cards and their header bar */
 html.dark .kpi-page .card { background: #1c1c1e; border-color: #2f2f33 !important; }
@@ -445,12 +478,13 @@ html.dark .kpi-page .card .btn:disabled { opacity: .45; }
 html.dark .kpi-page .alert-light.border { background: #1f1f26; border-color: #36363d !important; color: #c3c8d6; }
 
 /* the sheet */
-html.dark .kpi-sheet__table { --bs-table-border-color: #333338; color: #e5e7eb; }
-html.dark .kpi-sheet__table th, html.dark .kpi-sheet__table td { border-color: #333338 !important; }
+html.dark .kpi-sheet__table { --bs-table-border-color: #46464f; color: #e5e7eb; }
+html.dark .kpi-sheet__table th, html.dark .kpi-sheet__table td { border-color: #46464f !important; }
 html.dark body .kpi-sheet__table > thead > tr > th, html.dark body .kpi-sheet__table > tfoot > tr > th, html.dark body .kpi-sheet__table > tfoot > tr > td { background-color: #242429 !important; }
 html.dark .kpi-sheet__name { color: #f3f4f6; }
+html.dark .kpi-sheet__obj { color: #a1a1aa; }
 html.dark .kpi-sheet__table > thead .kpi-sheet__month, html.dark .kpi-sheet__table > tfoot > tr > th { color: #9ca3af; }
-html.dark .kpi-sheet__table > tbody > tr > .kpi-sheet__month { color: #d1d5db; background-color: #1f1f23 !important; border-right-color: #3a3a40 !important; }
+html.dark .kpi-sheet__table > tbody > tr > .kpi-sheet__month { color: #d1d5db; background-color: #1f1f23 !important; border-right-color: #4d4d56 !important; }
 html.dark .kpi-sheet__table > tbody > tr > td:not([class*="kpi-cell--"]) { background-color: #1c1c1e; }
 html.dark .kpi-sheet__table > tbody > tr:nth-child(even) > td:not([class*="kpi-cell--"]) { background-color: #202024; }
 html.dark .kpi-sheet__table > tbody > tr:hover > td:not([class*="kpi-cell--"]) { background-color: #26262e; }

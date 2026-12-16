@@ -1,6 +1,6 @@
 // The KPI page's Dashboard and Sheet views — pure helpers over the objectives
 // the server sends (each with its 12 `months`), so they can be tested alone.
-import { MONTHS, figureOf, fmtValue, measureText, mouProblem, unitOf } from "./kpi";
+import { MONTHS, figureOf, fmtValue, kpiSub, kpiTitle, measureText, mouProblem, unitOf } from "./kpi";
 
 // The last month that has a figure: { month, value, status, pctOfTarget } or null.
 export const latestMonth = (o) => {
@@ -31,6 +31,66 @@ export const SHEET_EXTRA_ROWS = [
 ];
 export const sheetExtraRows = (objectives = []) => SHEET_EXTRA_ROWS.filter((r) => objectives.some(r.shows));
 
+// ── A range of months (the Date filter's Range: "Apr – Sep 2026") ──
+// "Apr – Sep" / "Apr" for months from..to of one year.
+export const rangeLabel = (from, to) => (from === to ? MONTHS[from - 1] : `${MONTHS[from - 1]} – ${MONTHS[to - 1]}`);
+
+const sumOf = (list) => list.reduce((a, b) => a + b, 0);
+const avgOf = (list) => (list.length ? sumOf(list) / list.length : null);
+const statusFor = (pct) => (pct === null || pct === undefined ? null : pct >= 100 ? "On track" : pct >= 80 ? "Near" : "Behind");
+const targetValue = (o) => (o?.target?.value === null || o?.target?.value === undefined || o?.target?.value === "" ? null : Number(o.target.value));
+
+// The objective's figure and achievement over months from..to only — worked
+// out the way the server works out the year (server utils/kpiMonths.js):
+// a typed objective sums / averages its filled months (its rollup), an entries
+// one adds its OK Qty; a Monthly target averages the months' achievement, a
+// Yearly one compares the range's figure with the target.
+export const rangeSummary = (o, from, to) => {
+  const rows = (o?.months || []).filter((m) => m.month >= from && m.month <= to);
+  const filled = rows.filter((m) => m.value !== null && m.value !== undefined);
+  const yearly = o?.targetPeriod === "Yearly";
+  const t = targetValue(o);
+  let value = null;
+  let pct = null;
+  if (o?.source === "manual") {
+    const vals = filled.map((m) => Number(m.value));
+    value = vals.length ? (o.rollup === "avg" ? avgOf(vals) : sumOf(vals)) : null;
+    if (yearly) {
+      if (value !== null && t !== null && Number.isFinite(t)) pct = o.direction === "down" ? (value <= t ? 100 : t > 0 ? (t / value) * 100 : 0) : t > 0 ? (value / t) * 100 : null;
+    } else pct = avgOf(rows.map((m) => m.pctOfTarget).filter((p) => p !== null && p !== undefined));
+  } else {
+    const ok = sumOf(filled.map((m) => Number(m.okQty) || 0));
+    const rejected = sumOf(filled.map((m) => Number(m.rejectedQty) || 0));
+    value = filled.length ? ok : null;
+    if (yearly) {
+      if (o?.target?.uom === "%") pct = t > 0 && ok + rejected > 0 ? ((ok / (ok + rejected)) * 100 / t) * 100 : null;
+      else pct = o?.target?.uom === "Qty" && t > 0 && filled.length ? (ok / t) * 100 : null;
+    } else pct = avgOf(rows.map((m) => m.pctOfTarget).filter((p) => p !== null && p !== undefined));
+  }
+  return { value, pct, status: statusFor(pct), filled: filled.length };
+};
+export const rangeText = (o, from, to) => {
+  const { value } = rangeSummary(o, from, to);
+  return value === null ? "—" : fmtValue(value, unitOf(o));
+};
+
+// The KPI graphs page's one Year button: every objective's year figure as the
+// Total or the Average of its filled months (the months' figures as shown).
+export const YEAR_BY = [{ value: "total", label: "Total" }, { value: "avg", label: "Avg" }];
+export const yearBy = (o, how = "total") => {
+  const vals = (o?.months || []).map((m) => figureOf(o, m)).filter((v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))).map(Number);
+  if (!vals.length) return null;
+  const total = vals.reduce((a, b) => a + b, 0);
+  return how === "avg" ? total / vals.length : total;
+};
+// Its text: Yes/No reads as a count of Yes (Total) or the share of Yes (Avg).
+export const yearByText = (o, how = "total") => {
+  const v = yearBy(o, how);
+  if (v === null) return "—";
+  if (unitOf(o) === "Yes/No") return how === "avg" ? `${fmtValue(v * 100, "%")} Yes` : `${v} Yes`;
+  return fmtValue(v, unitOf(o));
+};
+
 export const yearText = (o) => (o?.yearValue === null || o?.yearValue === undefined ? "—" : fmtValue(o.yearValue, unitOf(o)));
 
 // Objectives grouped under their department, in the departments' order; a
@@ -53,7 +113,7 @@ export const filterObjectives = (objectives, { status = "All", q = "" } = {}) =>
   return objectives.filter((o) => {
     if (status === "No data" && o.monthsWithData) return false;
     if (["On track", "Near", "Behind"].includes(status) && o.yearStatus !== status) return false;
-    if (needle && !`${o.objective} ${o.owner || ""} ${o.department?.departmentName || ""}`.toLowerCase().includes(needle)) return false;
+    if (needle && !`${o.kpi || ""} ${o.objective} ${o.owner || ""} ${o.department?.departmentName || ""}`.toLowerCase().includes(needle)) return false;
     return true;
   });
 };
@@ -107,7 +167,7 @@ export const cellValue = (text, unit) => {
 
 // The sheet grid as rows for Excel: header, 12 month rows, a Year row — one column per objective.
 export const sheetRows = (objectives, year) => {
-  const header = ["Month", ...objectives.map((o) => `${o.objective} (${unitOf(o)})`)];
+  const header = ["Month", ...objectives.map((o) => `${kpiTitle(o)} (${unitOf(o)})`)];
   const body = MONTHS.map((m, i) => [`${m} ${year}`, ...objectives.map((o) => { const v = o.months?.[i]?.value; return v === null || v === undefined ? "" : v; })]);
   body.push(["Year", ...objectives.map((o) => (o.yearValue === null || o.yearValue === undefined ? "" : o.yearValue))]);
   body.push(["Target", ...objectives.map((o) => (o.target?.value === null || o.target?.value === undefined ? "" : o.target.value))]);
@@ -159,6 +219,8 @@ export const kpiReport = (objectives, year) => {
     return {
       no: idx + 1,
       objective: o.objective,
+      kpi: kpiTitle(o),
+      sub: kpiSub(o),
       unit,
       goodWhen: down ? "Lower is better" : "Higher is better",
       target: hasTarget ? Number(o.target.value) : null,
