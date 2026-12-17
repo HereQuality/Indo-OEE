@@ -17,6 +17,34 @@ export const saveKpiMonthly = async (values) => api.put(ENDPOINTS.KPI.OBJECTIVES
 export const getKpiCarryPlan = async (params) => api.get(ENDPOINTS.KPI.OBJECTIVES_CARRY, { params });
 export const applyKpiCarry = async (data) => api.post(ENDPOINTS.KPI.OBJECTIVES_CARRY, data);
 
+// A KPI download, made by the server so the website and the app get the very same file
+// (server utils/kpiExport.js), saved through the browser as `filename`:
+//   { year, department, kind: "sheet" }                                  the sheet's Excel
+//   { year, department?, kind: "figures", format: "xlsx" | "pdf", ids, how } Figures by month
+export const downloadKpiFile = async (params, filename) => {
+  const res = await api.get(ENDPOINTS.KPI.OBJECTIVES_EXPORT, { params, responseType: "blob", timeout: 120000 });
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return res;
+};
+
+// A failed download's message: the error comes back as a Blob holding the server's JSON.
+export const downloadError = async (ex, fallback) => {
+  try {
+    const data = ex?.response?.data;
+    const body = data instanceof Blob ? JSON.parse(await data.text()) : data;
+    return body?.message || fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 // KPI › Who can see (Super Admin / Full access): the logins that see a department's KPI.
 export const getKpiDepartmentAccess = async (id) => api.get(ENDPOINTS.KPI.DEPARTMENT_ACCESS(id));
 // { viewerIds, editorIds } — the logins picked to see the department's KPI, and to edit it.

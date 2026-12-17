@@ -1,9 +1,10 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus } from "lucide-react";
 import { Card, CardBody, CardHeader } from "reactstrap";
 import { MONTHS, fmtPct, fmtValue, kpiGroups, kpiSub, kpiTitle, targetText, typedOk, unitLabel, unitOf } from "../../utils/kpi";
 import { cellKey, cellProblem, rangeLabel, serverCellText, yearByText } from "../../utils/kpiDashboard";
-import { downloadKpiExcel } from "../../utils/kpiExcel";
+import { downloadError, downloadKpiFile } from "../../api/kpi.api";
+import { useAlert } from "../../context/AlertContext";
 import { TopScrollbar, useFitScroll } from "./kpiBits";
 
 /**
@@ -107,7 +108,19 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
   const showing = !collapsed && objectives.length > 0;
   const maxHeight = useFitScroll(box, showing);
 
-  const downloadExcel = () => downloadKpiExcel({ objectives, year, department: name }).catch(() => {});
+  // The Excel is made by the server — the same file the app's Download Excel gets.
+  const toast = useAlert();
+  const [downloading, setDownloading] = useState(false);
+  const downloadExcel = async () => {
+    setDownloading(true);
+    try {
+      await downloadKpiFile({ year, department: department._id, kind: "sheet" }, `KPI-${year}-${name}.xlsx`.replace(/\s+/g, "-"));
+    } catch (ex) {
+      toast.error(await downloadError(ex, "Could not download the Excel file"));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <Card className="mb-3 border-0 shadow-sm kpi-sheet" data-testid="kpi-sheet">
@@ -125,8 +138,8 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
         </div>
         <div className="d-flex flex-wrap gap-2">
           {datePicker}
-          <button type="button" className="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" onClick={downloadExcel} disabled={!objectives.length} title={`Excel file of ${name} for ${year}: a row per month, a column per objective, with Year / Target / Achievement under it`}>
-            <FileSpreadsheet size={15} /> Download Excel · {name}
+          <button type="button" className="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" onClick={downloadExcel} disabled={!objectives.length || downloading} title={`Excel file of ${name} for ${year}, laid out like this sheet: a row per objective, a column per month, then Average, the year's figure, target and result`} data-testid="kpi-sheet-excel">
+            <FileSpreadsheet size={15} /> {downloading ? "Downloading…" : `Download Excel · ${name}`}
           </button>
           {onAdd && (
             <button type="button" className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1" onClick={() => onAdd(department)}>

@@ -1,6 +1,6 @@
 // The KPI page's Dashboard and Sheet views — pure helpers over the objectives
 // the server sends (each with its 12 `months`), so they can be tested alone.
-import { MONTHS, figureOf, fmtValue, kpiSub, kpiTitle, measureText, mouProblem, unitOf } from "./kpi";
+import { MONTHS, figureOf, fmtValue, kpiTitle, measureText, mouProblem, unitOf } from "./kpi";
 
 // The last month that has a figure: { month, value, status, pctOfTarget } or null.
 export const latestMonth = (o) => {
@@ -189,57 +189,5 @@ export const defaultGraphPick = (objectives, max = Infinity) => {
   return [...withData, ...rest].slice(0, max).map((o) => String(o._id));
 };
 
-// ---- Excel report -------------------------------------------------------
-// Plain words for the downloaded report, so anyone can read it without the app.
-export const RESULT_WORDS = { "On track": "Target met", Near: "Close to target", Behind: "Below target" };
-// The year's figure as the Sheet means it (an entries objective in % → its Quality %).
-export const yearFigure = (o) => {
-  const v = o?.source !== "manual" && o?.okQtyUom === "%" ? o.yearQualityPct : o?.yearValue;
-  return v === null || v === undefined ? null : v;
-};
-
-/**
- * Everything the Excel report shows, worked out once: a line per objective in
- * plain words, the month grid (figure + how it did against target), and the
- * counts for the tiles. No styling here — kpiExcel.js dresses it up.
- */
-export const kpiReport = (objectives, year) => {
-  const lines = objectives.map((o, idx) => {
-    const unit = unitOf(o);
-    const down = o.source === "manual" && o.direction === "down";
-    const figures = (o.months || []).map((m) => figureOf(o, m));
-    const filled = figures.map((v, i) => ({ v, i })).filter((x) => x.v !== null);
-    const hasTarget = !(o.target?.value === null || o.target?.value === undefined || o.target?.value === "");
-    const pick = (better) => (filled.length < 2 || unit === "Yes/No" ? null : filled.reduce((a, b) => (better(b.v, a.v) ? b : a)));
-    const best = pick((a, b) => (down ? a < b : a > b));
-    const worst = pick((a, b) => (down ? a > b : a < b));
-    const latest = filled.length ? filled[filled.length - 1] : null;
-    const result = !hasTarget ? "No target set" : o.yearPct === null || o.yearPct === undefined ? "No figures yet" : RESULT_WORDS[o.yearStatus] || "No figures yet";
-    return {
-      no: idx + 1,
-      objective: o.objective,
-      kpi: kpiTitle(o),
-      sub: kpiSub(o),
-      unit,
-      goodWhen: down ? "Lower is better" : "Higher is better",
-      target: hasTarget ? Number(o.target.value) : null,
-      targetFor: hasTarget ? (o.targetPeriod === "Yearly" ? "Whole year" : "Every month") : "",
-      year: yearFigure(o),
-      yearHow: yearHow(o),
-      achieved: o.yearPct === null || o.yearPct === undefined ? null : Number(o.yearPct.toFixed(1)),
-      result,
-      status: hasTarget ? o.yearStatus || null : null,
-      monthsFilled: `${filled.length} of 12`,
-      best: best ? `${MONTHS[best.i]}: ${fmtValue(best.v, unit)}` : "",
-      worst: worst ? `${MONTHS[worst.i]}: ${fmtValue(worst.v, unit)}` : "",
-      latest: latest ? `${MONTHS[latest.i]}: ${fmtValue(latest.v, unit)}` : "",
-      months: figures.map((v, i) => ({ v, status: v === null ? null : o.months?.[i]?.status || null })),
-    };
-  });
-  const count = (r) => lines.filter((l) => l.result === r).length;
-  return {
-    year,
-    lines,
-    counts: { total: lines.length, met: count("Target met"), close: count("Close to target"), below: count("Below target"), noTarget: count("No target set"), noFigures: lines.filter((l) => l.monthsFilled === "0 of 12").length },
-  };
-};
+// The KPI downloads (sheet Excel, Figures by month Excel / PDF) are made by the
+// server — utils/kpiExport.js there — so the website and the app get the same files.

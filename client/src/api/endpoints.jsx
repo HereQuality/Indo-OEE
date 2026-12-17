@@ -103,6 +103,8 @@ export const ENDPOINTS = {
         OBJECTIVES_BULK: `${V1}/kpi/objectives/bulk`,
         OBJECTIVES_MONTHLY: `${V1}/kpi/objectives/monthly`,
         OBJECTIVES_CARRY: `${V1}/kpi/objectives/carry`,
+        // The KPI downloads (sheet Excel, Figures by month Excel / PDF) — the same file the app gets.
+        OBJECTIVES_EXPORT: `${V1}/kpi/objectives/export`,
         DEPARTMENT_ACCESS: (id) => `${V1}/kpi/departments/${id}/access`,
         DEPARTMENT_HIDE: (id) => `${V1}/kpi/departments/${id}/hide`,
         COMPANY_IMPORT: `${V1}/kpi/company/import`,

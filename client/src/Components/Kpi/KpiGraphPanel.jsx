@@ -3,8 +3,8 @@ import { Download, FileSpreadsheet, Maximize2, Table2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "reactstrap";
 import Select, { components as SelectParts } from "react-select";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
+import { downloadError, downloadKpiFile } from "../../api/kpi.api";
 import { StatusBadge, TopScrollbar, useFitScroll } from "./kpiBits";
 import KpiGraphDetail from "./KpiGraphDetail";
 import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, kpiTitle, targetText, unitLabel, unitOf } from "../../utils/kpi";
@@ -17,8 +17,8 @@ import { YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDa
  * themselves (the ones with figures first); the "Lines on the graph" box adds
  * or removes any. A long pick folds to a few chips and "+N more" (so does the legend).
  * A click on a small graph (or a bar of the big one) opens that objective large
- * — KpiGraphDetail: its figures as a big graph or as month cards. Downloads as Excel (the table) or PDF (chart + table,
- * through the browser's print-to-PDF). One Year button — Total or Avg — says
+ * — KpiGraphDetail: its figures as a big graph or as month cards. Downloads as Excel (the table) or PDF (chart + table),
+ * both made by the server (utils/kpiExport.js) so the app gets the same files. One Year button — Total or Avg — says
  * how every objective's Year figure is worked out (table, graphs, downloads).
  * `objectives` are already the year's and the picked department's.
  */
@@ -51,7 +51,6 @@ const PickChip = (props) => {
 
 const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const toast = useAlert();
-  const chartRef = useRef(null);
 
   // Which lines are drawn: null = the default pick (recomputed when the objectives change).
   const idList = objectives.map((o) => String(o._id)).join(",");
@@ -94,37 +93,18 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
 
   const fileStem = `KPI-Graph-${year}${departmentName ? `-${departmentName}` : ""}`.replace(/\s+/g, "-");
 
-  const downloadExcel = () => {
-    const header = ["Month", ...series.map((s) => s.name)];
-    const body = rows.map((r) => [`${r.month} ${year}`, ...series.map((s) => r[s.key] ?? "")]);
-    body.push([yearLabel, ...series.map((s) => totals[s.key] ?? "")]);
-    const ws = XLSX.utils.aoa_to_sheet([header, ...body]);
-    ws["!cols"] = header.map((h, i) => ({ wch: i === 0 ? 14 : Math.min(40, Math.max(12, String(h).length)) }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "By month");
-    XLSX.writeFile(wb, `${fileStem}.xlsx`);
-  };
-
-  // The chart's own SVG and the table, printed on their own page — the print
-  // dialog's "Save as PDF" writes the file.
-  const downloadPdf = () => {
-    const svg = chartRef.current?.querySelector("svg")?.outerHTML || "";
-    const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-    const table = `<table><thead><tr><th>Month</th>${series.map((s) => `<th>${esc(s.name)}</th>`).join("")}</tr></thead><tbody>${rows
-      .map((r) => `<tr><td>${r.month} ${year}</td>${series.map((s) => `<td class="n">${esc(cellText(r[s.key], s.unit))}</td>`).join("")}</tr>`)
-      .join("")}<tr class="t"><td>${yearLabel}</td>${series.map((s) => `<td class="n">${esc(totalText[s.key])}</td>`).join("")}</tr></tbody></table>`;
-    const legend = series.map((s) => `<span class="k"><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
-    const w = window.open("", "_blank", "width=1000,height=800");
-    if (!w) return toast.error("Allow pop-ups for this site to download the PDF");
-    w.document.write(`<!doctype html><html><head><title>${esc(fileStem)}</title><style>
-      body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 12px;color:#555;font-size:12px}
-      .k{display:inline-block;margin:0 14px 6px 0;font-size:12px}.k i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
-      svg{max-width:100%;height:auto}table{border-collapse:collapse;width:100%;margin-top:16px;font-size:12px}th,td{border:1px solid #bbb;padding:4px 8px;text-align:left}
-      td.n{text-align:right}tr.t td{font-weight:bold;background:#f2f2f2}@page{size:A4 landscape;margin:12mm}</style></head>
-      <body><h1>KPI Graph — figures by month, ${year}${departmentName ? ` · ${esc(departmentName)}` : ""}</h1><p>${series.length} line${series.length === 1 ? "" : "s"}</p><div>${legend}</div>${svg}${table}</body></html>`);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 300);
+  // Both files are made by the server — the same files the app's buttons get: the lines
+  // shown (in their order), the Year figure as the Year button says.
+  const [downloading, setDownloading] = useState("");
+  const download = async (format) => {
+    setDownloading(format);
+    try {
+      await downloadKpiFile({ year, kind: "figures", format, ids: series.map((s) => String(s.key)).join(","), how: yearHow }, `${fileStem}.${format}`);
+    } catch (ex) {
+      toast.error(await downloadError(ex, format === "pdf" ? "Could not download the PDF" : "Could not download the Excel file"));
+    } finally {
+      setDownloading("");
+    }
   };
 
   const pickerValue = options.filter((o) => shownIds.has(o.value));
@@ -135,11 +115,11 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
         <CardHeader className="bg-transparent d-flex flex-wrap align-items-center justify-content-between gap-2">
           <h6 className="mb-0">Figures by month · {year}{departmentName ? ` · ${departmentName}` : ""}</h6>
           <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" onClick={downloadExcel} disabled={!series.length} title={`Excel file of the ${series.length} line${series.length === 1 ? "" : "s"} on the graph: a row per month, a column per objective`} data-testid="kpi-graph-excel">
-              <FileSpreadsheet size={16} /> Download Excel · lines shown
+            <button type="button" className="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" onClick={() => download("xlsx")} disabled={!series.length || !!downloading} title={`Excel file of the ${series.length} line${series.length === 1 ? "" : "s"} on the graph, laid out like the table: a row per objective, a column per month, the ${yearLabel.toLowerCase()} last`} data-testid="kpi-graph-excel">
+              <FileSpreadsheet size={16} /> {downloading === "xlsx" ? "Downloading…" : "Download Excel · lines shown"}
             </button>
-            <button type="button" className="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1" onClick={downloadPdf} disabled={!series.length} title="Print the graph and its table to a PDF file">
-              <Download size={16} /> Download PDF
+            <button type="button" className="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1" onClick={() => download("pdf")} disabled={!series.length || !!downloading} title="PDF file of the graph and its table: a row per objective, a column per month" data-testid="kpi-graph-pdf">
+              <Download size={16} /> {downloading === "pdf" ? "Downloading…" : "Download PDF"}
             </button>
           </div>
         </CardHeader>
@@ -199,7 +179,7 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
                   )}
                   {/* Every objective is drawn, so with many of them the chart grows wider and scrolls sideways — each bar keeps a readable width. */}
                   <div className="kpi-graph__scroll" data-testid="kpi-graph-scroll">
-                  <div ref={chartRef} style={{ width: "100%", minWidth: chartMinWidth, height: "min(55vh, 380px)", minHeight: 240 }}>
+                  <div style={{ width: "100%", minWidth: chartMinWidth, height: "min(55vh, 380px)", minHeight: 240 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <ComposedChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }} barCategoryGap="18%" barGap={series.length > 8 ? 1 : 2}>
                         <CartesianGrid {...GRID} />

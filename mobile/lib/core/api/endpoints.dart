@@ -88,6 +88,8 @@ class Endpoints {
   // Many objectives of one department at once; the sheet grid's typed figures.
   static const kpiObjectivesBulk = '$v1/kpi/objectives/bulk';
   static const kpiObjectivesMonthly = '$v1/kpi/objectives/monthly';
+  /// The KPI downloads (sheet Excel, Figures by month Excel / PDF) — the website's same files.
+  static const kpiObjectivesExport = '$v1/kpi/objectives/export';
   static String kpiDepartmentAccess(String id) => '$v1/kpi/departments/$id/access';
   static String kpiDepartmentHide(String id) => '$v1/kpi/departments/$id/hide';
   static const kpiCompany = '$v1/kpi/company';

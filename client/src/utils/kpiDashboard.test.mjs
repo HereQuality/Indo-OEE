@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, kpiReport, sheetRows, statusCounts, sheetExtraRows, yearHow, yearText, rangeLabel, rangeSummary, rangeText, yearBy, yearByText } from "./kpiDashboard.js";
+import { cellProblem, cellValue, defaultGraphPick, dirtyCells, filterObjectives, groupByDepartment, latestMonth, latestText, serverCellText, sheetRows, statusCounts, sheetExtraRows, yearHow, yearText, rangeLabel, rangeSummary, rangeText, yearBy, yearByText } from "./kpiDashboard.js";
 import { chartKindOf, fmtValue, kpiGroups, kpiSub, kpiTitle, mouProblem, targetText, typedOk, unitOf } from "./kpi.js";
 
 const months = (values, statuses = []) => values.map((v, i) => ({ month: i + 1, value: v, okQty: v ?? 0, status: statuses[i] || null, pctOfTarget: null, source: v === null ? null : "manual" }));
@@ -124,29 +124,6 @@ test("typing: a keystroke the MOU refuses is not taken", () => {
   assert.equal(typedOk("-3", "Ratio"), false);
   assert.equal(typedOk("1,20,000.50", "Rs"), true);
   assert.equal(typedOk("", "%"), true);
-});
-
-test("kpiReport: plain words, best/weakest the right way round, counts", () => {
-  const months = (vals, status = []) => vals.map((v, i) => ({ month: i + 1, value: v, status: status[i] || null }));
-  const sales = { _id: "a", objective: "Sales", source: "manual", unit: "Rs", direction: "up", rollup: "sum", target: { value: 111, uom: "Rs" }, targetPeriod: "Monthly", yearValue: 377, yearPct: 169.8, yearStatus: "On track",
-    months: months([null, null, null, null, null, null, null, null, null, 333, 44, null], { 9: "On track", 10: "Behind" }) };
-  const ncs = { _id: "b", objective: "NCs", source: "manual", unit: "Nos.", direction: "down", rollup: "sum", target: null, yearValue: 142, yearPct: null, months: months([null, null, null, null, null, null, null, null, null, 55, 87, null]) };
-  const empty = { _id: "c", objective: "5S", source: "manual", unit: "%", direction: "up", target: { value: 90 }, yearValue: null, yearPct: null, months: months(Array(12).fill(null)) };
-  const r = kpiReport([sales, ncs, empty], 2026);
-  const [a, b, c] = r.lines;
-  assert.equal(a.result, "Target met");
-  assert.equal(a.targetFor, "Every month");
-  assert.equal(a.yearHow, "Total of filled months");
-  assert.equal(a.best, "Oct: ₹ 333");
-  assert.equal(a.worst, "Nov: ₹ 44");
-  assert.equal(a.latest, "Nov: ₹ 44");
-  assert.equal(a.months[10].status, "Behind");
-  assert.equal(b.goodWhen, "Lower is better");
-  assert.equal(b.best, "Oct: 55"); // fewer NCs is better
-  assert.equal(b.result, "No target set");
-  assert.equal(c.result, "No figures yet");
-  assert.equal(c.monthsFilled, "0 of 12");
-  assert.deepEqual(r.counts, { total: 3, met: 1, close: 0, below: 0, noTarget: 1, noFigures: 1 });
 });
 
 test("Counted as: the Year row says how the year is worked out", () => {

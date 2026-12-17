@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import 'kpi_download.dart';
 import 'kpi_graph_detail.dart';
 import 'kpi_logic.dart';
 import 'kpi_models.dart';
@@ -93,6 +94,25 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               label: Text('Lines on the graph · ${lines.length} of ${widget.objectives.length}'),
             ),
           ]),
+          // The website's same files (server utils/kpiExport.js): the lines shown, a row each, a column per month.
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(spacing: 8, runSpacing: 6, children: [
+              KpiDownloadButton(
+                key: const ValueKey('kpi/graph/excel'),
+                label: 'Download Excel · lines shown',
+                enabled: lines.isNotEmpty,
+                params: () => KpiDownload.figuresParams(year: widget.year, ids: [for (final o in _lines) o.id], format: 'xlsx', how: _yearBy),
+              ),
+              KpiDownloadButton(
+                key: const ValueKey('kpi/graph/pdf'),
+                label: 'Download PDF',
+                pdf: true,
+                enabled: lines.isNotEmpty,
+                params: () => KpiDownload.figuresParams(year: widget.year, ids: [for (final o in _lines) o.id], format: 'pdf', how: _yearBy),
+              ),
+            ]),
+          ),
           if (widget.objectives.length > 1) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Every objective of the department is on the graph — remove any here to compare fewer.', style: muted)),
           if (units.length > 1) Padding(padding: const EdgeInsets.only(top: 2), child: Text('Each line reads in its own unit (${units.map(unitSuffix).join(', ')}); the table under the graph shows the exact figures.', style: muted)),
           const SizedBox(height: 10),
@@ -210,7 +230,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
     final border = BorderSide(color: s.outlineVariant);
     final caps = TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant);
     const headH = 40.0, rowH = 50.0, colW = 96.0, yearW = 112.0;
-    final labelW = phone ? 150.0 : 230.0;
+    final labelW = phone ? 150.0 : 280.0; // the web's .kpi-figs__label (phone 150)
     Widget box(double w, double h, Widget child, {Color? color, Alignment align = Alignment.center, Key? key}) => Container(
           key: key,
           width: w,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
+import 'kpi_download.dart';
 import 'kpi_logic.dart';
 import 'kpi_models.dart';
 import 'kpi_widgets.dart';
@@ -91,7 +92,20 @@ class KpiSheetCard extends StatelessWidget {
             if (onAdd != null && !isFolded) TextButton.icon(onPressed: () => onAdd!(department), icon: const Icon(Icons.add, size: 18), label: const Text('Add Objective')),
           ]),
         ),
-        if (dateButton != null && !isFolded) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Align(alignment: Alignment.centerLeft, child: dateButton)),
+        if (!isFolded && (dateButton != null || objectives.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              ?dateButton,
+              // The website's same Excel: a row per objective, a column per month (server utils/kpiExport.js).
+              if (objectives.isNotEmpty)
+                KpiDownloadButton(
+                  key: const ValueKey('kpi/sheet/excel'),
+                  label: 'Download Excel · ${department.name}',
+                  params: () => KpiDownload.sheetParams(year: year, departmentId: department.id),
+                ),
+            ]),
+          ),
         if (isFolded)
           const SizedBox(height: 4)
         else if (objectives.isEmpty)
@@ -121,8 +135,9 @@ class KpiSheetCard extends StatelessWidget {
     final groups = kpiGroups(this.objectives);
     final objectives = [for (final g in groups) ...g.objectives];
     final banded = groups.any((g) => g.kpi.isNotEmpty);
-    final kpiW = banded ? (phone ? 120.0 : 150.0) : 0.0;
-    final objW = phone ? 150.0 : 240.0;
+    // The web sheet's widths (client kpi.css --kpi-col / --obj-col): 160 / 320, phone 124 / 150.
+    final kpiW = banded ? (phone ? 124.0 : 160.0) : 0.0;
+    final objW = phone ? 150.0 : 320.0;
     final months = [for (var m = 1; m <= 12; m++) if (_shows(m)) m];
     return KpiFrozenColumns(
       leadScrolls: phone,

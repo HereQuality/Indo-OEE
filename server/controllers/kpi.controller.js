@@ -28,6 +28,7 @@ const { okQtyByProcessMonth, okQtyAllByYearMonth } = require("../utils/kpiOkQty"
 const { planCarry } = require("../utils/kpiCarry");
 const { attachAuto } = require("../utils/kpiAuto");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
+const { sheetWorkbook, figuresWorkbook, figuresPdf, fileName: exportFileName, disposition } = require("../utils/kpiExport");
 
 // The audit trail's view of an objective: department and processes by name,
 // Baseline / Target as "value unit".
@@ -107,39 +108,54 @@ exports.hideDepartment = async (req, res) => {
   }
 };
 
+// A department id in the query that's bad or not this login's: { status, message }; fine: null.
+const departmentProblem = (scope, department) => {
+  if (!department) return null;
+  if (!mongoose.isValidObjectId(department)) return { status: 400, message: "Invalid department" };
+  if (!inScope(scope, department)) return { status: 403, message: "You don't have access to this department" };
+  return null;
+};
+
+// The objectives this login sees for the year, each with its 12 months (utils/kpiMonths.js),
+// and its departments — what GET /objectives lists and the downloads are made from.
+// What it deleted from its own page (Delete objective / Delete Department) is left out.
+const visibleObjectives = async (req, year, scope, department) => {
+  const query = { year, isActive: { $ne: false } };
+  if (scope) query.department = { $in: [...scope] };
+  const [found, byProcess, departments] = await Promise.all([
+    KpiObjective.find(query).populate("department", "departmentName").populate("processes", "processName").sort({ createdAt: 1 }).lean(),
+    okQtyByProcessMonth(year),
+    // Active departments only (an inactive one keeps its old objectives under "All").
+    Department.find({ isActive: { $ne: false }, ...(scope ? { _id: { $in: [...scope] } } : {}) }).select("departmentName kpiHiddenFor").sort({ departmentName: 1 }).lean(),
+  ]);
+  // Figures the software already has (Company Level Objective, the entries) fill the untyped months.
+  const all = await attachAuto(found, { year, byProcess });
+  // What this login deleted from its own page stays for everyone else.
+  const shownDepartments = departments.filter((d) => !hiddenFrom(req, d.kpiHiddenFor));
+  const hiddenDeptIds = new Set(departments.filter((d) => hiddenFrom(req, d.kpiHiddenFor)).map((d) => String(d._id)));
+  const everything = all
+    .filter((o) => !hiddenFrom(req, o.hiddenFor) && !hiddenDeptIds.has(String(o.department?._id || o.department)))
+    .map((o) => { const { hiddenFor, ...rest } = o; return withMonths(rest, byProcess); });
+  const wanted = department ? everything.filter((o) => String(o.department?._id || o.department) === String(department)) : everything;
+  return { all, departments, shownDepartments, everything, wanted };
+};
+
 // GET /kpi/objectives?year=&department=  — each objective with its 12 months.
 exports.listObjectives = async (req, res) => {
   try {
     const year = parseYear(req.query.year);
     if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
     const [scope, editable] = await Promise.all([departmentScope(req), editScope(req)]);
-    const query = { year, isActive: { $ne: false } };
-    if (req.query.department) {
-      if (!mongoose.isValidObjectId(req.query.department)) return res.status(400).json({ isOk: false, message: "Invalid department" });
-      if (!inScope(scope, req.query.department)) return res.status(403).json({ isOk: false, message: "You don't have access to this department" });
-    }
-    if (scope) query.department = { $in: [...scope] };
+    const bad = departmentProblem(scope, req.query.department);
+    if (bad) return res.status(bad.status).json({ isOk: false, message: bad.message });
 
-    const [found, byProcess, departments, previous] = await Promise.all([
-      KpiObjective.find(query).populate("department", "departmentName").populate("processes", "processName").sort({ createdAt: 1 }).lean(),
-      okQtyByProcessMonth(year),
-      // Active departments only (an inactive one keeps its old objectives under "All").
-      Department.find({ isActive: { $ne: false }, ...(scope ? { _id: { $in: [...scope] } } : {}) }).select("departmentName kpiHiddenFor").sort({ departmentName: 1 }).lean(),
+    const [{ all, departments, shownDepartments, everything, wanted }, previous] = await Promise.all([
+      visibleObjectives(req, year, scope, req.query.department),
       // Last year's objectives — what "Copy from last year" would bring over.
       KpiObjective.find({ year: year - 1, isActive: { $ne: false }, ...(scope ? { department: { $in: [...scope] } } : {}) }).select("department objective hiddenFor").lean(),
     ]);
-    // Figures the software already has (Company Level Objective, the entries) fill the untyped months.
-    const all = await attachAuto(found, { year, byProcess });
+    // A deleted-for-me objective still counts for Copy, so it isn't made twice.
     const carryMissing = planCarry(previous.filter((o) => !hiddenFrom(req, o.hiddenFor)), all, year, { departments: new Set(departments.map((d) => String(d._id))) });
-    // What this login deleted from its own page stays for everyone else (and still counts
-    // for Copy, so it isn't made twice).
-    const shownDepartments = departments.filter((d) => !hiddenFrom(req, d.kpiHiddenFor));
-    const shownIds = new Set(shownDepartments.map((d) => String(d._id)));
-    const hiddenDeptIds = new Set(departments.filter((d) => hiddenFrom(req, d.kpiHiddenFor)).map((d) => String(d._id)));
-    const everything = all
-      .filter((o) => !hiddenFrom(req, o.hiddenFor) && !hiddenDeptIds.has(String(o.department?._id || o.department)))
-      .map((o) => { const { hiddenFor, ...rest } = o; return withMonths(rest, byProcess); });
-    const wanted = req.query.department ? everything.filter((o) => String(o.department?._id || o.department) === String(req.query.department)) : everything;
     res.status(200).json({
       isOk: true,
       data: wanted,
@@ -155,6 +171,55 @@ exports.listObjectives = async (req, res) => {
     });
   } catch (error) {
     console.error("Error listing KPI objectives:", error);
+    sendError(res, error);
+  }
+};
+
+// GET /kpi/objectives/export?year=&department=&kind=&format=&ids=&how=
+// The KPI downloads, the same file on the website and the app (utils/kpiExport.js):
+//   kind=sheet                    the department's sheet as Excel (department needed)
+//   kind=figures&format=xlsx|pdf  Figures by month: the lines on the graph (ids, in
+//                                 their order; none = all), the Year figure as the
+//                                 graph's Year button says (how=total|avg)
+// Same rules as the list: only the departments this login sees.
+exports.exportObjectives = async (req, res) => {
+  try {
+    const year = parseYear(req.query.year);
+    if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
+    const kind = String(req.query.kind || "");
+    if (!["sheet", "figures"].includes(kind)) return res.status(400).json({ isOk: false, message: "kind must be sheet or figures" });
+    const format = String(req.query.format || "xlsx");
+    if (!["xlsx", "pdf"].includes(format) || (kind === "sheet" && format !== "xlsx")) return res.status(400).json({ isOk: false, message: kind === "sheet" ? "The sheet downloads as xlsx" : "format must be xlsx or pdf" });
+    const department = req.query.department ? String(req.query.department) : "";
+    if (kind === "sheet" && !department) return res.status(400).json({ isOk: false, message: "Pick a department" });
+    const scope = await departmentScope(req);
+    const bad = departmentProblem(scope, department);
+    if (bad) return res.status(bad.status).json({ isOk: false, message: bad.message });
+
+    const { shownDepartments, wanted } = await visibleObjectives(req, year, scope, department);
+    let list = wanted;
+    if (kind === "figures" && req.query.ids) {
+      const byId = new Map(wanted.map((o) => [String(o._id), o]));
+      const ids = [...new Set(String(req.query.ids).split(",").map((s) => s.trim()).filter(Boolean))];
+      list = ids.map((id) => byId.get(id)).filter(Boolean);
+    }
+    if (kind === "figures" && !list.length) return res.status(400).json({ isOk: false, message: "Pick at least one objective for the graph" });
+    // The department's name: the one asked for, else the one every line shares.
+    const names = [...new Set(list.map((o) => o.department?.departmentName).filter(Boolean))];
+    const deptName = department ? shownDepartments.find((d) => String(d._id) === department)?.departmentName || names[0] || "" : names.length === 1 ? names[0] : "";
+    const how = req.query.how === "avg" ? "avg" : "total";
+
+    const file = kind === "sheet"
+      ? await sheetWorkbook({ objectives: list, year, department: deptName })
+      : format === "pdf"
+        ? await figuresPdf({ objectives: list, year, department: deptName, how })
+        : await figuresWorkbook({ objectives: list, year, how });
+    res.setHeader("Content-Type", format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", disposition(exportFileName({ kind, format, year, department: deptName })));
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).send(file);
+  } catch (error) {
+    console.error("Error making the KPI download:", error);
     sendError(res, error);
   }
 };

@@ -3,6 +3,7 @@ const { protect, authorize } = require("../middlewares/auth.middleware");
 const { requireMenuPermission } = require("../middlewares/permission.middleware");
 const {
   listObjectives,
+  exportObjectives,
   createObjective,
   bulkCreateObjectives,
   saveMonthlyValues,
@@ -32,6 +33,8 @@ router.use(protect);
 router.use(authorize("SuperAdmin", "Operator"));
 
 router.get("/objectives", requireMenuPermission(KPI_URL, "read"), listObjectives);
+// The KPI downloads (sheet Excel, Figures by month Excel / PDF) — the same file on the website and the app.
+router.get("/objectives/export", requireMenuPermission(KPI_URL, "read"), exportObjectives);
 router.post("/objectives", requireMenuPermission(KPI_URL, "write"), createObjective);
 // Add many objectives of one department at once (KPI › Add Objective).
 router.post("/objectives/bulk", requireMenuPermission(KPI_URL, "write"), bulkCreateObjectives);
