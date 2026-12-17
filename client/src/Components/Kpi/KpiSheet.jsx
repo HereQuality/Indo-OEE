@@ -1,9 +1,8 @@
 import React from "react";
 import { ChevronDown, ChevronRight, FileSpreadsheet, Pencil, Plus } from "lucide-react";
 import { Card, CardBody, CardHeader } from "reactstrap";
-import { Progress } from "./kpiBits";
 import { MONTHS, fmtPct, fmtValue, kpiGroups, kpiSub, kpiTitle, targetText, typedOk, unitLabel, unitOf } from "../../utils/kpi";
-import { cellKey, cellProblem, rangeLabel, rangeSummary, rangeText, serverCellText, sheetExtraRows, yearHow, yearText } from "../../utils/kpiDashboard";
+import { cellKey, cellProblem, rangeLabel, serverCellText, yearByText } from "../../utils/kpiDashboard";
 import { downloadKpiExcel } from "../../utils/kpiExcel";
 
 /**
@@ -11,8 +10,8 @@ import { downloadKpiExcel } from "../../utils/kpiExcel";
  * page: a row per month, a column per objective. A typed objective's cells are
  * boxes (type the month's figure; the page's Save bar sends them together);
  * an entries objective's cells show the OK Qty summed from the data entries.
- * Under the 12 months: Year, Counted as, Target and Achievement rows (hidden for
- * one month), plus Target is / Baseline / Owner / Remarks only when filled.
+ * Under the months: one Average row — each objective's average of its filled
+ * months (the range's months under a range; hidden for one month).
  *
  *   edits     { "<objectiveId>:<month>": text }  what's typed and not yet saved
  *   onCell    (objective, month, text)
@@ -28,7 +27,7 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
   const objectives = groups.flatMap((g) => g.objectives);
   const banded = groups.some((g) => g.kpi);
   // The Date picked on the page narrows the sheet to that month's row — or a
-  // range's rows, with the range's total / target / achievement under them
+  // range's rows, with the range's average under them
   // (Date › Range › All 12 months brings the whole year back). The page hands
   // the Date picker in, so it sits in the sheet's header.
   const lastMonth = toMonth > pickedMonth && toMonth <= 12 ? toMonth : pickedMonth;
@@ -163,56 +162,16 @@ const KpiSheet = ({ year, month: pickedMonth = 0, toMonth = 0, datePicker = null
               {!oneMonth && (
                 <tfoot data-testid="kpi-sheet-foot">
                   <tr>
-                    <th scope="row" className="kpi-sheet__month">{inRange ? span : "Year"}</th>
+                    <th scope="row" className="kpi-sheet__month" title={`Average of the filled months${inRange ? ` (${span})` : ""} — blank months are left out`}>Average</th>
                     {objectives.map((o) => {
-                      const t = inRange ? rangeText(o, pickedMonth, lastMonth) : yearText(o);
+                      const t = inRange ? yearByText(o, "avg", pickedMonth, lastMonth) : yearByText(o, "avg");
                       return (
-                        <td key={o._id} className="text-center fw-semibold" data-testid="kpi-sheet-year">
+                        <td key={o._id} className="text-center fw-semibold" data-testid="kpi-sheet-avg">
                           {t === "—" ? <span className="text-muted">—</span> : t}
                         </td>
                       );
                     })}
                   </tr>
-                  <tr>
-                    <th scope="row" className="kpi-sheet__month">Counted as</th>
-                    {objectives.map((o) => <td key={o._id} className="text-center kpi-sheet__foot-how" data-testid="kpi-sheet-yearhow">{yearHow(o)}</td>)}
-                  </tr>
-                  <tr>
-                    <th scope="row" className="kpi-sheet__month">Target</th>
-                    {objectives.map((o) => {
-                      const t = targetText(o);
-                      return <td key={o._id} className="text-center">{t === "No target" ? <span className="text-muted fst-italic">No target</span> : t.replace(/^Target /, "")}</td>;
-                    })}
-                  </tr>
-                  {sheetExtraRows(objectives).filter((r) => r.key === "period" || r.key === "baseline").map((r) => (
-                    <tr key={r.key} data-testid={`kpi-sheet-row-${r.key}`}>
-                      <th scope="row" className="kpi-sheet__month">{r.label}</th>
-                      {objectives.map((o) => <td key={o._id} className="text-center">{r.text(o) || <span className="text-muted">—</span>}</td>)}
-                    </tr>
-                  ))}
-                  <tr>
-                    <th scope="row" className="kpi-sheet__month">Achievement</th>
-                    {objectives.map((o) => {
-                      const r = inRange ? rangeSummary(o, pickedMonth, lastMonth) : { pct: o.yearPct, status: o.yearStatus };
-                      const has = r.pct !== null && r.pct !== undefined;
-                      return (
-                        <td key={o._id} className="text-center" data-testid="kpi-sheet-ach">
-                          {has ? (
-                            <>
-                              <b>{fmtPct(r.pct)}</b>
-                              <div className="kpi-sheet__foot-bar"><Progress pct={r.pct} status={r.status} height={4} /></div>
-                            </>
-                          ) : <span className="text-muted">—</span>}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                  {sheetExtraRows(objectives).filter((r) => r.key === "owner" || r.key === "remarks").map((r) => (
-                    <tr key={r.key} data-testid={`kpi-sheet-row-${r.key}`}>
-                      <th scope="row" className="kpi-sheet__month">{r.label}</th>
-                      {objectives.map((o) => <td key={o._id} className="text-center kpi-sheet__foot-how">{r.text(o) || <span className="text-muted">—</span>}</td>)}
-                    </tr>
-                  ))}
                 </tfoot>
               )}
             </table>

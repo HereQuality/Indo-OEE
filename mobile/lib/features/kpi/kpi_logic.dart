@@ -142,18 +142,19 @@ String rangeText(KpiObjective o, int from, int to) {
 
 /// The KPI graphs page's one Year button (client kpiDashboard.js yearBy):
 /// every objective's year figure as the Total or the Average of its filled
-/// months (the months' figures as shown).
+/// months (the months' figures as shown). [from] / [to] narrow it to those
+/// months (the sheet's Average row under a range).
 const kpiYearBy = {'total': 'Total', 'avg': 'Avg'};
-double? yearBy(KpiObjective o, String how) {
-  final vals = [for (final m in o.months) if (o.figure(m) != null) o.figure(m)!];
+double? yearBy(KpiObjective o, String how, [int from = 1, int to = 12]) {
+  final vals = [for (final m in o.months) if (m.month >= from && m.month <= to && o.figure(m) != null) o.figure(m)!];
   if (vals.isEmpty) return null;
   final total = vals.fold<double>(0, (a, b) => a + b);
   return how == 'avg' ? total / vals.length : total;
 }
 
 /// Its text: Yes/No reads as a count of Yes (Total) or the share of Yes (Avg).
-String yearByText(KpiObjective o, String how) {
-  final v = yearBy(o, how);
+String yearByText(KpiObjective o, String how, [int from = 1, int to = 12]) {
+  final v = yearBy(o, how, from, to);
   if (v == null) return '—';
   if (unitOf(o) == 'Yes/No') return how == 'avg' ? '${fmtValue(v * 100, '%')} Yes' : '${v.round()} Yes';
   return fmtValue(v, unitOf(o));

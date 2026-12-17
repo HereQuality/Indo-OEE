@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info, TrendingDown, TrendingUp, X } from "lucide-react";
 import "./kpi.css";
 import { Card, CardBody, Col, Input, Label } from "reactstrap";
@@ -106,17 +106,23 @@ export const PeriodPicker = ({ years, year, onYear, month, onMonth, hasData, all
 
 // The Date filter: one button showing "Nov 2026" (or "Apr – Sep 2026") that
 // opens a month calendar — the year with ‹ › and its twelve months. Month: tap
-// one. Range (when onPickRange is given): tap the first month, then the last —
-// the sheet then shows those months and their total / achievement. A dot marks
-// the shown year's months that have figures (hasData, 12 booleans for `year`).
+// one. Range (when onPickRange is given): two cards side by side (stacked on a
+// phone) — From and To, each with the twelve months, picked in either order;
+// To can't go before From nor From after To — then "Show …" applies it and the sheet shows those months and their total /
+// achievement. A dot marks the shown year's months that have figures
+// (hasData, 12 booleans for `year`).
 export const DatePicker = ({ year, month, to = month, years = [], onPick, onPickRange, hasData = [], compact = false }) => {
   const ranged = Boolean(onPickRange) && to > month;
   const [open, setOpen] = useState(false);
   const [viewYear, setViewYear] = useState(year);
   const [mode, setMode] = useState(ranged ? "range" : "month");
-  const [first, setFirst] = useState(null); // Range: the first month tapped, waiting for the last
+  // Range: the From and To cards' months (null = not picked yet); a range
+  // already on opens with its own months.
+  const [from, setFrom] = useState(ranged ? month : null);
+  const [until, setUntil] = useState(ranged ? to : null);
   const box = useRef(null);
-  useEffect(() => { if (open) { setViewYear(year); setMode(ranged ? "range" : "month"); setFirst(null); } }, [open, year, ranged]);
+  const pop = useRef(null);
+  useEffect(() => { if (open) { setViewYear(year); setMode(ranged ? "range" : "month"); setFrom(ranged ? month : null); setUntil(ranged ? to : null); } }, [open, year, month, to, ranged]);
   useEffect(() => {
     if (!open) return undefined;
     const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
@@ -125,25 +131,53 @@ export const DatePicker = ({ year, month, to = month, years = [], onPick, onPick
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
+  // Keep the calendar on screen: the wide Range one would run off the right
+  // edge when the Date button sits near it (and off the left on a phone).
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el) return;
+    el.style.transform = "";
+    const r = el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    let dx = 0;
+    if (r.right > vw - 8) dx = vw - 8 - r.right;
+    if (r.left + dx < 8) dx = 8 - r.left;
+    if (dx) el.style.transform = `translateX(${Math.round(dx)}px)`;
+  }, [open, mode]);
   const lo = Math.min(...years, year);
   const hi = Math.max(...years, year);
   const today = new Date();
-  const tap = (m) => {
-    if (mode === "month") { setOpen(false); onPick(viewYear, m); return; }
-    if (first === null) { setFirst(m); return; }
-    const a = Math.min(first, m);
-    const b = Math.max(first, m);
+  const pickMonth = (m) => { setOpen(false); onPick(viewYear, m); };
+  const apply = () => {
+    if (from === null || until === null) return;
     setOpen(false);
-    if (a === b) onPick(viewYear, a);
-    else onPickRange(viewYear, a, b);
+    if (until === from) onPick(viewYear, from);
+    else onPickRange(viewYear, from, until);
   };
-  // What shows as picked: the range being chosen, else the page's month / range.
-  const inPicked = (m) => {
-    if (mode === "range" && first !== null) return m === first;
-    if (viewYear !== year) return false;
-    return mode === "range" && ranged ? m >= month && m <= to : m === month;
-  };
-  const edge = (m) => mode === "range" && ranged && first === null && viewYear === year && (m === month || m === to);
+  const isNow = (m) => viewYear === today.getFullYear() && m === today.getMonth() + 1;
+  const dot = (i) => viewYear === year && hasData[i] && <span className="kpi-date__dot" title="Has figures" />;
+  // One month button. kind: "m" (Month mode), "from" or "to" (the Range cards).
+  const cell = (kind, m, { picked = false, between = false, disabled = false, onClick }) => (
+    <button
+      key={`${kind}${m}`}
+      type="button"
+      data-testid={kind === "m" ? `kpi-date-m${m}` : `kpi-date-${kind}-m${m}`}
+      className={`kpi-date__month ${picked ? "is-picked" : between ? "is-between" : ""} ${isNow(m) ? "is-now" : ""}`}
+      aria-pressed={picked}
+      disabled={disabled}
+      title={disabled ? (kind === "to" ? "Pick a month on or after From" : "Pick a month on or before To") : undefined}
+      onClick={() => onClick(m)}
+    >
+      {MONTHS[m - 1]}
+      {dot(m - 1)}
+    </button>
+  );
+  const months = MONTHS.map((_, i) => i + 1);
+  const both = from !== null && until !== null;
+  const applyLabel = !both
+    ? (from === null && until === null ? "Pick From and To" : from === null ? "Pick the From month" : "Pick the To month")
+    : `Show ${until === from ? `${MONTHS[from - 1]} ${viewYear}` : `${MONTHS[from - 1]} – ${MONTHS[until - 1]} ${viewYear}`}`;
+  const cardVal = (m) => (m === null ? "Pick a month" : `${MONTHS[m - 1]} ${viewYear}`);
   return (
     <div className={`kpi-date ${compact ? "kpi-date--compact" : ""}`} ref={box}>
       {!compact && <div className="kpi-period__label">Date</div>}
@@ -162,39 +196,55 @@ export const DatePicker = ({ year, month, to = month, years = [], onPick, onPick
         )}
       </div>
       {open && (
-        <div className="kpi-date__pop" role="dialog" aria-label={mode === "range" ? "Pick a range of months" : "Pick a month"}>
+        <div ref={pop} className={`kpi-date__pop ${mode === "range" ? "kpi-date__pop--range" : ""}`} role="dialog" aria-label={mode === "range" ? "Pick a range of months" : "Pick a month"}>
           {onPickRange && (
             <div className="kpi-date__modes" role="group" aria-label="Month or range">
-              <button type="button" className={mode === "month" ? "is-on" : ""} aria-pressed={mode === "month"} onClick={() => { setMode("month"); setFirst(null); }} data-testid="kpi-date-mode-month">Month</button>
-              <button type="button" className={mode === "range" ? "is-on" : ""} aria-pressed={mode === "range"} onClick={() => { setMode("range"); setFirst(null); }} data-testid="kpi-date-mode-range">Range</button>
+              <button type="button" className={mode === "month" ? "is-on" : ""} aria-pressed={mode === "month"} onClick={() => setMode("month")} data-testid="kpi-date-mode-month">Month</button>
+              <button type="button" className={mode === "range" ? "is-on" : ""} aria-pressed={mode === "range"} onClick={() => setMode("range")} data-testid="kpi-date-mode-range">Range</button>
             </div>
           )}
           <div className="kpi-date__head">
-            <button type="button" className="kpi-date__nav" aria-label="Previous year" disabled={viewYear <= lo || first !== null} onClick={() => setViewYear((y) => y - 1)}><ChevronLeft size={16} /></button>
+            <button type="button" className="kpi-date__nav" aria-label="Previous year" disabled={viewYear <= lo} onClick={() => setViewYear((y) => y - 1)}><ChevronLeft size={16} /></button>
             <span className="fw-bold" data-testid="kpi-date-year">{viewYear}</span>
-            <button type="button" className="kpi-date__nav" aria-label="Next year" disabled={viewYear >= hi || first !== null} onClick={() => setViewYear((y) => y + 1)}><ChevronRight size={16} /></button>
-          </div>
-          {mode === "range" && <div className="kpi-date__hint" data-testid="kpi-date-hint">{first === null ? "Tap the first month" : `From ${MONTHS[first - 1]} — now tap the last month`}</div>}
-          <div className="kpi-date__grid">
-            {MONTHS.map((label, i) => {
-              const m = i + 1;
-              const picked = inPicked(m);
-              const now = viewYear === today.getFullYear() && m === today.getMonth() + 1;
-              return (
-                <button key={label} type="button" data-testid={`kpi-date-m${m}`} className={`kpi-date__month ${picked ? (mode === "range" && ranged && first === null && !edge(m) ? "is-between" : "is-picked") : ""} ${now ? "is-now" : ""}`} aria-pressed={picked} onClick={() => tap(m)}>
-                  {label}
-                  {viewYear === year && hasData[i] && <span className="kpi-date__dot" title="Has figures" />}
-                </button>
-              );
-            })}
+            <button type="button" className="kpi-date__nav" aria-label="Next year" disabled={viewYear >= hi} onClick={() => setViewYear((y) => y + 1)}><ChevronRight size={16} /></button>
           </div>
           {mode === "range" ? (
-            <div className="kpi-date__foot">
-              <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); const n = today.getMonth() + 1; if (n > 1) onPickRange(today.getFullYear(), 1, n); else onPick(today.getFullYear(), 1); }}>Year so far (Jan – {MONTHS[today.getMonth()]})</button>
-              <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); onPickRange(viewYear, 1, 12); }} data-testid="kpi-date-all">All 12 months</button>
-            </div>
+            <>
+              <div className="kpi-date__cards">
+                <section className="kpi-date__card" aria-label="From month" data-testid="kpi-date-from-card">
+                  <div className="kpi-date__card-head">
+                    <span className="kpi-date__card-cap">From</span>
+                    <span className={`kpi-date__card-val ${from === null ? "is-empty" : ""}`} data-testid="kpi-date-from">{cardVal(from)}</span>
+                  </div>
+                  <div className="kpi-date__grid">
+                    {months.map((m) => cell("from", m, { picked: m === from, between: both && m > from && m <= until, disabled: until !== null && m > until, onClick: setFrom }))}
+                  </div>
+                </section>
+                <section className="kpi-date__card" aria-label="To month" data-testid="kpi-date-to-card">
+                  <div className="kpi-date__card-head">
+                    <span className="kpi-date__card-cap">To</span>
+                    <span className={`kpi-date__card-val ${until === null ? "is-empty" : ""}`} data-testid="kpi-date-to">{cardVal(until)}</span>
+                  </div>
+                  <div className="kpi-date__grid">
+                    {months.map((m) => cell("to", m, { picked: m === until, between: both && m >= from && m < until, disabled: from !== null && m < from, onClick: setUntil }))}
+                  </div>
+                </section>
+              </div>
+              <div className="kpi-date__range-foot">
+                <div className="kpi-date__quick">
+                  <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); const n = today.getMonth() + 1; if (n > 1) onPickRange(today.getFullYear(), 1, n); else onPick(today.getFullYear(), 1); }}>Year so far (Jan – {MONTHS[today.getMonth()]})</button>
+                  <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); onPickRange(viewYear, 1, 12); }} data-testid="kpi-date-all">All 12 months</button>
+                </div>
+                <button type="button" className="kpi-date__apply" disabled={!both} onClick={apply} data-testid="kpi-date-apply">{applyLabel}</button>
+              </div>
+            </>
           ) : (
-            <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); onPick(today.getFullYear(), today.getMonth() + 1); }}>This month</button>
+            <>
+              <div className="kpi-date__grid">
+                {months.map((m) => cell("m", m, { picked: viewYear === year && m === month, onClick: pickMonth }))}
+              </div>
+              <button type="button" className="kpi-date__today" onClick={() => { setOpen(false); onPick(today.getFullYear(), today.getMonth() + 1); }}>This month</button>
+            </>
           )}
         </div>
       )}

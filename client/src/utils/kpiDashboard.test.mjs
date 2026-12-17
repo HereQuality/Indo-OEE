@@ -218,3 +218,12 @@ test("the graph page's Year button: Total or Avg of the filled months, for every
   const q = { source: "entries", okQtyUom: "%", months: [{ month: 1, value: 90, qualityPct: 98 }, { month: 2, value: 80, qualityPct: 96 }] };
   assert.equal(yearBy(q, "avg"), 97);
 });
+
+test("the sheet's Average row: the average of the filled months, only the picked range's", () => {
+  const m = (month, value) => ({ month, value });
+  const pay = { source: "manual", unit: "Rs", rollup: "sum", months: [m(1, 100), m(4, 40), m(5, null), m(6, 80), m(9, 300)] };
+  assert.equal(yearBy(pay, "avg"), 130); // the whole year: 100, 40, 80, 300
+  assert.equal(yearBy(pay, "avg", 4, 6), 60); // Apr – Jun: 40 and 80, the blank May left out
+  assert.equal(yearByText(pay, "avg", 4, 6), "₹ 60");
+  assert.equal(yearByText(pay, "avg", 10, 12), "—"); // nothing filled in Oct – Dec
+});

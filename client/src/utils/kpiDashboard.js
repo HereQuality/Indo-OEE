@@ -76,16 +76,17 @@ export const rangeText = (o, from, to) => {
 
 // The KPI graphs page's one Year button: every objective's year figure as the
 // Total or the Average of its filled months (the months' figures as shown).
+// from / to narrow it to those months (the sheet's Average row under a range).
 export const YEAR_BY = [{ value: "total", label: "Total" }, { value: "avg", label: "Avg" }];
-export const yearBy = (o, how = "total") => {
-  const vals = (o?.months || []).map((m) => figureOf(o, m)).filter((v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))).map(Number);
+export const yearBy = (o, how = "total", from = 1, to = 12) => {
+  const vals = (o?.months || []).filter((m) => !m.month || (m.month >= from && m.month <= to)).map((m) => figureOf(o, m)).filter((v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))).map(Number);
   if (!vals.length) return null;
   const total = vals.reduce((a, b) => a + b, 0);
   return how === "avg" ? total / vals.length : total;
 };
 // Its text: Yes/No reads as a count of Yes (Total) or the share of Yes (Avg).
-export const yearByText = (o, how = "total") => {
-  const v = yearBy(o, how);
+export const yearByText = (o, how = "total", from = 1, to = 12) => {
+  const v = yearBy(o, how, from, to);
   if (v === null) return "—";
   if (unitOf(o) === "Yes/No") return how === "avg" ? `${fmtValue(v * 100, "%")} Yes` : `${v} Yes`;
   return fmtValue(v, unitOf(o));

@@ -442,9 +442,11 @@ Color? statusTint(String? status) => switch (status) {
     };
 
 /// The Date filter's calendar (client kpiBits.jsx DatePicker): the year with ‹ ›
-/// and its twelve months. Month: tap one. Range: tap the first month, then the
-/// last. Pops `(year, from, to)` — `to == from` for one month. A dot marks the
-/// shown year's months that have figures ([hasData], 12 booleans for [year]).
+/// and its twelve months. Month: tap one. Range: two cards — From and To, side
+/// by side (stacked on a phone), each with the twelve months, picked in either
+/// order (To can't go before From nor From after To) — then "Show …" applies.
+/// Pops `(year, from, to)` — `to == from` for one month. A dot marks the shown
+/// year's months that have figures ([hasData], 12 booleans for [year]).
 class MonthCalendarDialog extends StatefulWidget {
   const MonthCalendarDialog({super.key, required this.year, required this.month, this.to = 0, required this.years, this.hasData = const []});
   final int year;
@@ -459,36 +461,111 @@ class MonthCalendarDialog extends StatefulWidget {
 
 class _MonthCalendarDialogState extends State<MonthCalendarDialog> {
   late int _view = widget.year;
-  late bool _range = widget.to > widget.month;
-  int? _first; // Range: the first month tapped, waiting for the last
+  late bool _range = _ranged;
+  // Range: the From and To cards' months (null = not picked yet); a range
+  // already on opens with its own months.
+  late int? _from = _ranged ? widget.month : null;
+  late int? _until = _ranged ? widget.to : null;
 
   bool get _ranged => widget.to > widget.month;
+  bool get _both => _from != null && _until != null;
 
-  void _tap(int m) {
-    if (!_range) {
-      Navigator.pop(context, (_view, m, m));
-      return;
-    }
-    if (_first == null) {
-      setState(() => _first = m);
-      return;
-    }
-    final a = _first! < m ? _first! : m;
-    final b = _first! < m ? m : _first!;
-    Navigator.pop(context, (_view, a, b));
+  void _apply() {
+    if (!_both) return;
+    Navigator.pop(context, (_view, _from!, _until!));
+  }
+
+  String get _applyLabel {
+    if (!_both) return _from == null && _until == null ? 'Pick From and To' : (_from == null ? 'Pick the From month' : 'Pick the To month');
+    return _from == _until ? 'Show ${kpiMonths[_from! - 1]} $_view' : 'Show ${kpiMonths[_from! - 1]} – ${kpiMonths[_until! - 1]} $_view';
+  }
+
+  // One month button. kind: 'm' (Month mode), 'from' or 'to' (the Range cards).
+  Widget _month(String kind, int m, {bool picked = false, bool between = false, bool disabled = false, required VoidCallback onTap}) {
+    final s = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final isNow = _view == now.year && m == now.month;
+    final dot = _view == widget.year && widget.hasData.length >= m && widget.hasData[m - 1];
+    return Opacity(
+      opacity: disabled ? .35 : 1,
+      child: Material(
+        color: picked ? AppColors.brand600 : between ? AppColors.brand600.withValues(alpha: .18) : s.surfaceContainerHighest.withValues(alpha: .6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: isNow && !picked ? const BorderSide(color: AppColors.brand600) : BorderSide.none),
+        child: InkWell(
+          key: ValueKey(kind == 'm' ? 'kpi/date/m$m' : 'kpi/date/$kind/m$m'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: disabled ? null : onTap,
+          child: Stack(children: [
+            Center(child: Text(kpiMonths[m - 1], style: TextStyle(fontWeight: FontWeight.w600, color: picked ? Colors.white : null))),
+            if (dot) Positioned(top: 5, right: 6, child: Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: picked ? Colors.white : AppColors.ok))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _grid(int columns, List<Widget> cells) => GridView.count(
+        crossAxisCount: columns,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+        childAspectRatio: columns == 4 ? 1.9 : 2.1,
+        children: cells,
+      );
+
+  // A From / To card: its caption, the month picked (or "Pick a month") and the months.
+  Widget _card(String kind, String caption, int? value, int columns, List<Widget> cells) {
+    final s = Theme.of(context).colorScheme;
+    return Container(
+      key: ValueKey('kpi/date/$kind/card'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: s.surfaceContainerHighest.withValues(alpha: .25), border: Border.all(color: s.outlineVariant), borderRadius: BorderRadius.circular(10)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Text(caption, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .8, color: s.onSurfaceVariant)),
+          const Spacer(),
+          Text(value == null ? 'Pick a month' : '${kpiMonths[value - 1]} $_view', key: ValueKey('kpi/date/$kind'), style: TextStyle(fontSize: 14, fontWeight: value == null ? FontWeight.w500 : FontWeight.w700, color: value == null ? s.outline : null)),
+        ]),
+        const SizedBox(height: 8),
+        _grid(columns, cells),
+      ]),
+    );
+  }
+
+  Widget _rangeBody(BoxConstraints c, DateTime now) {
+    final wide = c.maxWidth >= 480;
+    final cols = wide ? 3 : 4;
+    final from = _card('from', 'FROM', _from, cols, [
+      for (var m = 1; m <= 12; m++) _month('from', m, picked: m == _from, between: _both && m > _from! && m <= _until!, disabled: _until != null && m > _until!, onTap: () => setState(() => _from = m)),
+    ]);
+    final to = _card('to', 'TO', _until, cols, [
+      for (var m = 1; m <= 12; m++) _month('to', m, picked: m == _until, between: _both && m >= _from! && m < _until!, disabled: _from != null && m < _from!, onTap: () => setState(() => _until = m)),
+    ]);
+    final quick = Wrap(alignment: wide ? WrapAlignment.start : WrapAlignment.center, children: [
+      TextButton(onPressed: () => Navigator.pop(context, (now.year, 1, now.month)), child: Text(now.month > 1 ? 'Year so far (Jan – ${kpiMonths[now.month - 1]})' : 'This month')),
+      TextButton(key: const ValueKey('kpi/date/all'), onPressed: () => Navigator.pop(context, (_view, 1, 12)), child: const Text('All 12 months')),
+    ]);
+    final apply = FilledButton(key: const ValueKey('kpi/date/apply'), onPressed: _both ? _apply : null, child: Text(_applyLabel));
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (wide)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: from), const SizedBox(width: 10), Expanded(child: to)])
+      else ...[from, const SizedBox(height: 10), to],
+      const SizedBox(height: 8),
+      if (wide) Row(children: [Expanded(child: quick), apply]) else ...[quick, apply],
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
     final lo = [...widget.years, widget.year].reduce((a, b) => a < b ? a : b);
     final hi = [...widget.years, widget.year].reduce((a, b) => a > b ? a : b);
     final now = DateTime.now();
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Padding(
+        constraints: BoxConstraints(maxWidth: _range ? 580 : 320),
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(14),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SegmentedButton<bool>(
@@ -496,60 +573,21 @@ class _MonthCalendarDialogState extends State<MonthCalendarDialog> {
               segments: const [ButtonSegment(value: false, label: Text('Month')), ButtonSegment(value: true, label: Text('Range'))],
               selected: {_range},
               showSelectedIcon: false,
-              onSelectionChanged: (v) => setState(() { _range = v.first; _first = null; }),
+              onSelectionChanged: (v) => setState(() => _range = v.first),
             ),
             const SizedBox(height: 6),
             Row(children: [
-              IconButton(key: const ValueKey('kpi/date/prev'), onPressed: _view > lo && _first == null ? () => setState(() => _view--) : null, icon: const Icon(Icons.chevron_left)),
+              IconButton(key: const ValueKey('kpi/date/prev'), onPressed: _view > lo ? () => setState(() => _view--) : null, icon: const Icon(Icons.chevron_left)),
               Expanded(child: Text('$_view', key: const ValueKey('kpi/date/year'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
-              IconButton(key: const ValueKey('kpi/date/next'), onPressed: _view < hi && _first == null ? () => setState(() => _view++) : null, icon: const Icon(Icons.chevron_right)),
+              IconButton(key: const ValueKey('kpi/date/next'), onPressed: _view < hi ? () => setState(() => _view++) : null, icon: const Icon(Icons.chevron_right)),
             ]),
-            if (_range) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(_first == null ? 'Tap the first month' : 'From ${kpiMonths[_first! - 1]} — now tap the last month', key: const ValueKey('kpi/date/hint'), style: TextStyle(fontSize: 12, color: s.onSurfaceVariant))),
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 6,
-              crossAxisSpacing: 6,
-              childAspectRatio: 2.1,
-              children: [
-                for (var m = 1; m <= 12; m++)
-                  Builder(builder: (context) {
-                    final mine = _view == widget.year;
-                    final bool picked;
-                    var between = false;
-                    if (_range && _first != null) {
-                      picked = m == _first;
-                    } else if (_range && _ranged && mine) {
-                      picked = m == widget.month || m == widget.to;
-                      between = m > widget.month && m < widget.to;
-                    } else {
-                      picked = mine && m == widget.month && !_range;
-                    }
-                    final isNow = _view == now.year && m == now.month;
-                    final dot = mine && widget.hasData.length >= m && widget.hasData[m - 1];
-                    return Material(
-                      color: picked ? AppColors.brand600 : between ? AppColors.brand600.withValues(alpha: .18) : s.surfaceContainerHighest.withValues(alpha: .6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: isNow && !picked ? const BorderSide(color: AppColors.brand600) : BorderSide.none),
-                      child: InkWell(
-                        key: ValueKey('kpi/date/m$m'),
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _tap(m),
-                        child: Stack(children: [
-                          Center(child: Text(kpiMonths[m - 1], style: TextStyle(fontWeight: FontWeight.w600, color: picked ? Colors.white : null))),
-                          if (dot) Positioned(top: 5, right: 6, child: Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: picked ? Colors.white : AppColors.ok))),
-                        ]),
-                      ),
-                    );
-                  }),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (_range) ...[
-              TextButton(onPressed: () => Navigator.pop(context, (now.year, 1, now.month)), child: Text(now.month > 1 ? 'Year so far (Jan – ${kpiMonths[now.month - 1]})' : 'This month')),
-              TextButton(key: const ValueKey('kpi/date/all'), onPressed: () => Navigator.pop(context, (_view, 1, 12)), child: const Text('All 12 months')),
-            ] else
+            if (_range)
+              LayoutBuilder(builder: (context, c) => _rangeBody(c, now))
+            else ...[
+              _grid(3, [for (var m = 1; m <= 12; m++) _month('m', m, picked: _view == widget.year && m == widget.month, onTap: () => Navigator.pop(context, (_view, m, m)))]),
+              const SizedBox(height: 6),
               TextButton(onPressed: () => Navigator.pop(context, (now.year, now.month, now.month)), child: const Text('This month')),
+            ],
           ]),
         ),
       ),
