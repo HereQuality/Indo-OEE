@@ -594,3 +594,64 @@ class _MonthCalendarDialogState extends State<MonthCalendarDialog> {
     );
   }
 }
+
+/// A wide KPI table that scrolls sideways under its label columns (client
+/// .kpi-sheet__label / .kpi-figs__label, the sticky columns): [lead] (the KPI
+/// column) and [label] (the Objective column) stay at the left edge while
+/// [body] (a column per month) scrolls. With [leadScrolls] (a phone) the lead
+/// column scrolls away and only [label] stays. The sideways scrollbar shows
+/// over the table as well as under it (client TopScrollbar). Every column must
+/// have the same height.
+class KpiFrozenColumns extends StatefulWidget {
+  const KpiFrozenColumns({super.key, this.lead, this.leadWidth = 0, required this.label, required this.labelWidth, this.leadScrolls = false, required this.body});
+  final Widget? lead;
+  final double leadWidth;
+  final Widget label;
+  final double labelWidth;
+  final bool leadScrolls;
+  final List<Widget> body;
+  @override
+  State<KpiFrozenColumns> createState() => _KpiFrozenColumnsState();
+}
+
+class _KpiFrozenColumnsState extends State<KpiFrozenColumns> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  double get _x => _scroll.hasClients && _scroll.offset > 0 ? _scroll.offset : 0.0;
+
+  // A column held at the left edge: moved right by as much as the table has scrolled.
+  Widget _pinned(Widget child, double Function() dx) => AnimatedBuilder(animation: _scroll, child: child, builder: (_, c) => Transform.translate(offset: Offset(dx(), 0), child: c));
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    return Scrollbar(
+      key: const ValueKey('kpi/frozen/topbar'),
+      controller: _scroll,
+      thumbVisibility: true,
+      scrollbarOrientation: ScrollbarOrientation.top,
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          key: const ValueKey('kpi/frozen/scroll'),
+          controller: _scroll,
+          scrollDirection: Axis.horizontal,
+          // Room for the two scrollbars, so neither sits on a row.
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Stack(children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: w.leadWidth + w.labelWidth), ...w.body]),
+            if (w.lead != null) Positioned(left: 0, top: 0, child: _pinned(w.lead!, () => w.leadScrolls ? 0 : _x)),
+            Positioned(left: w.leadWidth, top: 0, child: _pinned(w.label, () => w.leadScrolls ? (_x > w.leadWidth ? _x - w.leadWidth : 0) : _x)),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -39,7 +39,8 @@
 .co-figures td.is-blank { color: var(--bs-tertiary-color); }
 .co-empty { font-size: .8rem; color: var(--bs-secondary-color); text-align: center; padding: 48px 12px 0; }
 
-/* KPI — the department sheet (a row per month, a column per objective). */
+/* KPI — the department sheet (a row per objective — its KPI merged down the
+   left, then the objective — and a column per month, then Average). */
 .kpi-sheet__scroll { max-height: min(72vh, 760px); overflow: auto; }
 /* Separate borders: with collapsed borders a frozen cell leaves a 1px sliver of
    the column scrolling under it visible on its left edge. */
@@ -48,20 +49,32 @@
 .kpi-sheet__table tr > :first-child { border-left-width: 1px; }
 .kpi-sheet__table thead tr:first-child > * { border-top-width: 1px; }
 .kpi-sheet__table thead th { position: sticky; top: 0; z-index: 2; vertical-align: top; font-weight: 600; }
-.kpi-sheet__month { position: sticky; left: 0; z-index: 1; min-width: 96px; white-space: nowrap; }
-.kpi-sheet__table thead .kpi-sheet__month { z-index: 3; }
-/* Frozen header row / Month column must stay opaque so the cells scrolling
+.kpi-sheet { --kpi-col: 160px; --obj-col: 320px; }
+/* The KPI and Objective columns stay put while the months scroll sideways. */
+.kpi-sheet__label, .kpi-sheet__corner { position: sticky; left: 0; }
+.kpi-sheet__label { z-index: 1; }
+.kpi-sheet__table thead .kpi-sheet__corner { z-index: 3; }
+.kpi-sheet__kpi, .kpi-sheet__corner--kpi { width: var(--kpi-col); min-width: var(--kpi-col); max-width: var(--kpi-col); }
+.kpi-sheet__table.is-banded .kpi-sheet__head, .kpi-sheet__table.is-banded .kpi-sheet__corner--obj { left: var(--kpi-col); }
+/* The objective under a KPI's first row sits right of the merged KPI cell: no extra left line. */
+.kpi-sheet__table .kpi-sheet__head.is-under { border-left-width: 0; }
+/* Frozen header row / label columns must stay opaque so the cells scrolling
    underneath do not show through. The global dark-theme rule forces table
    cells transparent, so these carry the same weight it does. */
-html body .kpi-sheet__table > thead > tr > th,
-html body .kpi-sheet__table > tfoot > tr > th,
-html body .kpi-sheet__table > tfoot > tr > td { background-color: #f1f3f5 !important; }
-html body .kpi-sheet__table > tbody > tr > .kpi-sheet__month { background-color: #fff !important; }
-html.dark body .kpi-sheet__table > thead > tr > th,
-html.dark body .kpi-sheet__table > tfoot > tr > th,
-html.dark body .kpi-sheet__table > tfoot > tr > td { background-color: #242426 !important; }
-html.dark body .kpi-sheet__table > tbody > tr > .kpi-sheet__month { background-color: #1c1c1e !important; }
-.kpi-sheet__head { min-width: 200px; max-width: 260px; padding: 8px 10px !important; }
+html body .kpi-sheet__table > thead > tr > th { background-color: #f1f3f5 !important; }
+html body .kpi-sheet__table > tbody > tr > .kpi-sheet__label { background-color: #f8faff !important; }
+html.dark body .kpi-sheet__table > thead > tr > th { background-color: #242426 !important; }
+html.dark body .kpi-sheet__table > tbody > tr > .kpi-sheet__label { background-color: #1f1f23 !important; }
+/* Fixed widths: a sheet showing few months gives its spare width to the month columns, not the names. */
+.kpi-sheet__head, .kpi-sheet__corner--obj { width: var(--obj-col); min-width: var(--obj-col); max-width: var(--obj-col); }
+.kpi-sheet__head { padding: 8px 10px !important; }
+/* Phone: the KPI column scrolls away, the Objective column stays at the left edge. */
+@media (max-width: 575.98px) {
+  .kpi-sheet { --kpi-col: 124px; --obj-col: 150px; }
+  .kpi-sheet__table > tbody > tr > .kpi-sheet__kpi { position: static; font-size: .8rem; }
+  .kpi-sheet__table thead .kpi-sheet__corner--kpi { left: auto; z-index: 2; }
+  .kpi-sheet__table.is-banded .kpi-sheet__head, .kpi-sheet__table.is-banded .kpi-sheet__corner--obj { left: 0; }
+}
 .kpi-sheet__name { font-size: .88rem; font-weight: 600; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .kpi-cell__input { width: 100%; min-width: 90px; border: 0; background: transparent; padding: 6px 8px; font: inherit; color: inherit; outline: none; }
 .kpi-cell__wrap { position: relative; display: flex; align-items: center; }
@@ -145,8 +158,7 @@ html.dark .kpi-cell__auto { background: rgba(110, 168, 254, .18); color: #9ec5fe
 .kpi-trend__cell { border-radius: 3px; }
 .kpi-graph__mini { border-radius: .9rem; border-color: #e1e7f5; background: linear-gradient(180deg, #fff, #f8faff); box-shadow: 0 1px 2px rgba(16, 24, 40, .05); transition: box-shadow .2s, transform .2s; }
 .kpi-graph__mini:hover { box-shadow: 0 .5rem 1.1rem rgba(59, 91, 219, .14); transform: translateY(-2px); }
-.kpi-sheet__table > tbody > tr > .kpi-sheet__month { font-weight: 700; color: #33406b; }
-html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfoot > tr > th, html body .kpi-sheet__table > tfoot > tr > td { background-color: #eef2fb !important; }
+html body .kpi-sheet__table > thead > tr > th { background-color: #eef2fb !important; }
 .kpi-page .card .btn-outline-success, .kpi-page .card .btn-outline-primary, .kpi-page .card .btn-outline-secondary { border-radius: 999px; background: #fff; }
 .kpi-page .card .btn-outline-secondary:hover, .kpi-page .card .btn-outline-secondary:focus-visible { background: #f4f6fc; color: #1f2a4d; border-color: #9aa5c4; }
 .kpi-page .card .btn-outline-success:hover, .kpi-page .card .btn-outline-success:focus-visible { background: #ecf8f0; color: #1e7b3a; }
@@ -156,22 +168,26 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-sheet__table { --bs-table-border-color: #a4afcf; font-size: .9rem; }
 .kpi-sheet__table th, .kpi-sheet__table td { border-color: #a4afcf !important; }
 .kpi-sheet__table > thead > tr > th { padding: .75rem .85rem !important; vertical-align: top; }
-.kpi-sheet__table > thead .kpi-sheet__month { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; vertical-align: middle; }
+.kpi-sheet__table > thead > tr > th.kpi-sheet__corner { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; vertical-align: middle; }
+.kpi-sheet__table > thead > tr > th.kpi-sheet__mhead { min-width: 118px; text-align: center; vertical-align: middle; white-space: nowrap; font-weight: 700; color: #33406b; }
 .kpi-sheet__name { font-size: .92rem; font-weight: 700; color: #1e2a4a; margin-bottom: .35rem; }
 .kpi-sheet__head .badge, .kpi-sheet__head .kpi-chip-unit { border-radius: 999px; font-weight: 600; }
 .kpi-sheet__head .fst-italic, .kpi-sheet__head .text-muted.fst-italic { color: #8793b5 !important; font-size: .84rem; }
 .kpi-sheet__table > thead .btn { border-radius: .5rem; background: #fff; border: 1px solid #97a4cc; padding: .15rem .4rem; }
 .kpi-sheet__table > thead .btn:hover { border-color: #93b4fb; background: #f4f7ff; }
-.kpi-sheet__table > tbody > tr > .kpi-sheet__month { font-weight: 700; color: #33406b; padding-left: 1rem; border-right: 2px solid #97a4cc !important; background-color: #f8faff !important; }
+.kpi-sheet__table > tbody > tr > th.kpi-sheet__kpi { vertical-align: middle; padding: .6rem .75rem !important; font-size: .88rem; font-weight: 700; line-height: 1.3; color: #1e2a4a; white-space: normal; overflow-wrap: break-word; }
+.kpi-sheet__table > tbody > tr > th.kpi-sheet__head { vertical-align: middle; border-right: 2px solid #97a4cc !important; }
+.kpi-sheet__table.is-banded > tbody > tr > th.kpi-sheet__kpi, .kpi-sheet__table.is-banded > tbody > tr.is-group-end > * { border-bottom: 2px solid #8796c4 !important; }
 .kpi-sheet__table > tbody > tr:nth-child(even) > td:not([class*="kpi-cell--"]) { background-color: #fbfcff; }
 .kpi-sheet__table > tbody > tr:hover > td:not([class*="kpi-cell--"]) { background-color: #f1f5ff; }
 .kpi-sheet__table > tbody > tr > td { transition: background-color .15s; }
 .kpi-cell__input { padding: .55rem .6rem; font-variant-numeric: tabular-nums; }
 .kpi-cell__input:focus { background: #fff; box-shadow: inset 0 0 0 2px #6366f1; border-radius: .35rem; }
 .kpi-cell__unit { color: #8793b5; font-weight: 600; }
-.kpi-sheet__table > tfoot > tr > th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; font-weight: 700; padding-left: 1rem; }
-.kpi-sheet__table > tfoot > tr:first-child > * { border-top: 2px solid #8796c4 !important; }
-.kpi-sheet__table > tfoot > tr > td { font-variant-numeric: tabular-nums; color: #1e2a4a; }
+/* Average: the column after the months. */
+.kpi-sheet__table > thead > tr > th.kpi-sheet__avg { text-transform: uppercase; font-size: .76rem; letter-spacing: .06em; color: #5b6b99; }
+.kpi-sheet__table .kpi-sheet__avg { border-left: 2px solid #8796c4 !important; }
+html body .kpi-sheet__table > tbody > tr > td.kpi-sheet__avg { background-color: #eef2fb !important; font-variant-numeric: tabular-nums; color: #1e2a4a; white-space: nowrap; }
 .kpi-sheet__scroll { border-top: 1px solid #a4afcf; scrollbar-width: thin; scrollbar-color: #b9c4e6 transparent; }
 .kpi-sheet__scroll::-webkit-scrollbar { height: 10px; width: 10px; }
 .kpi-sheet__scroll::-webkit-scrollbar-thumb { background: #b9c4e6; border-radius: 999px; }
@@ -320,23 +336,31 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-access__who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; cursor: pointer; margin: 0; }
 .kpi-access__row.is-locked .kpi-access__who { cursor: default; }
 
-/* Figures by month (Graph view): a plain professional grid — sticky header and month column, numbers right, empty centred */
-.kpi-figs__scroll { max-height: none; }
+/* Figures by month (Graph view): a plain professional grid — a row per objective, a column per month; sticky header and objective column, empty centred */
+.kpi-figs__scroll { scrollbar-width: thin; scrollbar-color: #b9c4e6 transparent; }
 .kpi-figs { border-collapse: separate; border-spacing: 0; font-size: .86rem; }
 .kpi-figs th, .kpi-figs td { padding: .55rem .8rem; border-bottom: 1px solid #e6eaf4; border-right: 1px solid #eef1f8; }
 .kpi-figs tr > :last-child { border-right: 0; }
 .kpi-figs thead th { position: sticky; top: 0; z-index: 2; background: #f4f6fc; vertical-align: bottom; border-bottom: 2px solid #d3dbf1; }
-.kpi-figs__head { min-width: 150px; text-align: right; font-weight: 600; text-transform: none; letter-spacing: 0; }
-.kpi-figs__bar { display: block; height: 3px; width: 28px; border-radius: 2px; margin: 0 0 .4rem auto; }
+.kpi-figs__head { font-weight: 600; text-transform: none; letter-spacing: 0; }
+.kpi-figs__bar { display: inline-block; height: 3px; width: 16px; border-radius: 2px; margin-right: .45rem; vertical-align: middle; }
 .kpi-figs__name { display: block; color: #1f2a4a; font-size: .82rem; line-height: 1.3; white-space: normal; }
 .kpi-figs__meta { display: block; color: #7a86a6; font-size: .72rem; font-weight: 500; margin-top: .15rem; }
-.kpi-figs__month { position: sticky; left: 0; z-index: 1; background: #fafbfe; text-align: left; white-space: nowrap; font-weight: 600; color: #33406b; min-width: 120px; }
-.kpi-figs thead .kpi-figs__month { z-index: 3; background: #f4f6fc; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; }
+.kpi-figs__label { position: sticky; left: 0; z-index: 1; background: #fafbfe; text-align: left; width: 280px; min-width: 280px; max-width: 280px; border-right: 2px solid #d3dbf1 !important; }
+.kpi-figs thead .kpi-figs__label { z-index: 3; background: #f4f6fc; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; vertical-align: middle; }
+.kpi-figs thead .kpi-figs__mhead { min-width: 96px; white-space: nowrap; vertical-align: middle; font-weight: 600; color: #33406b; }
+/* The Year figure: the column after the months */
+.kpi-figs .kpi-figs__year { border-left: 2px solid #d3dbf1; }
+.kpi-figs thead .kpi-figs__year { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; }
+.kpi-figs tbody td.kpi-figs__year { background: #eef2fb; font-weight: 700; white-space: nowrap; }
+@media (max-width: 575.98px) { .kpi-figs__label { width: 150px; min-width: 150px; max-width: 150px; } }
 .kpi-figs__num { text-align: right; font-variant-numeric: tabular-nums; color: #1f2a4a; font-weight: 500; }
 .kpi-figs__empty { text-align: center; color: #b3bbd1; }
 .kpi-figs tbody tr:hover > * { background: #f5f7ff; }
-.kpi-figs tfoot > tr > * { background: #eef2fb; border-top: 2px solid #d3dbf1; border-bottom: 0; font-weight: 700; }
-.kpi-figs tfoot .kpi-figs__month { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #5b6b99; background: #eef2fb; }
+/* A wide table's sideways scrollbar, over it too (TopScrollbar in kpiBits.jsx) */
+.kpi-topscroll { height: 12px; overflow-x: auto; overflow-y: hidden; border-top: 1px solid #d6ddf0; background: #f6f8fd; scrollbar-width: thin; scrollbar-color: #9aa8d6 #eef1f8; }
+.kpi-topscroll.is-idle { display: none; }
+.kpi-topscroll > div { height: 1px; }
 /* Room below the last card, so the end of the page never sits under the screen edge */
 .kpi-page { padding-bottom: 2rem; }
 
@@ -344,7 +368,6 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 .kpi-cell__wrap .kpi-cell__input { padding-left: 38px; text-align: center; }
 .kpi-cell__select { text-align: center; text-align-last: center; cursor: pointer; }
 .kpi-figs .kpi-figs__num, .kpi-figs thead th:not(:first-child) { text-align: center !important; }
-.kpi-figs thead th:not(:first-child) .kpi-figs__bar { margin-left: auto; margin-right: auto; }
 
 /* Department pill: the name picks it, the pencil opens "who can see" */
 .kpi-hero__dept { cursor: pointer; }
@@ -409,15 +432,10 @@ html body .kpi-sheet__table > thead > tr > th, html body .kpi-sheet__table > tfo
 
 .kpi-hero__title-sub { font-size: .72em; font-weight: 600; color: #6b7699; letter-spacing: .02em; margin-left: .15rem; }
 .kpi-sheet__head.has-edit .kpi-sheet__name { padding-right: 26px; }
-/* KPI band: the KPI over its objectives (two header rows stick together) */
-.kpi-sheet__table > thead.is-banded { position: sticky; top: 0; z-index: 3; }
-.kpi-sheet__table > thead.is-banded th { top: auto; }
-.kpi-sheet__table > thead > tr > th.kpi-sheet__kpi { text-align: center; vertical-align: middle; font-size: .9rem; font-weight: 700; color: #1e2a4a; padding: .5rem .6rem !important; border-bottom: 1.5px solid #8796c4 !important; }
-.kpi-sheet__table > thead.is-banded tr.kpi-sheet__objrow > th .kpi-sheet__name { font-size: .8rem; font-weight: 600; }
-/* A KPI over many objectives: its name sits at the left and stays in view while the row scrolls. */
-.kpi-sheet__table > thead > tr > th.kpi-sheet__kpi.is-wide { text-align: left; }
-th.kpi-sheet__kpi.is-wide .kpi-sheet__kpi-label { position: sticky; left: 108px; display: inline-block; }
-html.dark .kpi-sheet__table > thead > tr > th.kpi-sheet__kpi { color: #f3f4f6; border-bottom-color: #4d4d58 !important; }
+/* Objectives beside their KPI read a size smaller than the KPI. */
+.kpi-sheet__table.is-banded .kpi-sheet__head .kpi-sheet__name { font-size: .82rem; font-weight: 600; }
+html.dark .kpi-sheet__table > tbody > tr > th.kpi-sheet__kpi { color: #f3f4f6; }
+html.dark .kpi-sheet__table.is-banded > tbody > tr > th.kpi-sheet__kpi, html.dark .kpi-sheet__table.is-banded > tbody > tr.is-group-end > * { border-bottom-color: #4d4d58 !important; }
 .kpi-sheet__head .kpi-sheet__obj { font-size: .72rem; font-weight: 400; line-height: 1.25; color: #6b7894; margin-top: .2rem; white-space: normal; overflow-wrap: break-word; text-transform: none; letter-spacing: 0; }
 .kpi-sheet__head .kpi-sheet__edit { position: absolute; top: .55rem; right: .5rem; }
 .kpi-access__box { border: 1px solid #e3e8f6; border-radius: 12px; padding: .85rem; background: #fafbfe; }
@@ -448,8 +466,6 @@ html.dark .kpi-sheet__table > thead > tr > th.kpi-sheet__kpi { color: #f3f4f6; b
   .kpi-figs__yearby { width: 100%; justify-content: space-between; }
 }
 
-/* Figures by month: the "Counted as" line under Year, quiet */
-.kpi-figs tfoot tr.kpi-figs__how > * { border-top: 1px solid #e3e8f6; font-weight: 500; font-size: .78rem; color: #5b6b99; white-space: nowrap; }
 
 /* ───────── Dark theme: every KPI surface, text and button ───────── */
 html.dark .kpi-hero { color: #e5e7eb; border-color: #2f2f33; box-shadow: none;
@@ -546,19 +562,23 @@ html.dark .kpi-page .alert-light.border { background: #1f1f26; border-color: #36
 /* the sheet */
 html.dark .kpi-sheet__table { --bs-table-border-color: #46464f; color: #e5e7eb; }
 html.dark .kpi-sheet__table th, html.dark .kpi-sheet__table td { border-color: #46464f !important; }
-html.dark body .kpi-sheet__table > thead > tr > th, html.dark body .kpi-sheet__table > tfoot > tr > th, html.dark body .kpi-sheet__table > tfoot > tr > td { background-color: #242429 !important; }
+html.dark body .kpi-sheet__table > thead > tr > th, html.dark body .kpi-sheet__table > tbody > tr > td.kpi-sheet__avg { background-color: #242429 !important; }
 html.dark .kpi-sheet__name { color: #f3f4f6; }
 html.dark .kpi-sheet__obj { color: #a1a1aa; }
-html.dark .kpi-sheet__table > thead .kpi-sheet__month, html.dark .kpi-sheet__table > tfoot > tr > th { color: #9ca3af; }
-html.dark .kpi-sheet__table > tbody > tr > .kpi-sheet__month { color: #d1d5db; background-color: #1f1f23 !important; border-right-color: #4d4d56 !important; }
+html.dark .kpi-sheet__table > thead > tr > th.kpi-sheet__corner, html.dark .kpi-sheet__table > thead > tr > th.kpi-sheet__avg { color: #9ca3af; }
+html.dark .kpi-sheet__table > thead > tr > th.kpi-sheet__mhead:not(.kpi-sheet__avg) { color: #d1d5db; }
+html.dark .kpi-sheet__table > tbody > tr > th.kpi-sheet__head { border-right-color: #4d4d56 !important; }
 html.dark .kpi-sheet__table > tbody > tr > td:not([class*="kpi-cell--"]) { background-color: #1c1c1e; }
 html.dark .kpi-sheet__table > tbody > tr:nth-child(even) > td:not([class*="kpi-cell--"]) { background-color: #202024; }
 html.dark .kpi-sheet__table > tbody > tr:hover > td:not([class*="kpi-cell--"]) { background-color: #26262e; }
-html.dark .kpi-sheet__table > tfoot > tr > td { color: #f3f4f6; }
-html.dark .kpi-sheet__table > tfoot > tr:first-child > * { border-top-color: #4048a0 !important; }
+html.dark .kpi-sheet__table > tbody > tr > td.kpi-sheet__avg { color: #f3f4f6; }
+html.dark .kpi-sheet__table .kpi-sheet__avg { border-left-color: #4048a0 !important; }
 html.dark .kpi-sheet__foot-how, html.dark .kpi-sheet__foot-note { color: #a1a7b8; }
 html.dark .kpi-cell__input { color: #f3f4f6; }
 html.dark .kpi-cell__input:focus { background: #26262e; box-shadow: inset 0 0 0 2px #818cf8; }
+/* The site's dark input fill would show as a band in a row taller than the box
+   (an objective name on two lines): the box takes the cell's colour until typed in. */
+.dark .kpi-sheet__table input.kpi-cell__input:not([type="checkbox"]):not([type="radio"]):not(:focus) { background-color: transparent !important; }
 html.dark .kpi-cell__select option { background: #1f1f24; color: #f3f4f6; }
 html.dark .kpi-cell__unit { color: #8b90a0; }
 html.dark .kpi-sheet__tool { color: #a1a7b8; }
@@ -579,12 +599,19 @@ html.dark .kpi-graph__legend li.kpi-graph__legend-more { background: none; borde
 html.dark .kpi-graph__tile { background: #232328; border-color: #36363d; color: #d1d5db; }
 html.dark .kpi-graph__tile.is-yes { background: #15301f; border-color: #1f5a35; color: #86efac; }
 html.dark .kpi-graph__tile.is-no { background: #3a1a1f; border-color: #6b2630; color: #fca5a5; }
-html.dark .kpi-figs thead th, html.dark .kpi-figs thead .kpi-figs__month { background: #242429; border-bottom-color: #3a3a40; }
+html.dark .kpi-figs thead th, html.dark .kpi-figs thead .kpi-figs__label { background: #242429; border-bottom-color: #3a3a40; }
 html.dark .kpi-figs__name { color: #f3f4f6; }
-html.dark .kpi-figs__meta, html.dark .kpi-figs thead .kpi-figs__month, html.dark .kpi-figs tfoot .kpi-figs__month { color: #9ca3af; }
+html.dark .kpi-figs__meta, html.dark .kpi-figs thead .kpi-figs__label, html.dark .kpi-figs thead .kpi-figs__year { color: #9ca3af; }
+html.dark .kpi-figs thead .kpi-figs__mhead:not(.kpi-figs__year) { color: #d1d5db; }
 html.dark .kpi-figs td, html.dark .kpi-figs th { border-color: #2f2f33; }
 html.dark .kpi-figs tbody td { background: #1c1c1e; }
-html.dark .kpi-figs__month { background: #1f1f23; color: #d1d5db; }
+html.dark .kpi-figs__label { background: #1f1f23; color: #d1d5db; border-right-color: #3a3a40 !important; }
+html.dark .kpi-figs .kpi-figs__year { border-left-color: #3a3a40; }
+html.dark .kpi-figs tbody td.kpi-figs__year { color: #f3f4f6; }
+/* The site's dark rule makes table cells see-through; the sticky header row and objective column must stay solid. */
+html.dark body .kpi-figs > thead > tr > th, html.dark body .kpi-figs > tbody > tr > td.kpi-figs__year { background-color: #242429 !important; }
+html.dark body .kpi-figs > tbody > tr > th.kpi-figs__label { background-color: #1f1f23 !important; }
+html.dark .kpi-topscroll { background: #1f1f23; border-top-color: #2f2f33; scrollbar-color: #5a5a66 #1f1f23; }
 html.dark .kpi-figs__num { color: #f3f4f6; }
 html.dark .kpi-figs__empty { color: #5b5f6b; }
 html.dark .kpi-page .card > .card-header.kpi-figs__header { background: linear-gradient(90deg, #262a40 0%, #22232d 60%, #1f1f24 100%) !important; border-bottom-color: #3a3f5c; }
@@ -596,8 +623,7 @@ html.dark .kpi-page .card .kpi-figs__seg > .btn, html.dark .kpi-detail .kpi-figs
 html.dark .kpi-page .card .kpi-figs__seg > .btn:hover, html.dark .kpi-detail .kpi-figs__seg > .btn:hover { color: #fff; background: #34344a; }
 html.dark .kpi-page .card .kpi-figs__seg > .btn.is-on, html.dark .kpi-detail .kpi-figs__seg > .btn.is-on { color: #fff; background: linear-gradient(135deg, #3b82f6, #6366f1); }
 html.dark .kpi-figs tbody tr:hover > * { background: #26262e; }
-html.dark .kpi-figs tfoot > tr > * { background: #242429; border-top-color: #3a3a40; }
-html.dark .kpi-figs tfoot tr.kpi-figs__how > * { color: #a1a7b8; border-top-color: #333338; }
+
 
 /* department cards, chips, access modal */
 html.dark .kpi-dept-card { background: linear-gradient(180deg, #202024 0%, #1c1c20 100%); border-color: #2f2f33; }

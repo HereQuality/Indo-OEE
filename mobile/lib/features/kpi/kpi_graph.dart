@@ -183,28 +183,7 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
               onYearBy: (v) => setState(() => _yearBy = v),
             ),
             const SizedBox(height: 6),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingRowHeight: 36,
-                dataRowMinHeight: 32,
-                dataRowMaxHeight: 36,
-                columnSpacing: 18,
-                headingTextStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                columns: [const DataColumn(label: Text('Month')), for (final o in lines) DataColumn(label: Text(kpiTitle(o)), numeric: true, tooltip: graphLineName(o))],
-                rows: [
-                  for (var m = 0; m < 12; m++)
-                    DataRow(color: m + 1 == widget.month ? WidgetStatePropertyAll(AppColors.brand600.withValues(alpha: .06)) : null, cells: [
-                      DataCell(Text('${kpiMonths[m]} ${widget.year}', style: m + 1 == widget.month ? const TextStyle(fontWeight: FontWeight.w700) : null)),
-                      for (final o in lines) DataCell(Text(o.months.length > m && o.figure(o.months[m]) != null ? fmtValue(o.figure(o.months[m]), unitOf(o)) : '—')),
-                    ]),
-                  DataRow(color: WidgetStatePropertyAll(s.surfaceContainerHighest.withValues(alpha: .5)), cells: [
-                    DataCell(Text(_yearLabel, style: const TextStyle(fontWeight: FontWeight.w700))),
-                    for (final o in lines) DataCell(Text(yearByText(o, _yearBy), style: const TextStyle(fontWeight: FontWeight.w700))),
-                  ]),
-                ],
-              ),
-            ),
+            LayoutBuilder(builder: (context, c) => _figures(context, lines, phone: c.maxWidth < 600)),
             const SizedBox(height: 16),
             const Text('One graph per objective · bars for counts and ₹, area for %, line for ratio and days, tiles for Yes/No · the target is the dashed line', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -218,6 +197,65 @@ class _KpiGraphCardState extends State<KpiGraphCard> {
           ],
         ]),
       ),
+    );
+  }
+  /// Figures by month (client KpiGraphPanel.jsx .kpi-figs): a row per line —
+  /// its colour, name, department · MOU — a column per month, then the Year
+  /// figure. The Objective column stays put while the months scroll sideways.
+  Widget _figures(BuildContext context, List<KpiObjective> lines, {required bool phone}) {
+    final s = Theme.of(context).colorScheme;
+    final card = Theme.of(context).cardTheme.color ?? s.surfaceContainerLow;
+    final head = Color.alphaBlend(s.surfaceContainerHighest.withValues(alpha: .6), card);
+    final label = Color.alphaBlend(s.surfaceContainerHighest.withValues(alpha: .22), card);
+    final border = BorderSide(color: s.outlineVariant);
+    final caps = TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant);
+    const headH = 40.0, rowH = 50.0, colW = 96.0, yearW = 112.0;
+    final labelW = phone ? 150.0 : 230.0;
+    Widget box(double w, double h, Widget child, {Color? color, Alignment align = Alignment.center, Key? key}) => Container(
+          key: key,
+          width: w,
+          height: h,
+          alignment: align,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(color: color, border: Border(right: border, bottom: border)),
+          child: child,
+        );
+    Text figure(String t, {bool bold = false}) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: t == '—' ? s.outline : null));
+    return KpiFrozenColumns(
+      key: const ValueKey('kpi/figs'),
+      labelWidth: labelW,
+      label: Column(children: [
+        box(labelW, headH, Text('OBJECTIVE', style: caps), color: head, align: Alignment.centerLeft),
+        for (var i = 0; i < lines.length; i++)
+          box(
+            labelW,
+            rowH,
+            Tooltip(
+              message: graphLineName(lines[i]),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(width: 14, height: 3, margin: const EdgeInsets.only(right: 6), decoration: BoxDecoration(color: kpiLineColors[i % kpiLineColors.length], borderRadius: BorderRadius.circular(2))),
+                  Expanded(child: Text(kpiTitle(lines[i]), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.15))),
+                ]),
+                Text([if (lines[i].departmentName.isNotEmpty) lines[i].departmentName, unitSuffix(unitOf(lines[i]))].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: s.onSurfaceVariant)),
+              ]),
+            ),
+            color: label,
+            align: Alignment.centerLeft,
+            key: ValueKey('kpi/figs/row/${lines[i].id}'),
+          ),
+      ]),
+      body: [
+        for (var m = 1; m <= 12; m++)
+          Column(children: [
+            box(colW, headH, Text('${kpiMonths[m - 1]} ${widget.year}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: m == widget.month ? AppColors.brand600 : null)), color: m == widget.month ? Color.alphaBlend(AppColors.brand600.withValues(alpha: .1), head) : head),
+            for (final o in lines) box(colW, rowH, figure(o.months.length >= m && o.figure(o.months[m - 1]) != null ? fmtValue(o.figure(o.months[m - 1]), unitOf(o)) : '—'), color: m == widget.month ? AppColors.brand600.withValues(alpha: .05) : null),
+          ]),
+        Column(children: [
+          box(yearW, headH, Text(_yearLabel.toUpperCase(), style: caps), color: head),
+          for (final o in lines) box(yearW, rowH, figure(yearByText(o, _yearBy), bold: true), color: head, key: ValueKey('kpi/figs/year/${o.id}')),
+        ]),
+      ],
     );
   }
 }

@@ -5,7 +5,7 @@ import Select, { components as SelectParts } from "react-select";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import * as XLSX from "xlsx";
 import { useAlert } from "../../context/AlertContext";
-import { StatusBadge } from "./kpiBits";
+import { StatusBadge, TopScrollbar, useFitScroll } from "./kpiBits";
 import KpiGraphDetail from "./KpiGraphDetail";
 import { LINE_COLORS, MONTHS, chartKindOf, figureOf, fmtPct, fmtQty, fmtValue, kpiTitle, targetText, unitLabel, unitOf } from "../../utils/kpi";
 import { YEAR_BY, defaultGraphPick, yearBy, yearByText } from "../../utils/kpiDashboard";
@@ -88,6 +88,9 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
   const targetOf = (o) => (o?.target && o.target.value !== null && o.target.value !== undefined && o.target.value !== "" ? Number(o.target.value) : null);
   const units = [...new Set(series.map((s) => s.unit))];
   const cellText = (v, unit) => (v === null || v === undefined ? "—" : fmtValue(v, unit));
+  // Figures by month: its box fits the screen, with a sideways scrollbar over it too.
+  const figsBox = useRef(null);
+  const figsMaxHeight = useFitScroll(figsBox, series.length > 0);
 
   const fileStem = `KPI-Graph-${year}${departmentName ? `-${departmentName}` : ""}`.replace(/\s+/g, "-");
 
@@ -330,34 +333,32 @@ const KpiGraphPanel = ({ year, objectives, departmentName, loading }) => {
             </div>
           </CardHeader>
           <CardBody className="p-0">
-            <div className="table-responsive kpi-figs__scroll">
-              <table className="table mb-0 align-middle kpi-figs" style={{ minWidth: 140 + series.length * 170 }} data-testid="kpi-figs">
+            {/* A row per objective (its line colour, name, department · MOU), a column per month, then the Year figure. */}
+            <TopScrollbar target={figsBox} on={series.length > 0} testId="kpi-figs-topscroll" />
+            <div ref={figsBox} className="table-responsive kpi-figs__scroll" style={{ maxHeight: figsMaxHeight }}>
+              <table className="table mb-0 align-middle kpi-figs" style={{ minWidth: 280 + 13 * 100 }} data-testid="kpi-figs">
                 <thead>
                   <tr>
-                    <th scope="col" className="kpi-figs__month">Month</th>
-                    {shown.map((o, i) => (
-                      <th key={o._id} scope="col" className="kpi-figs__head" title={series[i].name}>
-                        <span className="kpi-figs__bar" style={{ background: series[i].color }} />
-                        <span className="kpi-figs__name">{kpiTitle(o)}</span>
-                        <span className="kpi-figs__meta">{[o.department?.departmentName, unitLabel(series[i].unit)].filter(Boolean).join(" · ")}</span>
-                      </th>
-                    ))}
+                    <th scope="col" className="kpi-figs__label">Objective</th>
+                    {rows.map((r) => <th key={r.month} scope="col" className="kpi-figs__mhead">{r.month} {year}</th>)}
+                    <th scope="col" className="kpi-figs__mhead kpi-figs__year" data-testid="kpi-figs-year-head">{yearLabel}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.month}>
-                      <th scope="row" className="kpi-figs__month">{r.month} {year}</th>
-                      {series.map((s) => (r[s.key] === null ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num">{cellText(r[s.key], s.unit)}</td>))}
-                    </tr>
-                  ))}
+                  {shown.map((o, i) => {
+                    const s = series[i];
+                    return (
+                      <tr key={o._id} data-testid="kpi-figs-row">
+                        <th scope="row" className="kpi-figs__label kpi-figs__head" title={s.name}>
+                          <span className="kpi-figs__name"><span className="kpi-figs__bar" style={{ background: s.color }} />{kpiTitle(o)}</span>
+                          <span className="kpi-figs__meta">{[o.department?.departmentName, unitLabel(s.unit)].filter(Boolean).join(" · ")}</span>
+                        </th>
+                        {rows.map((r) => (r[s.key] === null ? <td key={r.month} className="kpi-figs__empty">—</td> : <td key={r.month} className="kpi-figs__num">{cellText(r[s.key], s.unit)}</td>))}
+                        {totals[s.key] === null ? <td className="kpi-figs__empty kpi-figs__year">—</td> : <td className="kpi-figs__num kpi-figs__year" data-testid="kpi-figs-year">{totalText[s.key]}</td>}
+                      </tr>
+                    );
+                  })}
                 </tbody>
-                <tfoot>
-                  <tr>
-                    <th scope="row" className="kpi-figs__month">{yearLabel}</th>
-                    {series.map((s) => (totals[s.key] === null ? <td key={s.key} className="kpi-figs__empty">—</td> : <td key={s.key} className="kpi-figs__num" data-testid="kpi-figs-year">{totalText[s.key]}</td>))}
-                  </tr>
-                </tfoot>
               </table>
             </div>
           </CardBody>

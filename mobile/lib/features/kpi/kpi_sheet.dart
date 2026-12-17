@@ -6,12 +6,14 @@ import 'kpi_logic.dart';
 import 'kpi_models.dart';
 import 'kpi_widgets.dart';
 
-/// One department's KPI sheet for a year — the company's Google Sheet, on the
-/// screen: a row per month, a column per objective (client KpiSheet.jsx). A
-/// typed objective's cells are boxes (type the month's figure; the screen's
-/// Save bar sends them together); an entries objective's cells show the OK
-/// Qty summed from the data entries. Under the months: one Average row — each
-/// objective's average of its filled months (the range's months under a range).
+/// One department's KPI sheet for a year (client KpiSheet.jsx): a row per
+/// objective — its KPI merged down the left, then the objective — and a column
+/// per month. A typed objective's cells are boxes (type the month's figure; the
+/// screen's Save bar sends them together); an entries objective's cells show
+/// the OK Qty summed from the data entries. After the months: one Average
+/// column — each objective's average of its filled months (the range's months
+/// under a range). The KPI and Objective columns stay put while the months
+/// scroll sideways; on a phone the KPI column scrolls away.
 class KpiSheetCard extends StatelessWidget {
   const KpiSheetCard({
     super.key,
@@ -31,7 +33,7 @@ class KpiSheetCard extends StatelessWidget {
   });
 
   final int year;
-  /// The month picked at the top — its row is marked.
+  /// The month picked at the top — its column is marked.
   final int month;
   /// Date › Range: the last month (> [month]) — the sheet then shows only
   /// month..toMonth, with the range's average under them.
@@ -52,12 +54,10 @@ class KpiSheetCard extends StatelessWidget {
   /// The screen's Date button (and its Clear), shown in the card's header.
   final Widget? dateButton;
 
-  static const _monthW = 84.0;
-  static const _colW = 150.0;
-  static const _headH = 104.0;
-  static const _bandH = 36.0;
-  static const _footH = 44.0;
-  static const _rowH = 40.0;
+  static const _colW = 130.0;
+  static const _avgW = 112.0;
+  static const _headH = 44.0;
+  static const _rowH = 56.0;
 
   @override
   Widget build(BuildContext context) {
@@ -103,49 +103,62 @@ class KpiSheetCard extends StatelessWidget {
             ]),
           )
         else
-          _grid(context),
+          LayoutBuilder(builder: (context, c) => _grid(context, phone: c.maxWidth < 600)),
       ]),
     );
   }
 
-  Widget _grid(BuildContext context) {
+  Widget _grid(BuildContext context, {required bool phone}) {
     final s = Theme.of(context).colorScheme;
-    final head = s.surfaceContainerHighest.withValues(alpha: .6);
+    // The frozen columns are drawn over the scrolling months, so they are solid colours.
+    final card = Theme.of(context).cardTheme.color ?? s.surfaceContainerLow;
+    final head = Color.alphaBlend(s.surfaceContainerHighest.withValues(alpha: .6), card);
+    final label = Color.alphaBlend(s.surfaceContainerHighest.withValues(alpha: .22), card);
     // Darker, slightly thicker grid lines so the sheet reads like the Excel one.
     final border = BorderSide(color: Color.lerp(s.outlineVariant, s.outline, .6)!, width: 1.3);
-    // KPI first, its objectives under it: the columns go KPI by KPI.
+    final caps = TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant);
+    // KPI first, its objectives under it: the rows go KPI by KPI.
     final groups = kpiGroups(this.objectives);
     final objectives = [for (final g in groups) ...g.objectives];
     final banded = groups.any((g) => g.kpi.isNotEmpty);
-    // The fixed Month column and the scrolling objective columns share every row height.
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Column(children: [
-        _box(_monthW, _headH, const Text('Month', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)), color: head, border: border),
-        for (var i = 0; i < 12; i++)
-          if (_shows(i + 1)) _box(_monthW, _rowH, Text('${kpiMonths[i]} - $year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: i + 1 == month ? AppColors.brand600 : null)), color: i + 1 == month ? AppColors.brand600.withValues(alpha: .08) : null, border: border),
-        _box(_monthW, _footH, Tooltip(message: 'Average of the filled months${_ranged ? ' (${rangeLabel(month, toMonth)})' : ''} — blank months are left out', child: Text('AVERAGE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: .4, color: s.onSurfaceVariant))), color: head, border: border),
-      ]),
-      Expanded(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Column(children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, key: const ValueKey('kpi/sheet/head'), children: [
+    final kpiW = banded ? (phone ? 120.0 : 150.0) : 0.0;
+    final objW = phone ? 150.0 : 240.0;
+    final months = [for (var m = 1; m <= 12; m++) if (_shows(m)) m];
+    return KpiFrozenColumns(
+      leadScrolls: phone,
+      leadWidth: kpiW,
+      lead: !banded
+          ? null
+          : Column(key: const ValueKey('kpi/sheet/kpis'), children: [
+              _box(kpiW, _headH, Text('KPI', style: caps), color: head, border: border),
               for (final g in groups)
-                if (banded && g.kpi.isNotEmpty)
-                  Column(children: [
-                    _box(_colW * g.objectives.length, _bandH, Text(g.kpi, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: g.objectives.length > 3 ? TextAlign.left : TextAlign.center, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.15)), color: head, border: border, align: g.objectives.length > 3 ? Alignment.centerLeft : Alignment.center),
-                    Row(children: [for (final o in g.objectives) _head(context, o, head, border, height: _headH - _bandH, label: o.objective)]),
-                  ])
-                else
-                  for (final o in g.objectives) _head(context, o, head, border, label: kpiTitle(o)),
+                _box(
+                  kpiW,
+                  _rowH * g.objectives.length,
+                  g.kpi.isEmpty
+                      ? Tooltip(message: 'No KPI set for this objective', child: Text('—', style: TextStyle(color: s.outline)))
+                      : Tooltip(message: 'KPI: ${g.kpi}', child: Text(g.kpi, maxLines: ((_rowH * g.objectives.length - 10) / 15).floor(), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: phone ? 11.5 : 12.5, fontWeight: FontWeight.w800, height: 1.15))),
+                  color: label,
+                  border: border,
+                ),
             ]),
-            for (var i = 0; i < 12; i++)
-              if (_shows(i + 1)) Row(children: [for (final o in objectives) _cell(context, o, i + 1, border)]),
-            Row(key: const ValueKey('kpi/sheet/avg'), children: [for (final o in objectives) _average(context, o, head, border)]),
+      labelWidth: objW,
+      label: Column(key: const ValueKey('kpi/sheet/objectives'), children: [
+        _box(objW, _headH, Text('OBJECTIVE', style: caps), color: head, border: border),
+        for (final o in objectives) _objective(context, o, label, border, objW, text: banded && o.kpi.isNotEmpty ? o.objective : kpiTitle(o)),
+      ]),
+      body: [
+        for (final m in months)
+          Column(children: [
+            _box(_colW, _headH, Text('${kpiMonths[m - 1]} - $year', key: ValueKey('kpi/sheet/m$m'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: m == month ? AppColors.brand600 : null)), color: m == month ? Color.alphaBlend(AppColors.brand600.withValues(alpha: .1), head) : head, border: border, align: Alignment.center),
+            for (final o in objectives) _cell(context, o, m, border),
           ]),
-        ),
-      ),
-    ]);
+        Column(key: const ValueKey('kpi/sheet/avg'), children: [
+          _box(_avgW, _headH, Tooltip(message: 'Average of the filled months${_ranged ? ' (${rangeLabel(month, toMonth)})' : ''} — blank months are left out', child: Text('AVERAGE', style: caps)), color: head, border: border, align: Alignment.center),
+          for (final o in objectives) _average(context, o, head, border),
+        ]),
+      ],
+    );
   }
 
   Widget _box(double w, double h, Widget child, {Color? color, required BorderSide border, Alignment align = Alignment.centerLeft, EdgeInsets padding = const EdgeInsets.symmetric(horizontal: 8)}) => Container(
@@ -157,36 +170,37 @@ class KpiSheetCard extends StatelessWidget {
         child: child,
       );
 
-  // An objective's Average cell under the months: its filled months' average.
+  // An objective's Average cell after the months: its filled months' average.
   Widget _average(BuildContext context, KpiObjective o, Color color, BorderSide border) {
     final t = _ranged ? yearByText(o, 'avg', month, toMonth) : yearByText(o, 'avg');
     final Widget child = t == '—'
         ? Text('—', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.outline))
         : Text(t, key: ValueKey('kpi/sheet/avg/${o.id}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700));
-    return _box(_colW, _footH, child, color: color, border: border, align: Alignment.center);
+    return _box(_avgW, _rowH, child, color: color, border: border, align: Alignment.center);
   }
 
-  Widget _head(BuildContext context, KpiObjective o, Color color, BorderSide border, {double height = _headH, required String label}) {
+  // An objective's row head: its name (beside its KPI), the Auto mark, the pencil.
+  Widget _objective(BuildContext context, KpiObjective o, Color color, BorderSide border, double w, {required String text}) {
     final s = Theme.of(context).colorScheme;
+    final auto = o.autoLabel != null;
     return _box(
-      _colW,
-      height,
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      w,
+      _rowH,
+      Row(key: ValueKey('kpi/sheet/obj/${o.id}'), children: [
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Flexible(child: Tooltip(message: '${o.kpi.isEmpty ? '' : 'KPI: ${o.kpi}\n'}${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}${o.autoLabel == null ? '' : '\nAuto-filled from ${o.autoLabel} — a month you type keeps your figure'}', child: Text(label, softWrap: true, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)))),
-            if (o.autoLabel != null) Padding(padding: const EdgeInsets.only(top: 3), child: KpiAutoChip(key: ValueKey('kpi/sheet/auto/${o.id}'))),
-          ]),
+          child: Tooltip(
+            message: '${o.kpi.isEmpty ? '' : 'KPI: ${o.kpi}\n'}${o.objective}\nMOU: ${unitOf(o)} · ${o.manual ? (o.lowerIsBetter ? 'lower is better' : 'higher is better') : 'auto from the entries'}\n${targetText(o)}${o.autoLabel == null ? '' : '\nAuto-filled from ${o.autoLabel} — a month you type keeps your figure'}',
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(text, maxLines: auto ? 2 : 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2)),
+              if (auto) Padding(padding: const EdgeInsets.only(top: 3), child: KpiAutoChip(key: ValueKey('kpi/sheet/auto/${o.id}'))),
+            ]),
+          ),
         ),
-        if (canEdit)
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            if (canEdit) InkWell(onTap: () => onEdit(o), child: Tooltip(message: 'Edit', child: Padding(padding: const EdgeInsets.all(3), child: Icon(Icons.edit_outlined, size: 16, color: s.onSurfaceVariant)))),
-          ]),
+        if (canEdit) InkWell(onTap: () => onEdit(o), child: Tooltip(message: 'Edit', child: Padding(padding: const EdgeInsets.all(3), child: Icon(Icons.edit_outlined, size: 16, color: s.onSurfaceVariant)))),
       ]),
       color: color,
       border: border,
-      align: Alignment.topLeft,
-      padding: const EdgeInsets.fromLTRB(8, 6, 4, 4),
+      padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
     );
   }
 
@@ -225,6 +239,7 @@ class KpiSheetCard extends StatelessWidget {
     final cell = Container(
       width: _colW,
       height: _rowH,
+      alignment: Alignment.center,
       decoration: BoxDecoration(color: tint, border: Border(right: border, bottom: border)),
       foregroundDecoration: problem == null ? null : BoxDecoration(border: Border.all(color: AppColors.critical, width: 2)),
       child: unit == 'Yes/No'
@@ -319,7 +334,13 @@ class _CellFieldState extends State<CellField> {
         style: const TextStyle(fontSize: 14),
         decoration: InputDecoration(
           isDense: true,
+          // A plain grid cell like the web sheet's (the app's form boxes are
+          // filled and outlined); the box being typed in gets an outline.
+          filled: false,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           hintText: widget.placeholder,
           hintStyle: widget.auto

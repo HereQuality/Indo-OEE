@@ -1,6 +1,6 @@
 // The "Figures by month" band on the KPI graph (client KpiGraphPanel.jsx
 // .kpi-figs__header): a bold title, how many objectives are on the graph, and
-// the Year figure switch (Total / Avg) that sets the Year row under the table.
+// the Year figure switch (Total / Avg) that sets the Year column of the table.
 // It fits a phone and a tablet, in light and dark.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,13 +56,31 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.tap(find.descendant(of: toggle, matching: find.text('Total')));
       await tester.pumpAndSettle();
-      expect(find.text('Year total'), findsWidgets);
+      expect(find.text('YEAR TOTAL'), findsOneWidget); // the table's last column
+      expect(tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('kpi/figs/year/a')), matching: find.byType(Text))).data, '30');
       await tester.tap(find.descendant(of: toggle, matching: find.text('Avg')));
       await tester.pumpAndSettle();
-      expect(find.text('Year average'), findsWidgets);
+      expect(find.text('YEAR AVERAGE'), findsOneWidget);
+      expect(tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('kpi/figs/year/a')), matching: find.byType(Text))).data, '15');
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Figures by month: a row per objective, the months across the top, the Year figure last', (tester) async {
+    await _pump(tester, size: const Size(1000, 1600), brightness: Brightness.light);
+    final rowA = find.byKey(const ValueKey('kpi/figs/row/a'));
+    final rowB = find.byKey(const ValueKey('kpi/figs/row/b'));
+    expect(rowA, findsOneWidget);
+    expect(tester.getTopLeft(rowB).dy, greaterThan(tester.getTopLeft(rowA).dy)); // objectives go down
+    final jan = tester.getTopLeft(find.text('Jan 2026'));
+    final feb = tester.getTopLeft(find.text('Feb 2026'));
+    expect(feb.dy, jan.dy); // months go across
+    expect(feb.dx, greaterThan(jan.dx));
+    expect(find.text('OBJECTIVE'), findsOneWidget);
+    expect(find.text('Month'), findsNothing);
+    // The scrollbar shows over the table too.
+    expect(tester.widget<Scrollbar>(find.byKey(const ValueKey('kpi/frozen/topbar'))).scrollbarOrientation, ScrollbarOrientation.top);
+  });
 
   testWidgets('every objective of the department is on the graph; many of them scroll the chart sideways', (tester) async {
     tester.view.physicalSize = const Size(600, 2400); // 25 objectives need ~1340 px of chart, so it still scrolls

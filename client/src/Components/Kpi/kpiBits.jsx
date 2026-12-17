@@ -298,3 +298,95 @@ export const HowItWorks = ({ storageKey, title = "How this page works", items })
 
 // % change from `prev` to `cur`; null when there's nothing to compare with.
 export const deltaPct = (cur, prev) => (Number(prev) > 0 ? ((Number(cur) - Number(prev)) / Number(prev)) * 100 : null);
+
+// ── Wide tables (the KPI sheet, Figures by month): fit the screen, scroll right ──
+
+// The box the page scrolls in (the layout's main area); null = the window.
+const scrollerOf = (el) => {
+  let sc = el?.parentElement;
+  while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+  return sc && sc !== document.body ? sc : null;
+};
+// Where a table's box can start and still be fully seen: under the page's top
+// bar and, on a desktop, the sticky department header.
+const dockTop = (el) => {
+  const sc = scrollerOf(el);
+  const hero = document.querySelector(".kpi-hero--sticky");
+  const stuck = hero && getComputedStyle(hero).position === "sticky" ? hero.offsetHeight + 16 : 0;
+  return (sc ? Math.max(0, sc.getBoundingClientRect().top) : 0) + stuck;
+};
+const topBarOf = (box) => (box?.previousElementSibling?.classList.contains("kpi-topscroll") ? box.previousElementSibling.offsetHeight : 0);
+
+/**
+ * A wide table's box: as tall as the screen under the sticky header allows, so
+ * its header row and both scrollbars can all be seen at once. The mouse wheel
+ * over it first brings the whole box into view (the page scrolls), then
+ * scrolls its rows. `on` — the box is on the page.
+ */
+export function useFitScroll(ref, on) {
+  const [maxHeight, setMaxHeight] = useState(560);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!on || !box) return undefined;
+    const fit = () => setMaxHeight(Math.round(Math.max(200, Math.min(900, window.innerHeight - dockTop(box) - 16 - 56))));
+    const wheel = (e) => {
+      if (e.ctrlKey || e.shiftKey || e.deltaY <= 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const sc = scrollerOf(box);
+      if (!sc || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1) return;
+      const gap = box.getBoundingClientRect().top - topBarOf(box) - dockTop(box);
+      if (gap <= 1) return;
+      e.preventDefault();
+      sc.scrollTop += Math.min(e.deltaY * (e.deltaMode === 1 ? 16 : 1), gap);
+    };
+    fit();
+    box.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("resize", fit);
+    const hero = document.querySelector(".kpi-hero--sticky");
+    const ro = hero && typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    if (hero) ro?.observe(hero);
+    return () => { box.removeEventListener("wheel", wheel); window.removeEventListener("resize", fit); ro?.disconnect(); };
+  }, [ref, on]);
+  return maxHeight;
+}
+
+/**
+ * The table's sideways scrollbar, over it as well as under it (the one under
+ * a tall table can sit below the screen edge). The two move together; hidden
+ * when the table fits. Put it straight before the scrolling box.
+ */
+export const TopScrollbar = ({ target, on, testId }) => {
+  const bar = useRef(null);
+  const [size, setSize] = useState({ inner: 0, wide: false });
+  useEffect(() => {
+    const box = target.current;
+    const b = bar.current;
+    if (!on || !box || !b) return undefined;
+    // Same scroll range as the box. The bar is as wide as the box's outside
+    // (it has no vertical scrollbar of its own) — read from the box, as the bar
+    // has no width while it is hidden.
+    const measure = () => {
+      const wide = box.scrollWidth > box.clientWidth + 1;
+      const inner = Math.round(box.scrollWidth - box.clientWidth + box.offsetWidth);
+      setSize((s) => (s.inner === inner && s.wide === wide ? s : { inner, wide }));
+    };
+    const fromBox = () => { if (Math.abs(b.scrollLeft - box.scrollLeft) > 1) b.scrollLeft = box.scrollLeft; };
+    const fromBar = () => { if (Math.abs(box.scrollLeft - b.scrollLeft) > 1) box.scrollLeft = b.scrollLeft; };
+    measure();
+    box.addEventListener("scroll", fromBox, { passive: true });
+    b.addEventListener("scroll", fromBar, { passive: true });
+    window.addEventListener("resize", measure);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(box);
+    if (box.firstElementChild) ro?.observe(box.firstElementChild);
+    return () => { box.removeEventListener("scroll", fromBox); b.removeEventListener("scroll", fromBar); window.removeEventListener("resize", measure); ro?.disconnect(); };
+  }, [target, on]);
+  // Shown again: line it up with where the table already is.
+  useLayoutEffect(() => {
+    if (size.wide && bar.current && target.current) bar.current.scrollLeft = target.current.scrollLeft;
+  }, [size.wide, target]);
+  return (
+    <div ref={bar} className={`kpi-topscroll${size.wide ? "" : " is-idle"}`} aria-hidden="true" data-testid={testId}>
+      <div style={{ width: size.inner || "100%" }} />
+    </div>
+  );
+};

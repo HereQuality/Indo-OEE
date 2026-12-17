@@ -1,13 +1,52 @@
 // The Date filter's Range: a From card and a To card (side by side on a
 // tablet, stacked on a phone), picked in either order, then "Show …". And the
-// sheet's one Average row under the months — the filled months' average,
-// only the picked range's (client kpiBits.jsx DatePicker / KpiSheet.jsx).
+// sheet: a row per objective (its KPI on the left), a column per month, and
+// one Average column — the filled months' average, only the picked range's
+// (client kpiBits.jsx DatePicker / KpiSheet.jsx).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:indo/features/kpi/kpi_logic.dart';
 import 'package:indo/features/kpi/kpi_models.dart';
 import 'package:indo/features/kpi/kpi_sheet.dart';
 import 'package:indo/features/kpi/kpi_widgets.dart';
+
+KpiObjective _obj(String id, String kpi, String objective) => KpiObjective.from({
+      '_id': id,
+      'kpi': kpi,
+      'objective': objective,
+      'department': {'_id': 'd1', 'departmentName': 'Accounts'},
+      'year': 2026,
+      'source': 'manual',
+      'unit': '%',
+      'rollup': 'avg',
+      'months': [
+        for (var m = 1; m <= 12; m++) {'month': m, 'value': m == 2 ? 50 : null, 'okQty': 0, 'cumulative': 0},
+      ],
+    });
+
+Future<void> _sheet(WidgetTester tester, Size size, {int month = 12, int toMonth = 0, List<KpiObjective>? objectives}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: KpiSheetCard(
+          year: 2026,
+          month: month,
+          toMonth: toMonth,
+          department: const KpiDepartment('d1', 'Accounts'),
+          objectives: objectives ?? [_obj('a1', 'Accounts Payable', 'Total Payables Amount'), _obj('a2', 'Accounts Payable', 'Payment Effectiveness Index'), _obj('r1', 'Accounts Receivables', 'Total Receivable Amount')],
+          edits: const {},
+          onCell: (_, _, _) {},
+          canEdit: true,
+          onEdit: (_) {},
+        ),
+      ),
+    ),
+  ));
+  await tester.pumpAndSettle();
+}
 
 KpiObjective _pay() => KpiObjective.from({
       '_id': 'o1',
@@ -129,7 +168,59 @@ void main() {
     expect(find.text('Show Apr 2026'), findsOneWidget);
   });
 
-  testWidgets('the sheet has one Average row under the months — no Year / Counted as / Target / Achievement / Remarks', (tester) async {
+  testWidgets('the sheet: a row per objective beside its KPI, a column per month, Average last', (tester) async {
+    await _sheet(tester, const Size(1024, 900), month: 1, toMonth: 12);
+    expect(tester.takeException(), isNull);
+    expect(find.text('KPI'), findsOneWidget);
+    expect(find.text('OBJECTIVE'), findsOneWidget);
+    expect(find.text('Month'), findsNothing);
+    // Objectives go down, in KPI order; the KPI is one merged box beside its objectives.
+    final a1 = tester.getRect(find.byKey(const ValueKey('kpi/sheet/obj/a1')));
+    final a2 = tester.getRect(find.byKey(const ValueKey('kpi/sheet/obj/a2')));
+    final r1 = tester.getRect(find.byKey(const ValueKey('kpi/sheet/obj/r1')));
+    expect(a2.top, greaterThan(a1.top));
+    expect(r1.top, greaterThan(a2.top));
+    expect(find.text('Accounts Payable'), findsOneWidget);
+    final payable = tester.getRect(find.text('Accounts Payable'));
+    expect(payable.right, lessThan(a1.left)); // the KPI sits left of its objectives
+    expect(payable.center.dy, greaterThan(a1.bottom - 20)); // centred over its two rows
+    // Months go across, then Average.
+    final jan = tester.getRect(find.byKey(const ValueKey('kpi/sheet/m1')));
+    final feb = tester.getRect(find.byKey(const ValueKey('kpi/sheet/m2')));
+    expect(feb.top, jan.top);
+    expect(feb.left, greaterThan(jan.left));
+    expect(jan.left, greaterThan(a1.right - 10));
+    expect(find.text('AVERAGE'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('kpi/sheet/avg/a1'))).data, '50.0%');
+    // The scrollbar shows over the table as well as under it.
+    expect(tester.widget<Scrollbar>(find.byKey(const ValueKey('kpi/frozen/topbar'))).scrollbarOrientation, ScrollbarOrientation.top);
+  });
+
+  testWidgets('scrolling the months: on a tablet the KPI and Objective columns stay; on a phone only the Objective column stays', (tester) async {
+    for (final (size, kpiStays) in [(const Size(1024, 900), true), (const Size(390, 844), false)]) {
+      await _sheet(tester, size, month: 1, toMonth: 12);
+      expect(tester.takeException(), isNull);
+      final kpi = find.text('Accounts Payable');
+      final obj = find.byKey(const ValueKey('kpi/sheet/obj/a1'));
+      final kpiX = tester.getTopLeft(kpi).dx;
+      final objX = tester.getTopLeft(obj).dx;
+      final jan = tester.getTopLeft(find.byKey(const ValueKey('kpi/sheet/m1'))).dx;
+      await tester.drag(find.byKey(const ValueKey('kpi/sheet/m3')), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const ValueKey('kpi/sheet/m1'))).dx, lessThan(jan - 100), reason: 'the months moved');
+      if (kpiStays) {
+        expect(tester.getTopLeft(kpi).dx, closeTo(kpiX, 1), reason: '$size: KPI column stays');
+        expect(tester.getTopLeft(obj).dx, closeTo(objX, 1), reason: '$size: Objective column stays');
+      } else {
+        expect(tester.getTopLeft(kpi).dx, lessThan(kpiX - 100), reason: '$size: the KPI column scrolls away');
+        expect(tester.getTopLeft(obj).dx, closeTo(0, 14), reason: '$size: the Objective column stays at the left edge');
+      }
+      // The edit pencil on a frozen row still opens the objective.
+      expect(find.descendant(of: obj, matching: find.byIcon(Icons.edit_outlined)).hitTestable(), findsOneWidget);
+    }
+  });
+
+  testWidgets('the sheet has one Average column after the months — no Year / Counted as / Target / Achievement / Remarks', (tester) async {
     tester.view.physicalSize = const Size(1024, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
