@@ -19,25 +19,29 @@
 .kpi-seg__btn--all.is-active { border-radius: 999px; border-right-color: transparent; }
 @media (max-width: 575.98px) { .kpi-seg__btn { padding: 5px 9px; font-size: .8rem; } }
 
-/* Company Level Objective — the board look: tiles of one height, charts in a grid. */
-.co-tile { border: 0; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); border-radius: 12px; height: 100%; }
-.co-tile__label { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--bs-secondary-color); }
-.co-tile__value { font-size: clamp(1.45rem, 2.2vw, 1.9rem); font-weight: 800; line-height: 1.1; letter-spacing: -.01em; }
-.co-tile__sub { font-size: .8rem; color: var(--bs-secondary-color); }
-.co-chart { height: 220px; width: 100%; }
-.co-chart--short { height: 170px; }
-.co-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .78rem; color: var(--bs-secondary-color); }
-.co-legend__dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-.co-inv { display: flex; gap: 2px; height: 96px; border-radius: 8px; overflow: hidden; }
-.co-inv__seg { color: #fff; padding: 8px 10px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.co-inv__seg small { opacity: .9; font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.co-inv__seg strong { font-size: 1rem; white-space: nowrap; }
-.co-gauge { position: relative; height: 150px; }
-.co-gauge__value { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 1.6rem; font-weight: 800; line-height: 1; }
-.co-gauge__scale { display: flex; justify-content: space-between; font-size: .72rem; color: var(--bs-secondary-color); padding: 0 12%; margin-top: -6px; }
-.co-figures td, .co-figures th { white-space: nowrap; }
-.co-figures td.is-blank { color: var(--bs-tertiary-color); }
-.co-empty { font-size: .8rem; color: var(--bs-secondary-color); text-align: center; padding: 48px 12px 0; }
+/* Company Level Objective — the figures sheet (built on the KPI sheet below).
+   The worked-out rows read a shade off the typed ones; money boxes have no unit
+   so they keep their text centred. */
+.co-sheet .co-sheet__input { padding-right: 8px; }
+html body .co-sheet .kpi-sheet__table > tbody > tr > td.co-sheet__auto { background-color: #f6f8fd !important; color: #33406b; font-variant-numeric: tabular-nums; }
+html.dark body .co-sheet .kpi-sheet__table > tbody > tr > td.co-sheet__auto { background-color: #1c1d24 !important; color: #c7cbe0; }
+.co-sheet .kpi-sheet__table > tbody > tr > td { font-variant-numeric: tabular-nums; }
+/* The hand shows over the boxes too (a drag from a box moves the sheet; a click types). */
+.co-sheet .drag-scroll .kpi-cell__input:not(:focus) { cursor: grab; }
+/* The page ends with room under its last card (the layout's own bottom padding is lost once the page scrolls). */
+.co-page { padding-bottom: 1rem; }
+/* The Yearly table under it (the company sheet's Yearly tab): a year per row,
+   the figures across with their full headings. */
+.co-yearly .co-yearly__year { width: 120px; min-width: 120px; max-width: 120px; }
+.co-yearly .kpi-sheet__table > thead > tr > th.co-yearly__head { min-width: 118px; white-space: normal; text-align: center; vertical-align: middle; font-size: .78rem; font-weight: 700; line-height: 1.25; color: #33406b; }
+.co-yearly .kpi-sheet__table > tbody > tr > th.co-yearly__year { vertical-align: middle; border-right: 2px solid #97a4cc !important; }
+.co-yearly .co-yearly__label { font-weight: 700; color: #1e2a4a; white-space: nowrap; }
+.co-yearly .co-yearly__months { font-size: .72rem; font-weight: 400; color: #6b7894; }
+html.dark .co-yearly .kpi-sheet__table > thead > tr > th.co-yearly__head { color: #d1d5db; }
+html.dark .co-yearly .kpi-sheet__table > tbody > tr > th.co-yearly__year { border-right-color: #4d4d56 !important; }
+html.dark .co-yearly .co-yearly__label { color: #f3f4f6; }
+html.dark .co-yearly .co-yearly__months { color: #a1a1aa; }
+@media (max-width: 575.98px) { .co-yearly .co-yearly__year { width: 96px; min-width: 96px; max-width: 96px; } }
 
 /* KPI — the department sheet (a row per objective — its KPI merged down the
    left, then the objective — and a column per month, then Average). */

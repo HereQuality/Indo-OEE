@@ -16,8 +16,9 @@ const CompanyObjective = require("../models/CompanyObjective");
 const Department = require("../models/Department");
 const CompanyHistory = require("../models/CompanyHistory");
 const CompanyMonthly = require("../models/CompanyMonthly");
+const CompanyFigureUnit = require("../models/CompanyFigureUnit");
 const Process = require("../models/Process");
-const { METRICS, METRIC_KEYS, summarizeMetrics, monthsWithFigures } = require("../utils/companyMetrics");
+const { FIGURE_BY_KEY, METRICS, STORED_KEYS, summarizeMetrics, monthsWithFigures, yearlyAverages, YEARLY_FROM, financialYearOf, figureUnits, typedOf } = require("../utils/companyMetrics");
 const { UOMS, TARGET_PERIODS, SOURCES } = require("../models/KpiObjective");
 const { DIRECTIONS, ROLLUPS, defaultRollup, mouProblem, cleanUnit, isUnit, CUSTOM_UNIT_MAX } = require("../utils/kpiStandard");
 const { pctOfTarget, statusOf, withMonths, summarizeDepartments } = require("../utils/kpiMonths");
@@ -27,6 +28,7 @@ const { sendError } = require("../utils/httpErrors");
 const { okQtyByProcessMonth, okQtyAllByYearMonth } = require("../utils/kpiOkQty");
 const { planCarry } = require("../utils/kpiCarry");
 const { attachAuto } = require("../utils/kpiAuto");
+const { todayIST } = require("../utils/sheetDates");
 const { recordAudit, nameMap, plain } = require("../utils/auditTrail");
 const { sheetWorkbook, figuresWorkbook, figuresPdf, fileName: exportFileName, disposition } = require("../utils/kpiExport");
 
@@ -50,6 +52,11 @@ const auditCompanyObjective = (req, action, before, after, remark) =>
 const MONTH_LABELS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const thisYear = () => new Date().getFullYear();
+// Today's April–March year in India: Dec 2026 → 2026 (Avg 26-27), Feb 2027 → 2026 too.
+const currentFinancialYear = () => {
+  const [y, m] = todayIST().split("-").map(Number);
+  return financialYearOf(y, m);
+};
 
 const parseYear = (raw) => {
   const y = raw === undefined || raw === "" ? thisYear() : Number(raw);
@@ -483,6 +490,22 @@ const parseMonth = (raw) => {
   const i = MONTH_NAMES.findIndex((m) => t.startsWith(m));
   return i >= 0 ? i + 1 : null;
 };
+// A month with its year in one cell — the company sheet's "Apr-22", or
+// "Apr 2022", "April-2022", "2022-04", "04/2022": { year, month } or null.
+const parseMonthYear = (raw) => {
+  const t = String(raw ?? "").trim();
+  let m = t.match(/^([A-Za-z]{3,9})\.?[\s\-/']*(\d{2}|\d{4})$/);
+  if (m) {
+    const month = parseMonth(m[1]);
+    const year = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+    return month ? { month, year } : null;
+  }
+  m = t.match(/^(\d{4})[-/](\d{1,2})(?:[-/]\d{1,2})?$/);
+  if (m) return Number(m[2]) >= 1 && Number(m[2]) <= 12 ? { year: Number(m[1]), month: Number(m[2]) } : null;
+  m = t.match(/^(\d{1,2})[-/](\d{4})$/);
+  if (m) return Number(m[1]) >= 1 && Number(m[1]) <= 12 ? { year: Number(m[2]), month: Number(m[1]) } : null;
+  return null;
+};
 const parseQty = (raw) => {
   if (raw === "" || raw === null || raw === undefined) return null;
   const n = Number(String(raw).replace(/,/g, ""));
@@ -555,23 +578,39 @@ exports.importObjectives = async (req, res) => {
   }
 };
 
-// The metric figures of one row / form: { sales: 12.5, … } for the keys given
-// (blank = leave as is). A bad number names the metric.
-const pickMetricValues = (raw) => {
+// The earlier board's figures, still accepted from the app before 1.0.13 (its
+// Monthly Figures form sends them) and kept as they were.
+const LEGACY_METRICS = [
+  { key: "targetSales", name: "Target Sales", unit: "₹" },
+  { key: "orderBooking", name: "Order Booking", unit: "₹" },
+  { key: "inventoryTurnover", name: "Inventory Turnover", unit: "ratio" },
+];
+// The figures of one row / form: { sales: 1250000, … } (money in rupees) for
+// the keys given (blank = null). A bad number names the figure. `units` (the
+// figures' MOUs, figureUnits) — each typed figure keeps its MOU's rule, checked
+// on the figure as typed (Lakhs for money): a % up to 100, Nos. whole, …
+const pickMetricValues = (raw, metrics = METRICS, units = figureUnits()) => {
   const values = {};
-  for (const m of METRICS) {
+  for (const m of metrics) {
     if (raw?.[m.key] === undefined) continue;
     const n = parseQty(raw[m.key]);
-    if (Number.isNaN(n)) return { error: `${m.label} "${raw[m.key]}" is not a number of 0 or more` };
-    if (n !== null && m.unit === "%" && n > 100) return { error: `${m.label} must be 0–100%` };
+    if (Number.isNaN(n)) return { error: `${m.name} "${raw[m.key]}" is not a number of 0 or more` };
+    if (n !== null) {
+      const problem = m.mou ? mouProblem(typedOf(m, n), units[m.key] || m.mou) : m.unit === "%" && n > 100 ? "must be 0–100%" : null;
+      if (problem) return { error: `${m.name} ${problem}` };
+    }
     values[m.key] = n;
   }
   return { values };
 };
+const loadFigureUnits = async () => figureUnits(await CompanyFigureUnit.find().select("key unit").lean());
+const COMPANY_FIGURE_FIELDS = Object.fromEntries([...METRICS, ...LEGACY_METRICS].map((m) => [m.key, m.unit === "₹" ? `${m.name} (₹)` : m.unit === "%" ? `${m.name} (%)` : m.name]));
 
-// POST /kpi/company/import { rows: [{ year, month, okQty?, sales?, salary?, … }] }
-// Old sheets, one row per month: OK Qty goes to CompanyHistory (a month with
-// data entries keeps the entries); the business figures to CompanyMonthly.
+// POST /kpi/company/import { rows: [{ year?, month, okQty?, rmValue?, sales?, … }] }
+// Old sheets, one row per month — the company sheet's own layout: "Month" may
+// carry its year ("Apr-22"); money in rupees (the page turns Lakhs into
+// rupees). OK Qty goes to CompanyHistory (a month with data entries keeps the
+// entries); the figures to CompanyMonthly.
 exports.importCompanyHistory = async (req, res) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
@@ -579,16 +618,20 @@ exports.importCompanyHistory = async (req, res) => {
     if (rows.length > 5000) return res.status(400).json({ isOk: false, message: "At most 5,000 rows in one upload" });
     const errors = [];
     let imported = 0;
+    const units = await loadFigureUnits();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i] || {};
       const line = Number(r.row) || i + 2;
-      const year = parseYear(r.year);
+      const noYear = String(r.year ?? "").trim() === "";
+      const both = noYear ? parseMonthYear(r.month) : null;
+      if (noYear && !both) { errors.push({ row: line, message: `Month "${r.month}" needs its year, like Apr-22` }); continue; }
+      const year = both ? both.year : parseYear(r.year);
       if (!year) { errors.push({ row: line, message: `Year "${r.year}" is not valid` }); continue; }
-      const month = parseMonth(r.month);
+      const month = both ? both.month : parseMonth(r.month);
       if (!month) { errors.push({ row: line, message: `Month "${r.month}" is not valid` }); continue; }
       const okQty = parseQty(r.okQty);
       if (Number.isNaN(okQty)) { errors.push({ row: line, message: `OK Qty "${r.okQty}" is not a number` }); continue; }
-      const picked = pickMetricValues(r);
+      const picked = pickMetricValues(r, METRICS, units);
       if (picked.error) { errors.push({ row: line, message: picked.error }); continue; }
       // Only the figures the sheet has — blank cells never wipe a stored figure.
       const set = Object.fromEntries(Object.entries(picked.values).filter(([, v]) => v !== null).map(([k, v]) => [`values.${k}`, v]));
@@ -605,37 +648,106 @@ exports.importCompanyHistory = async (req, res) => {
   }
 };
 
-// PUT /kpi/company/monthly { year, month, values: { sales, salary, … } } —
-// the month's business figures typed on the page; every metric is written
-// (blank clears it).
+// Writes the given figures of one month (blank → null), leaving the rest as
+// they are, and records the change. → the saved doc.
+const writeCompanyMonth = async (req, year, month, values) => {
+  const before = await CompanyMonthly.findOne({ year, month }).lean();
+  const set = Object.fromEntries(Object.entries(values).map(([k, v]) => [`values.${k}`, v]));
+  const doc = await CompanyMonthly.findOneAndUpdate(
+    { year, month },
+    { $set: { ...set, updatedByName: nameOf(req), source: "entry" } },
+    { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
+  );
+  await recordAudit({
+    req,
+    entityType: "companyMonthly",
+    entity: doc?._id,
+    label: `${MONTH_LABELS[month]} ${year}`,
+    action: "update",
+    before: before?.values || {},
+    after: plain(doc)?.values || {},
+    fields: COMPANY_FIGURE_FIELDS,
+  });
+  return doc;
+};
+
+// PUT /kpi/company/monthly { year, month, values: { sales, salary, … } } — one
+// month's figures (money in rupees) from the app before 1.0.13's Monthly
+// Figures form: the figures sent are written (blank clears one), the rest stay.
 exports.saveCompanyMonthly = async (req, res) => {
   try {
     const year = parseYear(req.body?.year);
     if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
     const month = parseMonth(req.body?.month);
     if (!month) return res.status(400).json({ isOk: false, message: "Invalid month" });
-    const raw = req.body?.values || {};
-    const picked = pickMetricValues(Object.fromEntries(METRIC_KEYS.map((k) => [k, raw[k] ?? ""])));
+    const picked = pickMetricValues(req.body?.values || {}, [...METRICS, ...LEGACY_METRICS], await loadFigureUnits());
     if (picked.error) return res.status(400).json({ isOk: false, message: picked.error });
-    const before = await CompanyMonthly.findOne({ year, month }).lean();
-    const doc = await CompanyMonthly.findOneAndUpdate(
-      { year, month },
-      { $set: { values: picked.values, updatedByName: nameOf(req), source: "entry" } },
-      { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true },
-    );
-    await recordAudit({
-      req,
-      entityType: "companyMonthly",
-      entity: doc?._id,
-      label: `${MONTH_LABELS[month]} ${year}`,
-      action: "update",
-      before: before?.values || {},
-      after: plain(doc)?.values || {},
-      fields: Object.fromEntries(METRICS.map((m) => [m.key, m.unit === "%" ? `${m.label} (%)` : m.label])),
-    });
+    if (!Object.keys(picked.values).length) return res.status(400).json({ isOk: false, message: "No figure to save" });
+    const doc = await writeCompanyMonth(req, year, month, picked.values);
     res.status(200).json({ isOk: true, data: doc, message: "Monthly figures saved" });
   } catch (error) {
     console.error("Error saving company monthly figures:", error);
+    sendError(res, error);
+  }
+};
+
+// PUT /kpi/company/monthly/bulk { year, months: [{ month, values: { rmValue, sales, … } }] }
+// — the sheet's Save: the changed cells of any months (money in rupees; blank
+// clears a figure; figures not sent stay). Everything is checked before
+// anything is written.
+exports.saveCompanyFigures = async (req, res) => {
+  try {
+    const year = parseYear(req.body?.year);
+    if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
+    const list = Array.isArray(req.body?.months) ? req.body.months : [];
+    if (!list.length) return res.status(400).json({ isOk: false, message: "No figure to save" });
+    const byMonth = new Map();
+    const units = await loadFigureUnits();
+    for (const row of list) {
+      const month = parseMonth(row?.month);
+      if (!month) return res.status(400).json({ isOk: false, message: `Month "${row?.month}" is not valid` });
+      const picked = pickMetricValues(row?.values || {}, METRICS, units);
+      if (picked.error) return res.status(400).json({ isOk: false, message: `${MONTH_LABELS[month]} ${year}: ${picked.error}` });
+      byMonth.set(month, { ...(byMonth.get(month) || {}), ...picked.values });
+    }
+    const months = [...byMonth.entries()].filter(([, v]) => Object.keys(v).length).sort((a, b) => a[0] - b[0]);
+    if (!months.length) return res.status(400).json({ isOk: false, message: "No figure to save" });
+    for (const [month, values] of months) await writeCompanyMonth(req, year, month, values);
+    const cells = months.reduce((a, [, v]) => a + Object.keys(v).length, 0);
+    res.status(200).json({ isOk: true, data: { months: months.length, cells }, message: `${cells} figure${cells === 1 ? "" : "s"} saved` });
+  } catch (error) {
+    console.error("Error saving company figures:", error);
+    sendError(res, error);
+  }
+};
+
+// PUT /kpi/company/figures/:key { unit } — a figure's pencil: its MOU, one of
+// the KPI sheet's list (%, Nos., Ratio, Rs, Days, Yes/No) or a typed one (up to
+// 20 characters). Changes the row's label and how its boxes are typed; the
+// figures stay as typed. Refused while a saved month breaks the new MOU's rule
+// (a % over 100, a decimal in Nos., …) — that figure is named. The sheet's own
+// MOU back again = no row kept.
+exports.saveCompanyFigureUnit = async (req, res) => {
+  try {
+    const f = FIGURE_BY_KEY.get(String(req.params.key || ""));
+    if (!f) return res.status(404).json({ isOk: false, message: "No such figure on the Company Level Objective sheet" });
+    const unit = cleanUnit(req.body?.unit);
+    if (!unit) return res.status(400).json({ isOk: false, message: `Pick the MOU — %, Nos., Ratio, Rs, Days, Yes/No — or type one (up to ${CUSTOM_UNIT_MAX} characters)` });
+    if (!f.derived) {
+      const docs = await CompanyMonthly.find({ [`values.${f.key}`]: { $ne: null } }).select(`year month values.${f.key}`).sort({ year: 1, month: 1 }).lean();
+      for (const d of docs) {
+        const typed = typedOf(f, d.values?.[f.key]);
+        const problem = typed === null ? null : mouProblem(typed, unit);
+        if (problem) return res.status(400).json({ isOk: false, message: `Can't change the MOU to ${unit}: ${f.name} of ${MONTH_LABELS[d.month]} ${d.year} is ${typed}, and in ${unit} it ${problem}. Change or clear that figure first.` });
+      }
+    }
+    const before = (await CompanyFigureUnit.findOne({ key: f.key }).lean())?.unit || f.mou;
+    if (unit === f.mou) await CompanyFigureUnit.deleteOne({ key: f.key });
+    else await CompanyFigureUnit.findOneAndUpdate({ key: f.key }, { unit, updatedByName: nameOf(req) }, { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true });
+    if (before !== unit) await recordAudit({ req, entityType: "companyObjective", label: `${f.name} — MOU`, action: "update", before: { unit: before }, after: { unit }, fields: { unit: "MOU" } });
+    res.status(200).json({ isOk: true, data: { key: f.key, unit }, message: `${f.name}: MOU is ${unit}` });
+  } catch (error) {
+    console.error("Error saving a company figure's MOU:", error);
     sendError(res, error);
   }
 };
@@ -649,14 +761,18 @@ exports.companySummary = async (req, res) => {
   try {
     const year = parseYear(req.query.year);
     if (!year) return res.status(400).json({ isOk: false, message: "Invalid year" });
-    const [objectives, entriesAll, history, kpis, byProcess, monthlyDocs] = await Promise.all([
+    const [objectives, entriesAll, history, kpis, byProcess, monthlyDocs, figureYears, units] = await Promise.all([
       CompanyObjective.find({ year, isActive: { $ne: false } }).sort({ createdAt: 1 }).lean(),
       okQtyAllByYearMonth(),
       CompanyHistory.find().select("year month okQty").lean(),
       KpiObjective.find({ year, isActive: { $ne: false } }).select("kpi objective processes target targetPeriod source unit direction rollup monthly uploadedMonths").lean(),
       okQtyByProcessMonth(year),
-      // This year's business figures and last year's, for the comparisons.
-      CompanyMonthly.find({ year: { $in: [year, year - 1] } }).lean(),
+      // The business figures: every month (a dozen a year) — this year's and
+      // last year's for the sheet and the comparisons, all of them for the Yearly.
+      CompanyMonthly.find().lean(),
+      // Every year with typed figures, so the page's Date reaches old ones.
+      CompanyMonthly.distinct("year"),
+      loadFigureUnits(),
     ]);
     // Entries first; an uploaded month only counts where the entries have nothing.
     const have = new Set(entriesAll.filter((r) => r.okQty > 0).map((r) => `${r.year}-${r.month}`));
@@ -694,6 +810,12 @@ exports.companySummary = async (req, res) => {
         // The business figures: { sales: { months[12], year, prevYear }, … }.
         metrics: summarizeMetrics(monthlyDocs, year),
         monthsWithFigures: monthsWithFigures(monthlyDocs, year),
+        figureYears: (figureYears || []).filter(Number.isFinite).sort((a, b) => a - b),
+        // Each figure's MOU ({ key: unit }) — the sheet's own unless changed with the pencil.
+        figureUnits: units,
+        // The sheet's Yearly tab: a row per April–March year ("Avg 22-23"), each figure its months' average —
+        // every year from Avg 22-23 to this one, empty ones too, so the table is there before anything is saved.
+        yearly: yearlyAverages(monthlyDocs, { from: YEARLY_FROM, to: currentFinancialYear() }),
         monthly: monthlyDocs.filter((d) => d.year === year).map((d) => ({ month: d.month, values: d.values || {}, source: d.source, updatedByName: d.updatedByName })).sort((a, b) => a.month - b.month),
       },
     });

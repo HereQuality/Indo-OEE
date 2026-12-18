@@ -93,8 +93,10 @@ class Endpoints {
   static String kpiDepartmentAccess(String id) => '$v1/kpi/departments/$id/access';
   static String kpiDepartmentHide(String id) => '$v1/kpi/departments/$id/hide';
   static const kpiCompany = '$v1/kpi/company';
-  static String kpiCompanyById(String id) => '$v1/kpi/company/$id';
-  static const kpiCompanyMonthly = '$v1/kpi/company/monthly';
+  /// The Company Level Objective sheet's typed boxes, many months at once.
+  static const kpiCompanyMonthlyBulk = '$v1/kpi/company/monthly/bulk';
+  /// PUT { unit } — a Company Level Objective figure's MOU (the row's pencil).
+  static String kpiCompanyFigure(String key) => '$v1/kpi/company/figures/$key';
 
   // Items
   static const items = '$v1/items';

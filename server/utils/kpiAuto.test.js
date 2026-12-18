@@ -19,7 +19,10 @@ test("the company sheet's objectives that name a Company Level Objective figure,
   assert.equal(match("", "Sales", "Rs").key, "sales");
   assert.equal(match("", "Inventory Turnover ratio", "Ratio").key, "inventoryTurnover");
   assert.equal(match("", "Labour Productivity Ratio", "Ratio").key, "labourProductivity");
-  assert.match(match("Sales Figure", "Total Sales of the Last Month", "Rs").label, /Company Level Objective › Sales/);
+  assert.match(match("Sales Figure", "Total Sales of the Last Month", "Rs").label, /Company Level Objective › Total Sales$/);
+  assert.match(match("", "Inventory Turnover ratio", "Ratio").label, /Sales × 12 ÷ Total Inventory/);
+  // Order Booking left the company sheet (2026-12-17): such an objective stays typed.
+  assert.equal(match("Order Booking", "To increase the Order Booking", "Rs"), null);
 });
 
 test("the same words with another MOU, or another figure, are left to be typed", () => {
@@ -69,6 +72,9 @@ test("Company Level Objective months: the month's figure, labour productivity = 
   assert.equal(sales[1], null); // Feb 2026 not typed (Feb 2025 doesn't count)
   assert.equal(sales[2], 1234567.89);
   assert.deepEqual(cloMonths("labourProductivity", docs, 2026).slice(0, 3), [4, null, null]);
+  // Inventory Turnover = Sales × 12 ÷ (RM + FG + WIP), the company sheet's way.
+  const stock = [{ year: 2026, month: 1, values: { sales: 22193000, rmValue: 20000000, fgValue: 7700000, wipValue: 17500000 } }];
+  assert.equal(cloMonths("inventoryTurnover", stock, 2026)[0], 5.89);
   assert.equal(cloMonths("customerComplaints", docs, 2026)[0], 3);
 });
 

@@ -258,7 +258,7 @@ class KpiSheetCard extends StatelessWidget {
       decoration: BoxDecoration(color: tint, border: Border(right: border, bottom: border)),
       foregroundDecoration: problem == null ? null : BoxDecoration(border: Border.all(color: AppColors.critical, width: 2)),
       child: unit == 'Yes/No'
-          ? _YesNoCell(text: text, onChanged: (v) => onCell(o, month, v))
+          ? KpiYesNoCell(text: text, onChanged: (v) => onCell(o, month, v))
           : CellField(
               fieldKey: key,
               text: text,
@@ -371,8 +371,10 @@ class _CellFieldState extends State<CellField> {
       );
 }
 
-class _YesNoCell extends StatelessWidget {
-  const _YesNoCell({required this.text, required this.onChanged});
+/// A Yes/No month box: a dropdown of — / Yes / No (1 / 0). Also the Company Level
+/// Objective sheet's, for a figure whose MOU is Yes/No.
+class KpiYesNoCell extends StatelessWidget {
+  const KpiYesNoCell({super.key, required this.text, required this.onChanged});
   final String text;
   final ValueChanged<String> onChanged;
   @override

@@ -108,9 +108,9 @@ export const ENDPOINTS = {
         DEPARTMENT_ACCESS: (id) => `${V1}/kpi/departments/${id}/access`,
         DEPARTMENT_HIDE: (id) => `${V1}/kpi/departments/${id}/hide`,
         COMPANY_IMPORT: `${V1}/kpi/company/import`,
-        COMPANY_MONTHLY: `${V1}/kpi/company/monthly`,
+        COMPANY_MONTHLY_BULK: `${V1}/kpi/company/monthly/bulk`,
+        COMPANY_FIGURE: (key) => `${V1}/kpi/company/figures/${key}`,
         COMPANY: `${V1}/kpi/company`,
-        COMPANY_ONE: (id) => `${V1}/kpi/company/${id}`,
     },
 
     // Item master endpoints (Production > Items)

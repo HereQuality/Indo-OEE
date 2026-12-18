@@ -8,13 +8,12 @@
  * every month nobody typed. A typed month keeps the typed figure (type over
  * the box to correct it; clear it to go back to the software's).
  *
- *   Company Level Objective › Monthly figures (models/CompanyMonthly.js)
+ *   Company Level Objective › the sheet (models/CompanyMonthly.js)
  *     Sales Figure / Total Sales        Rs     sales
  *     Salary Expense / Total Salary     Rs     salary
  *     Electricity Expense / Bill        Rs     electricityBill
- *     Order Booking                     Rs     orderBooking
  *     FG / RM / WIP value               Rs     fgValue / rmValue / wipValue
- *     Inventory Turnover                Ratio  inventoryTurnover
+ *     Inventory Turnover                Ratio  sales × 12 ÷ (RM + FG + WIP)
  *     Labour Productivity               Ratio  sales ÷ salary
  *     On Time Delivery (OTD)            %      onTimeDelivery
  *     Customer Complaint(s)             Nos.   customerComplaints
@@ -29,7 +28,7 @@
  * Rework, CLIT, PM, 5S, skill / audit scores etc. are kept nowhere in the
  * software, so those stay typed.
  */
-const { METRIC_BY_KEY, labourProductivity } = require("./companyMetrics");
+const { METRIC_BY_KEY, FIGURE_BY_KEY, figureOf } = require("./companyMetrics");
 const { monthsFor, MONTHS } = require("./kpiOkQty");
 
 // Lower case, words only ("On-Time Delivery (OTD)" → "on time delivery otd").
@@ -43,7 +42,6 @@ const CLO_RULES = [
   ["sales", "Rs", (t, o) => /\b(total sales|sales figures?)\b/.test(t) || isExactly(o, "sales")],
   ["salary", "Rs", (t) => /\b(salary (expense|expenses|cost)|total salary)\b/.test(t)],
   ["electricityBill", "Rs", (t) => /\belectricity (expense|expenses|bill|bills|cost)\b/.test(t)],
-  ["orderBooking", "Rs", (t) => /\border booking\b/.test(t)],
   ["fgValue", "Rs", (t) => /\b(fg|finished goods?) (value|stock value|inventory value)\b/.test(t)],
   ["rmValue", "Rs", (t) => /\b(rm|raw materials?) (value|stock value|inventory value)\b/.test(t)],
   ["wipValue", "Rs", (t) => /\b(wip|semi finished) (value|stock value|inventory value)\b/.test(t)],
@@ -81,7 +79,7 @@ const matchAuto = (o, processes) => {
   const t = textOf(o);
   for (const [key, unit, test] of CLO_RULES) {
     if (o.unit !== unit || !test(t, o)) continue;
-    const label = key === "labourProductivity" ? "Labour Productivity (Sales ÷ Salary)" : METRIC_BY_KEY.get(key)?.label || key;
+    const label = key === "labourProductivity" ? "Labour Productivity (Sales ÷ Salary)" : key === "inventoryTurnover" ? "Inventory Turnover (Sales × 12 ÷ Total Inventory)" : METRIC_BY_KEY.get(key)?.name || key;
     return { kind: "clo", key, label: `Company Level Objective › ${label}` };
   }
   if (o.unit !== "%") return null;
@@ -95,14 +93,12 @@ const matchAuto = (o, processes) => {
   return null;
 };
 
-// The Company Level Objective figure for each month: [Jan…Dec] (null = not typed there).
+// The Company Level Objective figure for each month: [Jan…Dec] (null = not
+// typed there). Labour Productivity and Inventory Turnover are worked out from
+// the typed figures, the sheet's way (utils/companyMetrics.js derivedFor).
 const cloMonths = (key, docs, year) => {
   const row = (m) => (docs || []).find((d) => d.year === year && d.month === m)?.values || {};
-  const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-  return Array.from({ length: MONTHS }, (_, i) => {
-    const v = row(i + 1);
-    return round2(key === "labourProductivity" ? labourProductivity(num(v.sales), num(v.salary) ?? 0) : num(v[key]));
-  });
+  return Array.from({ length: MONTHS }, (_, i) => round2(figureOf(key, row(i + 1))));
 };
 
 // Rejection % / Quality % of the processes, each month (null = nothing produced).
@@ -147,15 +143,21 @@ const attachAuto = async (objectives, { year, byProcess }) => {
   const matches = list.map((o) => matchAuto(o, processes));
   if (!matches.some(Boolean)) return list;
   const CompanyMonthly = require("../models/CompanyMonthly");
+  const CompanyFigureUnit = require("../models/CompanyFigureUnit");
   const oeeIds = [...new Set(matches.filter((m) => m?.kind === "oee").flatMap((m) => m.processIds))];
   const { loadRangeRows, figuresOf } = require("./dashboardSummary");
-  const [docs, rows] = await Promise.all([
-    matches.some((m) => m?.kind === "clo") ? CompanyMonthly.find({ year }).lean() : [],
+  const anyClo = matches.some((m) => m?.kind === "clo");
+  const [docs, rows, changed] = await Promise.all([
+    anyClo ? CompanyMonthly.find({ year }).lean() : [],
     oeeIds.length ? loadRangeRows(`${year}-01-01`, `${year}-12-31`, { processIds: new Set(oeeIds) }) : [],
+    // A figure whose MOU was changed with its pencil no longer holds rupees /
+    // its sheet unit for sure, so it fills nothing.
+    anyClo ? CompanyFigureUnit.find().select("key unit").lean() : [],
   ]);
+  const unitsChanged = new Set((changed || []).filter((c) => c.unit !== FIGURE_BY_KEY.get(c.key)?.mou).map((c) => c.key));
   return list.map((o, i) => {
     const m = matches[i];
-    if (!m) return o;
+    if (!m || (m.kind === "clo" && unitsChanged.has(m.key))) return o;
     const months = m.kind === "clo" ? cloMonths(m.key, docs, year) : m.kind === "oee" ? oeeMonths(m.processIds, rows, figuresOf) : piecesMonths(m.kind, m.processIds, byProcess || new Map());
     return { ...o, auto: { kind: m.kind, key: m.key, label: m.label, months } };
   });

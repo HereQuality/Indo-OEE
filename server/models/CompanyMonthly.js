@@ -1,16 +1,17 @@
 const mongoose = require("mongoose");
-const { METRIC_KEYS } = require("../utils/companyMetrics");
+const { STORED_KEYS } = require("../utils/companyMetrics");
 
 /**
  * models/CompanyMonthly.js
  * ──────────────────────────
- * The company's business figures for one month (Company Level Objective ›
- * Monthly Figures / Upload Excel): sales, salary, electricity bill, order
- * booking, FG / RM / WIP, inventory turnover, on-time delivery, customer
- * complaints — the keys in utils/companyMetrics.js. A metric left blank stays
- * null and is simply not counted.
+ * The company's typed figures for one month (Company Level Objective › the
+ * sheet / Upload Excel): RM, FG, WIP, sales, salary, electricity bill (all in
+ * rupees), on-time delivery %, customer complaints — utils/companyMetrics.js
+ * METRICS — plus the earlier board's Target Sales / Order Booking / typed
+ * Inventory Turnover, kept as they were. A figure left blank stays null and is
+ * simply not counted.
  */
-const values = Object.fromEntries(METRIC_KEYS.map((k) => [k, { type: Number, min: [0, "Figures cannot be negative"], default: null }]));
+const values = Object.fromEntries(STORED_KEYS.map((k) => [k, { type: Number, min: [0, "Figures cannot be negative"], default: null }]));
 
 const CompanyMonthlySchema = new mongoose.Schema(
   {

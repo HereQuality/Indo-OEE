@@ -7,8 +7,10 @@ import * as XLSX from "xlsx";
  * Upload an old Excel sheet: download the template, pick the filled file, see
  * what will load (and what can't, row by row), then import.
  *
- *   columns  – [{ key, label, required?, hint? }] in template order; the
- *              upload is read by header name (case / spacing don't matter).
+ *   columns  – [{ key, label, required?, hint?, number? }] in template order;
+ *              the upload is read by header name (case / spacing don't matter).
+ *              A `number` column takes the cell's full value, not the text
+ *              Excel shows (18.74, not "18.7"; a "90.0%" cell gives 90).
  *   sample   – one example row for the template, keyed like `columns`.
  *   onImport – (rows) → { imported, errors: [{ row, message }] }
  */
@@ -42,6 +44,7 @@ const ExcelImportModal = ({ isOpen, toggle, title, columns, sample, templateName
       const wb = XLSX.read(buf, { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+      const exact = columns.some((c) => c.number) ? XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true }) : null;
       const header = (raw[0] || []).map(norm);
       const index = Object.fromEntries(columns.map((c) => [c.key, header.indexOf(norm(c.label))]));
       const missing = columns.filter((c) => c.required && index[c.key] < 0).map((c) => c.label);
@@ -51,7 +54,12 @@ const ExcelImportModal = ({ isOpen, toggle, title, columns, sample, templateName
       raw.slice(1).forEach((r, i) => {
         if (!r.some((v) => String(v).trim() !== "")) return; // blank line
         const row = { row: i + 2 };
-        columns.forEach((c) => { row[c.key] = index[c.key] >= 0 ? String(r[index[c.key]] ?? "").trim() : ""; });
+        columns.forEach((c) => {
+          const j = index[c.key];
+          const text = j >= 0 ? String(r[j] ?? "").trim() : "";
+          const v = j >= 0 ? exact?.[i + 1]?.[j] : undefined;
+          row[c.key] = !c.number ? text : typeof v === "number" ? String(/%$/.test(text) ? Math.round(v * 100 * 1e6) / 1e6 : v) : text.replace(/%$/, "").trim();
+        });
         const gap = columns.filter((c) => c.required && row[c.key] === "").map((c) => c.label);
         if (gap.length) bad.push(`Row ${row.row}: ${gap.join(", ")} blank`);
         else out.push(row);

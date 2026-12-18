@@ -15,6 +15,8 @@ const {
   importCompanyHistory,
   saveCompanyMonthly,
   companySummary,
+  saveCompanyFigures,
+  saveCompanyFigureUnit,
   createCompanyObjective,
   updateCompanyObjective,
   deleteCompanyObjective,
@@ -56,6 +58,8 @@ router.get("/company", requireMenuPermission(COMPANY_URL, "read"), companySummar
 router.post("/company", requireMenuPermission(COMPANY_URL, "write"), createCompanyObjective);
 router.post("/company/import", requireMenuPermission(COMPANY_URL, "write"), importCompanyHistory);
 router.put("/company/monthly", requireMenuPermission(COMPANY_URL, "write"), saveCompanyMonthly);
+router.put("/company/monthly/bulk", requireMenuPermission(COMPANY_URL, "write"), saveCompanyFigures);
+router.put("/company/figures/:key", requireMenuPermission(COMPANY_URL, "write"), saveCompanyFigureUnit);
 router.put("/company/:id", requireMenuPermission(COMPANY_URL, "write"), updateCompanyObjective);
 router.delete("/company/:id", requireMenuPermission(COMPANY_URL, "write"), deleteCompanyObjective);
 
