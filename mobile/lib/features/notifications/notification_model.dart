@@ -89,12 +89,15 @@ class AppNotification {
           ),
     ];
     final slot = d['slot'];
+    final t = d['times'];
     return ReviewDetails(
       machineName: str(d['machineName']),
       slot: slot is num ? slot.toInt() : int.tryParse(str(slot)),
       operator: str(d['operator']),
       part: str(d['part']),
       flagged: flagged,
+      // Notifications sent before the times were added have none.
+      times: t is Map ? ReviewTimes(title: str(t['title']), on: str(t['on']), off: str(t['off'])) : null,
     );
   }
 
@@ -150,12 +153,13 @@ class FlaggedFigure {
 
 /// What an "OEE review needed" notification says about its entry.
 class ReviewDetails {
-  const ReviewDetails({required this.machineName, this.slot, required this.operator, required this.part, required this.flagged});
+  const ReviewDetails({required this.machineName, this.slot, required this.operator, required this.part, required this.flagged, this.times});
   final String machineName;
   final int? slot;
   final String operator;
   final String part;
   final List<FlaggedFigure> flagged;
+  final ReviewTimes? times;
 
   /// "14B · Entry 2 · Operator: firoz · Part: …" — the parts that are known.
   String get who => [
@@ -163,4 +167,42 @@ class ReviewDetails {
         if (operator.isNotEmpty) 'Operator: $operator',
         if (part.isNotEmpty) 'Part: $part',
       ].join(' · ');
+}
+
+/// The flagged entry's Machine ON / OFF (Start / End) times, under the sheet's
+/// own name for them (server entryAudit.js entryTimes) — so a low
+/// Availability can be read against how long it ran. The web's reviewNotice.js
+/// timesText.
+class ReviewTimes {
+  const ReviewTimes({required this.title, required this.on, required this.off});
+  final String title;
+  final String on;
+  final String off;
+
+  static int? _minutes(String hhmm) {
+    final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(hhmm);
+    return m == null ? null : int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+  }
+
+  /// "1 h", "8 h 30 m", "45 m" between ON and OFF (past midnight runs on into
+  /// the next day); '' when either is missing or they're the same.
+  String get run {
+    final a = _minutes(on);
+    final b = _minutes(off);
+    if (a == null || b == null) return '';
+    final mins = (b - a + 1440) % 1440;
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    return mins == 0 ? '' : h > 0 && m > 0 ? '$h h $m m' : h > 0 ? '$h h' : '$m m';
+  }
+
+  /// "08:00 → 09:00 · 1 h" — '—' for a time not typed; '' when neither was.
+  String get text {
+    if (on.isEmpty && off.isEmpty) return '';
+    final r = run;
+    return '${on.isEmpty ? '—' : on} → ${off.isEmpty ? '—' : off}${r.isEmpty ? '' : ' · $r'}';
+  }
+
+  /// "Machine ON / OFF Time: 08:00 → 09:00 · 1 h", or '' when neither was typed.
+  String get line => text.isEmpty ? '' : '${title.isEmpty ? 'Machine ON / OFF Time' : title}: $text';
 }

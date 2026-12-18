@@ -1,12 +1,12 @@
 import React from "react";
-import { FLAG_WORDS } from "../../utils/reviewNotice";
+import { FLAG_WORDS, timesText } from "../../utils/reviewNotice";
 
 /**
  * Components/Common/NotificationDetails.jsx
  * ──────────────────────────────────────────
  * The detail card under an "OEE review needed" notification, in the bell
  * and on the Notifications page: which machine / worker and entry, who ran
- * it, which part, and each flagged figure — red when above 100%, amber when
+ * it, which part, its Machine ON / OFF (Start / End) times, and each flagged figure — red when above 100%, amber when
  * 50% or under. The server puts these in referenceId.details
  * (utils/entryAudit.js reviewDetails). Nothing for other notifications.
  */
@@ -19,9 +19,12 @@ const NotificationDetails = ({ item, mutedColor }) => {
     d.part ? `Part: ${d.part}` : "",
   ].filter(Boolean);
   const flagged = Array.isArray(d.flagged) ? d.flagged : [];
+  // Notifications sent before the times were added have none — nothing shows.
+  const times = d.times ? timesText(d.times) : "";
   return (
     <div className="mt-1 text-break" style={{ fontSize: "0.75rem", lineHeight: 1.35 }} data-testid="notification-details">
       {who.length > 0 && <div style={mutedColor ? { color: mutedColor } : undefined}>{who.join(" · ")}</div>}
+      {times && <div style={mutedColor ? { color: mutedColor } : undefined} data-testid="notification-times">{d.times.title || "Machine ON / OFF Time"}: {times}</div>}
       {flagged.length > 0 && (
         <div className="d-flex flex-wrap gap-1 mt-1" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
           {flagged.map((f) => (

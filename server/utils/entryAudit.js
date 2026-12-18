@@ -47,6 +47,26 @@ SHEET_LABELS.finalAssembly = "FINAL ASSEMBLY";
 // MODULAR FRAME ASSEMBLY (sheet key "mfa").
 SHEET_LABELS.mfa = "MODULAR FRAME ASSEMBLY";
 
+// What each sheet calls the two times every entry keeps as machineOnTime /
+// machineOffTime — the machine sheets' ON / OFF, the worker sheets' Start / End.
+const MACHINE_TIMES = "Machine ON / OFF Time";
+const TIME_WORDS = {
+  finalAssembly: "Assembly Start / End Time",
+  mfa: "Assembly Start / End Time",
+  powder: "Inspection Start / End Time",
+  rawCasting: "Inspection Start / End Time",
+  rubber: "Working Start / End Time",
+};
+const HHMM_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+// An entry's ON / OFF (or Start / End) times for the review desk and its
+// notification, under the sheet's own name for them: { title, on, off }
+// — "08:00" as typed, "" when not typed. Shown so a low Availability can be
+// read against how long the machine / worker actually ran.
+const entryTimes = (sheet, entry) => {
+  const time = (v) => (HHMM_TIME.test(String(v || "")) ? String(v) : "");
+  return { title: TIME_WORDS[sheet] || MACHINE_TIMES, on: time(entry?.machineOnTime), off: time(entry?.machineOffTime) };
+};
+
 const STOPPAGE_LABELS = {
   plannedDownMin: "Planned Down Time (min)",
   setupMin: "Setup Time (min)",
@@ -444,12 +464,14 @@ const write = (row, req) => {
 
 // What the notification card shows about a held entry, besides its label:
 // who ran it, which part, and each flagged figure with why it's flagged.
-const reviewDetails = (entry, machineName, over) => ({
+const reviewDetails = (entry, machineName, over, sheet) => ({
   machineName: machineName || "",
   slot: entry?.slot || null,
   operator: String(entry?.operator || ""),
   part: String(entry?.itemName || ""),
   flagged: over.map((f) => ({ metric: f.metric, label: METRIC_LABELS[f.metric] || f.metric, value: f.value, kind: flagKind(f.value) })),
+  // The entry's ON / OFF (Start / End) times, so the card says how long it ran.
+  times: entryTimes(sheet, entry),
 });
 
 const notifyFlagged = async (req, label, over, sheet, entry, date, machineName) => {
@@ -463,7 +485,7 @@ const notifyFlagged = async (req, label, over, sheet, entry, date, machineName) 
       reviewTitle(over),
       `${label}${who ? ` · ${who}` : ""} — ${reasonText(over)}`,
       "oeeReview",
-      { sheet, entry: String(entry._id), date, details: reviewDetails(entry, machineName, over) },
+      { sheet, entry: String(entry._id), date, details: reviewDetails(entry, machineName, over, sheet) },
     );
   } catch (error) {
     console.error("Error notifying admins of an OEE review:", error);
@@ -544,6 +566,8 @@ const logEntryUnlock = async ({ sheet, req, entry, remark = "Unlocked for 24 hou
 
 module.exports = {
   SHEET_LABELS,
+  entryTimes,
+  reviewDetails,
   FIELD_LABELS,
   reviewFor,
   siblingsOf,

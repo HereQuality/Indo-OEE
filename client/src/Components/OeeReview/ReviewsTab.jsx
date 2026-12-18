@@ -10,7 +10,7 @@ import { useCanOpenPage } from "../../utils/notifications";
 import { useReviewAccess } from "../../hooks/useReviewAccess";
 import DecisionModal from "./DecisionModal";
 import { MasterPager } from "../Common/MasterTable";
-import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reasonText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
+import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reasonText, timesText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
 
 /**
  * Components/OeeReview/ReviewsTab.jsx
@@ -184,6 +184,12 @@ const ReviewTable = ({ rows, roleSlug, onDecide, highlightId }) => (
             <td className="text-nowrap">
               <div>{displayDay(row.date)}</div>
               <div className="text-muted">Entry {dash(row.slot)}</div>
+              {/* The entry's Machine ON / OFF (Start / End) times — how long it ran. */}
+              {timesText(row.times) && (
+                <div className="text-muted text-nowrap" title={row.times.title} data-testid="review-times">
+                  {timesText(row.times)}
+                </div>
+              )}
             </td>
             <td>
               <div className="fw-semibold text-nowrap">{dash(row.machineName)}</div>
@@ -261,6 +267,11 @@ const ReviewCards = ({ rows, roleSlug, onDecide, highlightId }) => (
               <span className="text-muted">Part:</span> {dash(row.itemName)}
               {row.drawingNo ? ` · ${row.drawingNo}` : ""}
             </div>
+            {row.times && (
+              <div data-testid="review-times">
+                <span className="text-muted">{row.times.title}:</span> {timesText(row.times) || "—"}
+              </div>
+            )}
           </div>
 
           {/* One figure per line — three side-by-side tiles break words apart

@@ -341,7 +341,8 @@ class _NotificationSkeletonState extends State<NotificationSkeleton> with Single
 }
 
 /// The details under an "OEE review needed" notification: which machine /
-/// worker and entry, who ran it, the part, and each flagged figure — red when
+/// worker and entry, who ran it, the part, its Machine ON / OFF (Start / End)
+/// times, and each flagged figure — red when
 /// above 100%, amber when 50% or under (the web's NotificationDetails.jsx).
 class ReviewDetailsCard extends StatelessWidget {
   const ReviewDetailsCard({super.key, required this.details});
@@ -359,6 +360,12 @@ class ReviewDetailsCard extends StatelessWidget {
           if (details.who.isNotEmpty)
             Text(
               details.who,
+              style: TextStyle(fontSize: 12, height: 1.3, color: s.onSurfaceVariant),
+            ),
+          if ((details.times?.line ?? '').isNotEmpty)
+            Text(
+              details.times!.line,
+              key: const ValueKey('notification/times'),
               style: TextStyle(fontSize: 12, height: 1.3, color: s.onSurfaceVariant),
             ),
           if (details.flagged.isNotEmpty)

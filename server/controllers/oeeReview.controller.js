@@ -23,7 +23,7 @@ const AuditLog = require("../models/AuditLog");
 const { REVIEW_STATUSES } = require("../models/entryCommon");
 const { actorOf } = require("../utils/adminAccess");
 const { reviewScopeOf, canReviewEntry, approverLogFilter } = require("../utils/reviewAccess");
-const { SHEET_LABELS, labelOf, machineNamesOf, keyOf, write, overText, logEntryUnlock, logEntrySave, reviewFor, siblingsOf, reflagSiblings } = require("../utils/entryAudit");
+const { SHEET_LABELS, entryTimes, labelOf, machineNamesOf, keyOf, write, overText, logEntryUnlock, logEntrySave, reviewFor, siblingsOf, reflagSiblings } = require("../utils/entryAudit");
 const { settingForMachine, settingForProcess } = require("../utils/plannedShift");
 const { spanMinutes, ownerFieldOf } = require("../utils/oeeMetrics");
 const { checkNotLocked } = require("./productionSheet.controller");
@@ -101,7 +101,7 @@ exports.listReviews = async (req, res) => {
         (
           await MODELS[sheet]
             .find(query)
-            .select("date machine worker process slot operator itemName drawingNo oee review updatedAt")
+            .select("date machine worker process slot operator itemName drawingNo machineOnTime machineOffTime oee review updatedAt")
             .sort({ "review.flaggedAt": -1 })
             .limit(MAX_ROWS)
             .lean()
@@ -135,6 +135,8 @@ exports.listReviews = async (req, res) => {
         operator: r.operator || "",
         itemName: r.itemName || "",
         drawingNo: r.drawingNo || "",
+        // ON / OFF (Start / End) times in the sheet's words — the Approve / Reject box shows them.
+        times: entryTimes(r.sheet, r),
         oee: r.oee || {},
         review: r.review,
       }))

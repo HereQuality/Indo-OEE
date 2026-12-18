@@ -3,14 +3,15 @@ import { AlertTriangle, Check, X } from "lucide-react";
 import { Col, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader, Row, Spinner } from "reactstrap";
 import { decideReview } from "../../api/oeeReview.api";
 import { useAlert } from "../../context/AlertContext";
-import { METRIC_KEYS, METRIC_LABELS, MetricValue, entryTitle, reasonText, oeeKeysOf } from "./reviewShared";
+import { METRIC_KEYS, METRIC_LABELS, MetricValue, entryTitle, reasonText, oeeKeysOf, timesText } from "./reviewShared";
 
 /**
  * Components/OeeReview/DecisionModal.jsx
  * ────────────────────────────────────────
  * Approve or reject one flagged entry: its details and the figures over
  * 100%, a remark (required to reject, optional to approve, 500 characters at
- * most), Confirm / Cancel. The decision is sent with the flag the reviewer
+ * most), Confirm / Cancel. The entry's Machine ON / OFF (Start / End) times
+ * sit with its figures, so a low Availability can be read against how long it ran. The decision is sent with the flag the reviewer
  * was looking at (flaggedAt) — if the entry was edited meanwhile the server
  * answers 409, which is shown and the list reloaded rather than deciding on
  * figures nobody reviewed. Every other way the row can have gone stale —
@@ -108,6 +109,15 @@ const DecisionModal = ({ isOpen, row, decision, onClose, onDecided }) => {
                   </div>
                 </Col>
               ))}
+              {row.times && (
+                // Beside the last OEE figure when that row has room, else a row of its own.
+                <Col xs={12} sm={oeeKeysOf(row.oee).length % 2 ? 6 : 12}>
+                  <div className="border rounded-3 px-3 py-2 h-100 d-flex d-sm-block align-items-center justify-content-between gap-2 bg-body-tertiary" data-testid="decision-times">
+                    <div className="text-muted small">{row.times.title}</div>
+                    <span className="fw-semibold fs-6 text-nowrap">{timesText(row.times) || "—"}</span>
+                  </div>
+                </Col>
+              )}
             </Row>
 
             <div className="alert alert-warning d-flex align-items-start gap-2 small py-2 px-3 mt-3 mb-3" role="alert">

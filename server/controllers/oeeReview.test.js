@@ -684,3 +684,20 @@ test("worker sheets name their two Productivity figures; BEFORE POWDER COATING h
   const bpc = reviewFor("bpc", null, afternoon, {}, [morning]);
   assert.deepEqual(Object.keys(bpc.oee).filter((k) => /^(productivity|oee)/.test(k)), ["oeeLosses", "oeeLunch"]);
 });
+
+test("the review shows the entry's ON / OFF times, in each sheet's own words", () => {
+  const { entryTimes, reviewDetails } = require("../utils/entryAudit");
+  const on = { machineOnTime: "08:00", machineOffTime: "09:00" };
+  assert.deepEqual(entryTimes("cnc", on), { title: "Machine ON / OFF Time", on: "08:00", off: "09:00" });
+  assert.equal(entryTimes("printing", on).title, "Machine ON / OFF Time");
+  assert.equal(entryTimes("bpc", on).title, "Machine ON / OFF Time");
+  for (const sheet of ["finalAssembly", "mfa"]) assert.equal(entryTimes(sheet, on).title, "Assembly Start / End Time");
+  for (const sheet of ["powder", "rawCasting"]) assert.equal(entryTimes(sheet, on).title, "Inspection Start / End Time");
+  assert.deepEqual(entryTimes("rubber", on), { title: "Working Start / End Time", on: "08:00", off: "09:00" });
+  // Not typed (CONTACT / MODULAR FRAME DRILLING keep them optional) or not a time: blank.
+  assert.deepEqual([entryTimes("contact", {}).on, entryTimes("mfd", { machineOnTime: "8", machineOffTime: null }).off], ["", ""]);
+  // The "OEE review needed" notification carries them too.
+  const d = reviewDetails({ slot: 2, operator: "NITIN", itemName: "Hood", ...on }, "7C", [{ metric: "availability", value: 0.125 }], "cnc");
+  assert.deepEqual(d.times, { title: "Machine ON / OFF Time", on: "08:00", off: "09:00" });
+  assert.equal(d.flagged[0].kind, "low");
+});

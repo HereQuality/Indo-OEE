@@ -26,6 +26,30 @@ export const reasonText = (flagged = []) => {
   return [over.length ? `Over 100%: ${list(over)}` : "", low.length ? `50% or under: ${list(low)}` : ""].filter(Boolean).join(" · ");
 };
 
+// An entry's ON / OFF (Start / End) times as the review desk and the "OEE review
+// needed" card show them — `times` is { title, on, off } from the server
+// (entryAudit.js entryTimes): "08:00 → 09:00 · 1 h", "—" for a time not typed,
+// and how long between them (past midnight counts on into the next day).
+// "" when neither was typed.
+const minutesOf = (hhmm) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+export const runTime = (times) => {
+  const on = minutesOf(times?.on);
+  const off = minutesOf(times?.off);
+  if (on === null || off === null) return "";
+  const mins = (off - on + 1440) % 1440;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return mins === 0 ? "" : h && m ? `${h} h ${m} m` : h ? `${h} h` : `${m} m`;
+};
+export const timesText = (times) => {
+  if (!times || (!times.on && !times.off)) return "";
+  const run = runTime(times);
+  return `${times.on || "—"} → ${times.off || "—"}${run ? ` · ${run}` : ""}`;
+};
+
 // The popup after Save for the entries this save sent to OEE Review
 // (`rows`: the saved entries the server answered with, each carrying its
 // review). Returns the [message, options] AlertContext's notice() takes.

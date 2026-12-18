@@ -3,7 +3,9 @@
 // the popup after Save, and the "OEE review needed" notification's details —
 // kept in step with the web (client/src/utils/reviewNotice.test.mjs) and the
 // server (controllers/oeeReview.test.js).
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:indo/features/notifications/notification_widgets.dart';
 import 'package:indo/features/notifications/notification_model.dart';
 import 'package:indo/features/production/process/process_registry.dart';
 import 'package:indo/features/production/shared/limit_notice.dart';
@@ -115,6 +117,62 @@ void main() {
       expect(d.flagged.map((f) => '${f.label} ${f.percent} · ${f.why}'), ['Availability 34.8% · 50% or under', 'Performance 112.5% · above 100%']);
       expect(AppNotification.fromJson({'_id': 'a', 'type': 'ticket_resolved', 'referenceId': 't1'}).reviewDetails, isNull);
       expect(AppNotification.fromJson({'_id': 'b', 'type': 'oeeReview', 'referenceId': {'sheet': 'cnc', 'entry': 'x'}}).reviewDetails, isNull);
+      // Sent before the ON / OFF times were added: none, and no line for them.
+      expect(d.times, isNull);
+    });
+
+    Map<String, dynamic> withTimes(Map<String, dynamic>? times) => {
+          '_id': 'n2',
+          'type': 'oeeReview',
+          'referenceId': {
+            'sheet': 'cnc',
+            'entry': 'e2',
+            'details': {
+              'machineName': '7C',
+              'slot': 2,
+              'operator': 'NITIN',
+              'part': '03 Pin Hood Side Entry',
+              'flagged': [
+                {'metric': 'availability', 'label': 'Availability', 'value': 0.125, 'kind': 'low'},
+              ],
+              'times': ?times,
+            },
+          },
+        };
+
+    test("the card carries the entry's ON / OFF times in its sheet's words, with how long between them", () {
+      ReviewTimes t(String on, String off, [String title = 'Machine ON / OFF Time']) =>
+          AppNotification.fromJson(withTimes({'title': title, 'on': on, 'off': off})).reviewDetails!.times!;
+      expect(t('08:00', '09:00').line, 'Machine ON / OFF Time: 08:00 → 09:00 · 1 h');
+      expect(t('08:00', '16:30').text, '08:00 → 16:30 · 8 h 30 m');
+      expect(t('08:15', '09:00').text, '08:15 → 09:00 · 45 m');
+      expect(t('20:00', '04:00').run, '8 h');
+      expect(t('08:00', '').text, '08:00 → —');
+      expect(t('', '').line, '');
+      expect(t('08:00', '08:00').run, '');
+      expect(t('09:00', '17:00', 'Working Start / End Time').line, 'Working Start / End Time: 09:00 → 17:00 · 8 h');
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets("the card shows the times under who ran it${dark ? ' (dark)' : ''}", (tester) async {
+        final d = AppNotification.fromJson(withTimes({'title': 'Machine ON / OFF Time', 'on': '08:00', 'off': '09:00'})).reviewDetails!;
+        await tester.binding.setSurfaceSize(const Size(360, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(MaterialApp(
+          theme: ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
+          home: Scaffold(body: ReviewDetailsCard(details: d)),
+        ));
+        expect(find.text('7C · Entry 2 · Operator: NITIN · Part: 03 Pin Hood Side Entry'), findsOneWidget);
+        expect(find.text('Machine ON / OFF Time: 08:00 → 09:00 · 1 h'), findsOneWidget);
+        expect(tester.getTopLeft(find.byKey(const ValueKey('notification/times'))).dy,
+            greaterThan(tester.getTopLeft(find.textContaining('Operator: NITIN')).dy));
+        expect(tester.takeException(), isNull);
+      });
+    }
+    testWidgets('an older notification without times shows no times line', (tester) async {
+      final d = AppNotification.fromJson(withTimes(null)).reviewDetails!;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReviewDetailsCard(details: d))));
+      expect(find.byKey(const ValueKey('notification/times')), findsNothing);
     });
   });
 }

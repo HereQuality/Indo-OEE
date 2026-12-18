@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { metricsAtOrUnder50, metricsOver100 } from "./productionSheet.js";
-import { flagKind, reasonText, reviewNotice } from "./reviewNotice.js";
+import { flagKind, reasonText, reviewNotice, runTime, timesText } from "./reviewNotice.js";
 
 /**
  * The "50% or under" half of the Admin-review rule (the over-100% half is in
@@ -60,4 +60,18 @@ test("the Save popup lists each flagged figure with why, per entry when more tha
     two[1].details.map((d) => `${d.label} = ${d.value}`),
     ["Entry 1 · Availability = 34.78% — 50% or under", "Entry 3 · OEE considering losses = 50.00% — 50% or under"],
   );
+});
+
+test("an entry's ON / OFF times read as the review shows them, with how long between them", () => {
+  const t = (on, off) => ({ title: "Machine ON / OFF Time", on, off });
+  assert.equal(timesText(t("08:00", "09:00")), "08:00 → 09:00 · 1 h");
+  assert.equal(timesText(t("08:00", "16:30")), "08:00 → 16:30 · 8 h 30 m");
+  assert.equal(timesText(t("08:15", "09:00")), "08:15 → 09:00 · 45 m");
+  // Past midnight counts on into the next day.
+  assert.equal(runTime(t("20:00", "04:00")), "8 h");
+  // One not typed: a dash, and no length.
+  assert.equal(timesText(t("08:00", "")), "08:00 → —");
+  assert.equal(timesText(t("", "")), "");
+  assert.equal(timesText(null), "");
+  assert.equal(runTime(t("08:00", "08:00")), "");
 });
