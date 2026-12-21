@@ -8,7 +8,10 @@ const {
   getMachineOperatorById,
   listMachineOperators,
   listMachineOperatorsByParams,
+  operatorImportTemplate,
+  importMachineOperators,
 } = require("../controllers/machineOperator.controller");
+const { uploadExcel } = require("../middlewares/excelUpload.middleware");
 
 const router = express.Router();
 
@@ -22,6 +25,9 @@ router.use(authorize("SuperAdmin", "Operator"));
 router.get("/", listMachineOperators);
 router.post("/", requireMenuPermission(MENU_URL, "write"), createMachineOperator);
 router.post("/search", requireMenuPermission(MENU_URL, "read"), listMachineOperatorsByParams);
+// Excel upload, as on Machines: the template to fill, then the filled file (dryRun=true to preview).
+router.get("/import/template", requireMenuPermission(MENU_URL, "write"), operatorImportTemplate);
+router.post("/import", requireMenuPermission(MENU_URL, "write"), uploadExcel, importMachineOperators);
 router.get("/:operatorId", requireMenuPermission(MENU_URL, "read"), getMachineOperatorById);
 router.put("/:operatorId", requireMenuPermission(MENU_URL, "write"), updateMachineOperator);
 router.delete("/:operatorId", requireMenuPermission(MENU_URL, "write"), deleteMachineOperator);

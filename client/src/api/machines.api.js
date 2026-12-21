@@ -3,6 +3,7 @@
  */
 import api from "./index";
 import { ENDPOINTS } from "./endpoints";
+import { saveDownload } from "./saveDownload";
 
 export const createMachine = async (data) => api.post(ENDPOINTS.MACHINES.BASE, data);
 
@@ -21,14 +22,7 @@ export const searchMachines = async (params) => api.post(ENDPOINTS.MACHINES.SEAR
 // the compulsory ones in red. Downloaded through the browser as an .xlsx.
 export const downloadMachineTemplate = async () => {
   const res = await api.get(ENDPOINTS.MACHINES.IMPORT_TEMPLATE, { responseType: "blob", timeout: 60000 });
-  const url = URL.createObjectURL(res.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "Machines-template.xlsx";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveDownload(res.data, "Machines-template.xlsx");
   return res;
 };
 

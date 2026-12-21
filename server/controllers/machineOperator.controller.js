@@ -215,3 +215,134 @@ exports.listMachineOperatorsByParams = async (req, res) => {
     sendError(res, error);
   }
 };
+
+// ── Excel upload (same steps as Machines') ────────────────────────────────
+
+const { buildTemplate, readUpload, parseActive, NAME_MAX } = require("../utils/operatorImport");
+
+const nameKey = (s) => String(s || "").trim().toLowerCase();
+
+// The template: the active processes for the drop-downs, and who is already
+// in the software (name, processes, active) for the Existing operators sheet.
+exports.operatorImportTemplate = async (req, res) => {
+  try {
+    const allowed = await visibleProcesses(req);
+    const processes = await Process.find({}).select("processName isActive").sort({ processName: 1 }).lean();
+    const operators = await MachineOperator.find({}).collation({ locale: "en", strength: 2 }).sort({ name: 1 }).populate("processes", "processName").lean();
+    const buffer = await buildTemplate({
+      processNames: processes.filter((p) => p.isActive !== false && (!allowed || allowed.has(String(p._id)))).map((p) => p.processName),
+      operators: operators.filter((o) => inScope(o, allowed) || !(o.processes || []).length).map((o) => ({ name: o.name, processes: (o.processes || []).map((p) => p?.processName).filter(Boolean), isActive: o.isActive })),
+    });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="Operators-template.xlsx"');
+    res.send(buffer);
+  } catch (error) {
+    console.error("Error building the operator template:", error);
+    res.status(500).json({ isOk: false, message: error.message });
+  }
+};
+
+/**
+ * Each uploaded row checked against the Add Operator form's own rules and the
+ * database: Operator Name compulsory, at most 100 characters; at least one
+ * Process, each an active process (any case; repeats ignored); Is Active Yes /
+ * No. The same name may be a different person in another process, so a row is
+ * only a repeat when that name is already in one of its processes, in the
+ * software or higher up the file. Returns { ready: [...], errors: [{ row, message }] }.
+ */
+const checkOperatorRows = async (req, rows) => {
+  const allowed = await visibleProcesses(req);
+  const processes = await Process.find({}).select("processName isActive").lean();
+  const processByName = new Map(processes.map((p) => [nameKey(p.processName), p]));
+  const processName = new Map(processes.map((p) => [String(p._id), p.processName]));
+  const existing = await MachineOperator.find({}).select("name processes isActive").lean();
+  // name → [{ ids: Set, isActive, row? }] for the software, then the file.
+  const byName = new Map();
+  const remember = (name, entry) => byName.set(nameKey(name), [...(byName.get(nameKey(name)) || []), entry]);
+  existing.forEach((o) => remember(o.name, { ids: new Set((o.processes || []).map(String)), isActive: o.isActive !== false }));
+
+  const ready = [];
+  const errors = [];
+  for (const r of rows) {
+    const problems = [];
+    const name = r.name;
+    if (!name) problems.push("Operator Name is blank (compulsory)");
+    else if (name.length > NAME_MAX) problems.push(`Operator Name must be ${NAME_MAX} characters or fewer`);
+
+    const ids = [];
+    if (!r.processes.length) problems.push("Process is blank (compulsory)");
+    for (const typed of r.processes) {
+      const p = processByName.get(nameKey(typed));
+      if (!p) problems.push(`Process "${typed}" not found`);
+      else if (p.isActive === false) problems.push(`Process "${p.processName}" is not active`);
+      else if (allowed && !allowed.has(String(p._id))) problems.push(`You don't have access to process "${p.processName}"`);
+      else if (!ids.includes(String(p._id))) ids.push(String(p._id));
+    }
+
+    if (name && name.length <= NAME_MAX && ids.length) {
+      for (const other of byName.get(nameKey(name)) || []) {
+        // One saved before processes existed is offered in every process.
+        if (!other.row && !other.ids.size) {
+          problems.push(`Operator "${name}" already exists with no process set (offered in every process): set its process with the pencil instead`);
+          break;
+        }
+        const shared = ids.filter((id) => other.ids.has(id)).map((id) => processName.get(id));
+        if (!shared.length) continue;
+        if (other.row) problems.push(`"${name}" in ${shared.join(", ")} is also on row ${other.row}`);
+        else problems.push(`Operator "${name}" already exists in ${shared.join(", ")}${other.isActive ? "" : ' (inactive: switch "Active only" off to find it)'}`);
+        break;
+      }
+    }
+
+    const isActive = parseActive(r.isActive);
+    if (isActive === null) problems.push(`Is Active must be Yes or No (not "${r.isActive}")`);
+
+    if (name && ids.length) remember(name, { ids: new Set(ids), row: r.row });
+    if (problems.length) errors.push({ row: r.row, message: problems.join("; ") });
+    else ready.push({ row: r.row, name, processes: ids, processNames: ids.map((id) => processName.get(id)), isActive });
+  }
+  return { ready, errors };
+};
+
+/**
+ * The filled template. With dryRun=true nothing is saved: { ready, errors,
+ * total } for the preview. Without it the good rows are added, one by one,
+ * each written to the audit trail: { imported, errors, total }.
+ */
+exports.importMachineOperators = async (req, res) => {
+  try {
+    if (!req.file?.buffer) return res.status(400).json({ isOk: false, message: "Choose an Excel file (.xlsx) to upload" });
+    const { rows, error } = await readUpload(req.file.buffer);
+    if (error) return res.status(400).json({ isOk: false, message: error });
+    if (!rows.length) return res.status(400).json({ isOk: false, message: "The file has no operators below the headings" });
+    const { ready, errors } = await checkOperatorRows(req, rows);
+    const dryRun = String(req.body?.dryRun ?? req.query?.dryRun ?? "") === "true";
+    if (dryRun) return res.status(200).json({ isOk: true, data: { ready, errors, total: rows.length } });
+
+    let imported = 0;
+    for (const r of ready) {
+      try {
+        // Checked again here: someone may have added the same operator meanwhile.
+        const twin = await MachineOperator.findOne({ name: r.name, $or: [{ processes: { $in: r.processes } }, { processes: { $size: 0 } }, { processes: { $exists: false } }] }).collation({ locale: "en", strength: 2 }).select("_id").lean();
+        if (twin) {
+          errors.push({ row: r.row, message: `Operator "${r.name}" already exists in ${r.processNames.join(", ")}` });
+          continue;
+        }
+        const created = await MachineOperator.create({ name: r.name, processes: r.processes, isActive: r.isActive });
+        await auditOperator(req, "create", null, plain(created), "Added from the Excel upload");
+        imported += 1;
+      } catch (e) {
+        errors.push({ row: r.row, message: e.message });
+      }
+    }
+    errors.sort((a, b) => a.row - b.row);
+    res.status(200).json({
+      isOk: true,
+      data: { imported, errors, total: rows.length },
+      message: `${imported} operator${imported === 1 ? "" : "s"} added${errors.length ? `, ${errors.length} row${errors.length === 1 ? "" : "s"} skipped` : ""}`,
+    });
+  } catch (error) {
+    console.error("Error importing machine operators:", error);
+    res.status(500).json({ isOk: false, message: error.message });
+  }
+};

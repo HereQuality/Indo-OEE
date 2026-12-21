@@ -111,6 +111,7 @@ const buildTemplate = async ({ superAdmin, processNames, machineNames = [] }) =>
   const sc = cols.find((c) => c.key === "sequence");
   const M = letter(colOf("machineName"));
 
+  // Machine No.'s rule names its own row, so it is set cell by cell.
   for (let r = 2; r <= last; r += 1) {
     ws.getCell(r, colOf("machineName")).dataValidation = {
       type: "custom",
@@ -119,20 +120,24 @@ const buildTemplate = async ({ superAdmin, processNames, machineNames = [] }) =>
       ...tip(mc),
       ...refuse("Machine No.", "Use up to 20 characters, and a number that is not already on this sheet or on the Existing machines sheet."),
     };
-    ws.getCell(r, colOf("process")).dataValidation = processNames.length
-      ? { type: "list", allowBlank: true, formulae: [`'How to fill'!$A$${listStart}:$A$${listEnd}`], ...tip(pc), ...refuse("Process", "Pick a process from the drop-down, or leave it blank.") }
-      : { type: "any", allowBlank: true, ...tip(pc) };
-    ws.getCell(r, colOf("description")).dataValidation = {
-      type: "textLength", operator: "lessThanOrEqual", allowBlank: true, formulae: [200], ...tip(dc), ...refuse("Description", "Keep the description to 200 characters or fewer."),
-    };
-    ws.getCell(r, colOf("isActive")).dataValidation = {
-      type: "list", allowBlank: true, formulae: ['"Yes,No"'], ...tip(ac), ...refuse("Is Active", "Pick Yes or No, or leave it blank for Yes."),
-    };
-    if (sc) {
-      ws.getCell(r, colOf("sequence")).dataValidation = {
-        type: "whole", operator: "greaterThanOrEqual", allowBlank: true, formulae: [1], ...tip(sc), ...refuse("Sequence", "Type a whole number, 1 or more, or leave it blank."),
-      };
-    }
+  }
+  // The rest are the same on every row: one rule per column, written as a
+  // range. exceljs's own squeezing of per-cell rules writes overlapping ranges
+  // (2–501 and 10–501), which Excel may "repair" when the file is opened.
+  const column = (key) => `${letter(colOf(key))}2:${letter(colOf(key))}${last}`;
+  ws.dataValidations.add(column("process"), processNames.length
+    ? { type: "list", allowBlank: true, formulae: [`'How to fill'!$A$${listStart}:$A$${listEnd}`], ...tip(pc), ...refuse("Process", "Pick a process from the drop-down, or leave it blank.") }
+    : { type: "any", allowBlank: true, ...tip(pc) });
+  ws.dataValidations.add(column("description"), {
+    type: "textLength", operator: "lessThanOrEqual", allowBlank: true, formulae: [200], ...tip(dc), ...refuse("Description", "Keep the description to 200 characters or fewer."),
+  });
+  ws.dataValidations.add(column("isActive"), {
+    type: "list", allowBlank: true, formulae: ['"Yes,No"'], ...tip(ac), ...refuse("Is Active", "Pick Yes or No, or leave it blank for Yes."),
+  });
+  if (sc) {
+    ws.dataValidations.add(column("sequence"), {
+      type: "whole", operator: "greaterThanOrEqual", allowBlank: true, formulae: [1], ...tip(sc), ...refuse("Sequence", "Type a whole number, 1 or more, or leave it blank."),
+    });
   }
 
   // A row with anything filled but no Machine No.: that cell turns red.
@@ -208,4 +213,7 @@ const parseActive = (s) => {
   return null;
 };
 
-module.exports = { COLUMNS, MAX_ROWS, columnsFor, headerText, buildTemplate, readUpload, parseActive, cellText };
+// The look and the cell reading are shared with the Operators upload (utils/operatorImport.js).
+const COLORS = { RED, RED_LIGHT, GREY, GREEN_LIGHT };
+
+module.exports = { COLUMNS, MAX_ROWS, columnsFor, headerText, buildTemplate, readUpload, parseActive, cellText, norm, solid, COLORS };

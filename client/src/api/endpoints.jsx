@@ -135,6 +135,8 @@ export const ENDPOINTS = {
         BASE: `${V1}/machine-operators`,
         BY_ID: (id) => `${V1}/machine-operators/${id}`,
         SEARCH: `${V1}/machine-operators/search`,
+        IMPORT: `${V1}/machine-operators/import`,
+        IMPORT_TEMPLATE: `${V1}/machine-operators/import/template`,
     },
 
     // Vendor master (Production > Vendors) — the After Powder Coating sheet's Vendor box

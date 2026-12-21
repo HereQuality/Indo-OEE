@@ -26,6 +26,23 @@ const filled = async (rows, { superAdmin = true } = {}) => {
   return Buffer.from(await wb.xlsx.writeBuffer());
 };
 
+// Every cell's Excel rule, straight from the file: a cell with two rules makes
+// Excel offer to "repair" the template (exceljs once wrote 2–501 and 10–501).
+const ruleCells = async (buffer) => {
+  const JSZip = require("jszip");
+  const xml = await (await JSZip.loadAsync(buffer)).file("xl/worksheets/sheet1.xml").async("string");
+  const seen = new Map();
+  for (const [, ref] of xml.matchAll(/<dataValidation [^>]*sqref="([^"]+)"/g)) {
+    for (const part of ref.split(/\s+/)) {
+      const [a, b = a] = part.split(":");
+      const [, col, r1] = a.match(/^([A-Z]+)(\d+)$/);
+      const r2 = Number(b.match(/(\d+)$/)[1]);
+      for (let r = Number(r1); r <= r2; r += 1) seen.set(`${col}${r}`, (seen.get(`${col}${r}`) || 0) + 1);
+    }
+  }
+  return seen;
+};
+
 test("template: the Add Machine fields as columns, Machine No. red with a *, others grey", async () => {
   const wb = await load(await buildTemplate({ superAdmin: true, processNames: ["CNC", "VMC"] }));
   const ws = wb.getWorksheet("Machines");
@@ -145,4 +162,11 @@ test("upload without a file, or with only headings, is a 400 with a plain messag
   const empty = await call({ file: { buffer: await filled([]) } });
   assert.equal(empty.statusCode, 400);
   assert.match(empty.payload.message, /no machines below the headings/);
+});
+
+test("template: one Excel rule per cell, rows 2 to 501, so Excel opens it without a repair message", async () => {
+  const cells = await ruleCells(await buildTemplate({ superAdmin: true, processNames: ["CNC"], machineNames: ["1A"] }));
+  assert.ok(cells.size > 0);
+  assert.deepEqual([...cells].filter(([, n]) => n > 1), []);
+  for (const ref of ["A2", "B2", "E501"]) assert.equal(cells.get(ref), 1, ref);
 });
