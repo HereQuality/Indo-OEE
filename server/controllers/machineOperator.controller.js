@@ -222,12 +222,13 @@ const { buildTemplate, readUpload, parseActive, NAME_MAX } = require("../utils/o
 
 const nameKey = (s) => String(s || "").trim().toLowerCase();
 
-// The template: the active processes for the drop-downs, and who is already
-// in the software (name, processes, active) for the Existing operators sheet.
+// The template: a Yes column for each active process (in the order the
+// software lists processes), and who is already in the software (name,
+// processes, active) for the Existing operators sheet.
 exports.operatorImportTemplate = async (req, res) => {
   try {
     const allowed = await visibleProcesses(req);
-    const processes = await Process.find({}).select("processName isActive").sort({ processName: 1 }).lean();
+    const processes = await Process.find({}).select("processName isActive").sort({ createdAt: 1, _id: 1 }).lean();
     const operators = await MachineOperator.find({}).collation({ locale: "en", strength: 2 }).sort({ name: 1 }).populate("processes", "processName").lean();
     const buffer = await buildTemplate({
       processNames: processes.filter((p) => p.isActive !== false && (!allowed || allowed.has(String(p._id)))).map((p) => p.processName),
@@ -245,14 +246,13 @@ exports.operatorImportTemplate = async (req, res) => {
 /**
  * Each uploaded row checked against the Add Operator form's own rules and the
  * database: Operator Name compulsory, at most 100 characters; at least one
- * Process, each an active process (any case; repeats ignored); Is Active Yes /
- * No. The same name may be a different person in another process, so a row is
+ * process (as many as the operator works in), each an active process (any
+ * case; repeats ignored); Is Active Yes / No. The same name may be a different person in another process, so a row is
  * only a repeat when that name is already in one of its processes, in the
  * software or higher up the file. Returns { ready: [...], errors: [{ row, message }] }.
  */
-const checkOperatorRows = async (req, rows) => {
+const checkOperatorRows = async (req, rows, processes) => {
   const allowed = await visibleProcesses(req);
-  const processes = await Process.find({}).select("processName isActive").lean();
   const processByName = new Map(processes.map((p) => [nameKey(p.processName), p]));
   const processName = new Map(processes.map((p) => [String(p._id), p.processName]));
   const existing = await MachineOperator.find({}).select("name processes isActive").lean();
@@ -264,13 +264,13 @@ const checkOperatorRows = async (req, rows) => {
   const ready = [];
   const errors = [];
   for (const r of rows) {
-    const problems = [];
+    const problems = [...(r.problems || [])];
     const name = r.name;
     if (!name) problems.push("Operator Name is blank (compulsory)");
     else if (name.length > NAME_MAX) problems.push(`Operator Name must be ${NAME_MAX} characters or fewer`);
 
     const ids = [];
-    if (!r.processes.length) problems.push("Process is blank (compulsory)");
+    if (!r.processes.length && !problems.length) problems.push("No process: put Yes under at least one process (compulsory)");
     for (const typed of r.processes) {
       const p = processByName.get(nameKey(typed));
       if (!p) problems.push(`Process "${typed}" not found`);
@@ -312,10 +312,13 @@ const checkOperatorRows = async (req, rows) => {
 exports.importMachineOperators = async (req, res) => {
   try {
     if (!req.file?.buffer) return res.status(400).json({ isOk: false, message: "Choose an Excel file (.xlsx) to upload" });
-    const { rows, error } = await readUpload(req.file.buffer);
+    // Every process, turned off ones too: a column headed with one is then
+    // reported as "not active" instead of being ignored.
+    const processes = await Process.find({}).select("processName isActive").lean();
+    const { rows, error } = await readUpload(req.file.buffer, { processNames: processes.map((p) => p.processName) });
     if (error) return res.status(400).json({ isOk: false, message: error });
     if (!rows.length) return res.status(400).json({ isOk: false, message: "The file has no operators below the headings" });
-    const { ready, errors } = await checkOperatorRows(req, rows);
+    const { ready, errors } = await checkOperatorRows(req, rows, processes);
     const dryRun = String(req.body?.dryRun ?? req.query?.dryRun ?? "") === "true";
     if (dryRun) return res.status(200).json({ isOk: true, data: { ready, errors, total: rows.length } });
 

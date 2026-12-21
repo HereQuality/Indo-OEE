@@ -15,7 +15,7 @@ import { IMPORT_ACCEPT, addLabel, importFileProblem, previewSummary, resultSumma
  *
  * The page supplies what differs: `noun` ("machine"), `title`, the `steps`
  * text, `downloadTemplate()`, `upload(file, dryRun)`, the preview table's
- * `columns` ([{ label, render(row), className? }]) and the `testId` prefix.
+ * `columns` ([{ label, render(row), className?, style? }]) and the `testId` prefix.
  */
 const ExcelImportModal = ({ isOpen, onClose, onImported, noun, title, steps, downloadTemplate, upload, columns, testId }) => {
   const toast = useAlert();
@@ -159,7 +159,7 @@ const ExcelImportModal = ({ isOpen, onClose, onImported, noun, title, steps, dow
                       <tr>
                         <th>Row</th>
                         {columns.map((c) => (
-                          <th key={c.label}>{c.label}</th>
+                          <th key={c.label} style={c.style}>{c.label}</th>
                         ))}
                       </tr>
                     </thead>

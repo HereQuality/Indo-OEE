@@ -36,7 +36,6 @@ export const resultSummary = ({ imported = 0, errors = [] } = {}, noun = "machin
 // "Add 1 operator" / "Add 12 operators" on the window's save button.
 export const addLabel = (n, noun = "machine") => `Add ${plural(n, noun)}`;
 
-// Is Active / Sequence / Processes as the preview table shows them.
+// Is Active / Sequence as the preview table shows them.
 export const activeText = (v) => (v === false ? "No" : "Yes");
 export const sequenceText = (v) => (v == null || v === "" ? "Last" : String(v));
-export const listText = (names) => (Array.isArray(names) && names.length ? names.join(", ") : "—");
