@@ -242,7 +242,7 @@ void main() {
   group('Planned Operator Shift from Process Master (reached through the worker\'s process)', () {
     testWidgets('a locked process fills the box, makes it read-only and says why; the section folds', (tester) async {
       final api = await openEditor(tester);
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '8');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '8:00');
       expect(form(tester).plannedShifts.single!.hours, 8);
       expect(foldNote(tester, 'plannedShift'), 'Shift fixed — Lunch / Tea optional');
       await tester.ensureVisible(toggle('plannedShift'));
@@ -268,7 +268,7 @@ void main() {
       final field = tester.widget<TextField>(find.descendant(of: k('entry0/plannedOperatorShiftHours'), matching: find.byType(TextField)));
       expect(field.enabled, isTrue);
       expect(find.textContaining('Process Master'), findsNothing);
-      expect(find.text('Type hours as on the sheet — 3.5 is 3 h 30 min.'), findsOneWidget);
+      expect(find.text('Type hours:minutes — 7:45 is 7 h 45 min.'), findsOneWidget);
     });
 
     testWidgets('editing keeps the shift the entry was saved with', (tester) async {
@@ -277,7 +277,7 @@ void main() {
         'item': 'i1', 'itemName': 'Panel', 'totalCycleSec': 45, 'machineOnTime': '08:00', 'machineOffTime': '16:00',
         'actualQty': 600, 'plannedOperatorShiftHours': 9.5,
       });
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '9.5');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '9:30');
       expect(form(tester).plannedShifts.single!.fromEntry, isTrue);
       await tester.ensureVisible(toggle('plannedShift'));
       await tester.tap(toggle('plannedShift'));

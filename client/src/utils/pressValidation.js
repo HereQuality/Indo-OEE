@@ -17,7 +17,7 @@ import { hoursToHm, parseShiftHours } from "./shiftHours";
  *               its own Standard Time Taken / No. Piece in Standard Time set
  *               in Parts — see validatePressEntry), Machine ON/OFF Time,
  *               Actual Quantity, OK Quantity, Planned Operator Shift
- *               (typed as decimal hours like the sheet, not less than the Machine Shift).
+ *               (typed as hours:minutes, not less than the Machine Shift).
  *   Optional    Operation, Drawing No., Setup No. — the real PRESS sheet
  *               carries these, but they feed no formula here.
  *   Quantities  Actual can't be more than Ideal Quantity and OK can't be more than Actual;
@@ -110,11 +110,11 @@ export const validatePressEntry = (v, { saved = null } = {}) => {
   // and the Rejection Master split has to account for all of it.
   validateQuantities(v, calc, errors, { capByIdeal: true });
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   const plannedParse = parseShiftHours(v.plannedOperatorShiftHours);
   const planned = plannedParse.hours;
   if (blank(v.plannedOperatorShiftHours)) errors.plannedOperatorShiftHours = "Planned Operator Shift is required";
-  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours as on the sheet, like 8.5 or 5.33";
+  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours:minutes, like 8:30 or 5:20";
   else if (planned <= 0 || planned > 24) errors.plannedOperatorShiftHours = "Must be more than 0:00 and at most 24:00";
   else {
     // Not while End isn't after Start: the span would wrap past midnight

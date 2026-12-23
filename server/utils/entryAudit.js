@@ -110,6 +110,7 @@ const FIELD_LABELS = {
   rejectReason: "Reject Reason",
   rejectBreakdown: "Reject Reasons",
   plannedOperatorShiftHours: "Planned Operator Shift (hr)",
+  manualShift: "Manual Operator Shift",
   remarks: "Remarks",
   rejectOtherRemark: "Remark (Reject Other)",
   otherMinRemark: "Remark (Other Downtime)",
@@ -310,6 +311,17 @@ const round = (v) => (Number.isFinite(v) ? Math.round(v * 10000) / 10000 : null)
 const sameFlags = (a = [], b = []) =>
   a.length === b.length && a.every((f) => b.some((g) => g.metric === f.metric && round(g.value) === round(f.value)));
 
+// The manual Planned Operator Shift an entry is held for: { hours, lockedHours }
+// when it carries one (utils/plannedShift.js set entry.manualShift), else null.
+const manualShiftOf = (entry) => {
+  if (!entry?.manualShift) return null;
+  const hours = Number(entry.plannedOperatorShiftHours);
+  if (entry.plannedOperatorShiftHours === "" || entry.plannedOperatorShiftHours === null || !Number.isFinite(hours)) return null;
+  const locked = Number(entry.manualShift.lockedHours);
+  return { hours: round(hours), lockedHours: Number.isFinite(locked) ? round(locked) : null };
+};
+const sameManual = (a, b) => (!a && !b) || (!!a && !!b && round(a.hours) === round(b.hours));
+
 // The entry as it will be once `set`/`unset` are applied over `before`.
 const merged = (before, set, unset) => {
   const doc = { ...(before || {}), ...set };
@@ -317,8 +329,10 @@ const merged = (before, set, unset) => {
   return doc;
 };
 
-// { set, unset, transition, oee, over } — the oee/review fields to write with
-// this save, and whether the review state moved ("flagged" | "cleared" | null).
+// { set, unset, transition, oee, over, manual } — the oee/review fields to write
+// with this save, and whether the review state moved ("flagged" | "cleared" |
+// null). An entry with a manual Planned Operator Shift (`manual`) is held
+// whatever its figures — its approver decides whether those hours stand.
 // `siblings`: the other entries of this entry's machine's (worker's) date, from
 // the same collection (siblingsOf) — the day's OEE figures read them.
 const reviewFor = (sheet, before, set, unset, siblings = []) => {
@@ -326,18 +340,20 @@ const reviewFor = (sheet, before, set, unset, siblings = []) => {
   const oee = Object.fromEntries(Object.entries({ ...entryMetrics(sheet, after), ...dayOeeFor(sheet, after, siblings) }).map(([k, v]) => [k, round(v)]));
   const over = metricsForReview(oee, { nonWorking: after.workingMode === "Non Working", noCycle: hasNoCycle(sheet, after) }).map((f) => ({ metric: f.metric, value: round(f.value) }));
   const prev = before?.review || null;
+  const manual = manualShiftOf(after);
 
-  if (!over.length) {
-    return { set: { oee }, unset: prev ? { review: "" } : {}, transition: prev ? "cleared" : null, oee, over };
+  if (!over.length && !manual) {
+    return { set: { oee }, unset: prev ? { review: "" } : {}, transition: prev ? "cleared" : null, oee, over, manual, wasManual: !!prev?.manualShift };
   }
-  // Same figures as already flagged / reviewed — leave the review as it is.
-  if (prev && sameFlags(prev.flagged, over)) return { set: { oee }, unset: {}, transition: null, oee, over };
+  // Same figures (and manual hours) as already flagged / reviewed — leave the review as it is.
+  if (prev && sameFlags(prev.flagged, over) && sameManual(prev.manualShift, manual)) return { set: { oee }, unset: {}, transition: null, oee, over, manual };
   return {
-    set: { oee, review: { status: "pending", flagged: over, flaggedAt: new Date(), remark: "" } },
+    set: { oee, review: { status: "pending", flagged: over, ...(manual ? { manualShift: manual } : {}), flaggedAt: new Date(), remark: "" } },
     unset: {},
     transition: "flagged",
     oee,
     over,
+    manual,
   };
 };
 
@@ -441,15 +457,25 @@ const withAuthors = async (sheet, rows) => {
 
 const pct = (v) => `${(v * 100).toFixed(1)}%`;
 const overText = (over) => over.map((f) => `${METRIC_LABELS[f.metric]} ${pct(f.value)}`).join(", ");
-// Why an entry is held, grouped: "Over 100%: … · 50% or under: …".
-const reasonText = (flagged = []) => {
-  const over = flagged.filter((f) => flagKind(f.value) === "over");
-  const low = flagged.filter((f) => flagKind(f.value) === "low");
-  return [over.length ? `Over 100%: ${overText(over)}` : "", low.length ? `50% or under: ${overText(low)}` : ""].filter(Boolean).join(" · ");
+// Decimal hours as h:mm ("7:30"), the way the forms show a shift.
+const hm = (h) => {
+  const mins = Math.round(Number(h) * 60);
+  return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
+};
+// "Manual Operator Shift: 10:00 hr (locked at 12:00 hr)".
+const manualText = (manual) =>
+  manual ? `Manual Operator Shift: ${hm(manual.hours)} hr${Number.isFinite(Number(manual.lockedHours)) && manual.lockedHours !== null ? ` (locked at ${hm(manual.lockedHours)} hr)` : ""}` : "";
+// Why an entry is held, grouped: "Manual Operator Shift: … · Over 100%: … · 50% or under: …".
+const reasonText = (flagged = [], manual = null) => {
+  const over = (flagged || []).filter((f) => flagKind(f.value) === "over");
+  const low = (flagged || []).filter((f) => flagKind(f.value) === "low");
+  return [manualText(manual), over.length ? `Over 100%: ${overText(over)}` : "", low.length ? `50% or under: ${overText(low)}` : ""].filter(Boolean).join(" · ");
 };
 // The notification's title for a held entry.
-const reviewTitle = (flagged = []) => {
-  const kinds = new Set(flagged.map((f) => flagKind(f.value)));
+const reviewTitle = (flagged = [], manual = null) => {
+  const kinds = new Set((flagged || []).map((f) => flagKind(f.value)));
+  if (manual && !kinds.size) return "Manual Operator Shift — review needed";
+  if (manual) return "Manual Operator Shift and OEE figures — review needed";
   if (kinds.size > 1) return "OEE above 100% and 50% or under — review needed";
   return kinds.has("low") ? "OEE 50% or under — review needed" : "OEE above 100% — review needed";
 };
@@ -464,28 +490,33 @@ const write = (row, req) => {
 
 // What the notification card shows about a held entry, besides its label:
 // who ran it, which part, and each flagged figure with why it's flagged.
-const reviewDetails = (entry, machineName, over, sheet) => ({
+const reviewDetails = (entry, machineName, over, sheet, manual = null) => ({
   machineName: machineName || "",
   slot: entry?.slot || null,
   operator: String(entry?.operator || ""),
   part: String(entry?.itemName || ""),
-  flagged: over.map((f) => ({ metric: f.metric, label: METRIC_LABELS[f.metric] || f.metric, value: f.value, kind: flagKind(f.value) })),
+  flagged: (over || []).map((f) => ({ metric: f.metric, label: METRIC_LABELS[f.metric] || f.metric, value: f.value, kind: flagKind(f.value) })),
+  // The manual Planned Operator Shift it is held for: { hours, lockedHours, text }.
+  ...(manual ? { manualShift: { ...manual, text: manualText(manual) } } : {}),
   // The entry's ON / OFF (Start / End) times, so the card says how long it ran.
   times: entryTimes(sheet, entry),
 });
 
-const notifyFlagged = async (req, label, over, sheet, entry, date, machineName) => {
+// Who an entry's review notifications name it by: "Operator: … · Part: …".
+const whoText = (entry) => [entry?.operator ? `Operator: ${entry.operator}` : "", entry?.itemName ? `Part: ${entry.itemName}` : ""].filter(Boolean).join(" · ");
+
+const notifyFlagged = async (req, label, over, sheet, entry, date, machineName, manual = null) => {
   try {
     const me = String(req.user?._id || "");
     // Every admin, plus the approvers picked for this entry's process.
     const recipients = (await reviewRecipients(await processIdOfEntry(entry))).filter((r) => r.id !== me);
-    const who = [entry?.operator ? `Operator: ${entry.operator}` : "", entry?.itemName ? `Part: ${entry.itemName}` : ""].filter(Boolean).join(" · ");
+    const who = whoText(entry);
     await createNotificationForMany(
       recipients,
-      reviewTitle(over),
-      `${label}${who ? ` · ${who}` : ""} — ${reasonText(over)}`,
+      reviewTitle(over, manual),
+      `${label}${who ? ` · ${who}` : ""} — ${reasonText(over, manual)}`,
       "oeeReview",
-      { sheet, entry: String(entry._id), date, details: reviewDetails(entry, machineName, over, sheet) },
+      { sheet, entry: String(entry._id), date, details: reviewDetails(entry, machineName, over, sheet, manual) },
     );
   } catch (error) {
     console.error("Error notifying admins of an OEE review:", error);
@@ -511,10 +542,13 @@ const logEntrySave = async ({ sheet, req, before, after, fields, review }) => {
     const changes = diff(sheet, ["date", "machine", ...fields], before, after, names);
     if (!before || changes.length) await write({ ...base, action: before ? "update" : "create", changes, metrics: review?.oee || {} }, req);
     if (review?.transition === "flagged") {
-      await write({ ...base, action: "flagged", metrics: review.oee, flagged: review.over, remark: reasonText(review.over) }, req);
-      notifyFlagged(req, base.label, review.over, sheet, after, base.date, machineName);
+      await write({ ...base, action: "flagged", metrics: review.oee, flagged: review.over, remark: reasonText(review.over, review.manual) }, req);
+      notifyFlagged(req, base.label, review.over, sheet, after, base.date, machineName, review.manual);
     } else if (review?.transition === "cleared") {
-      await write({ ...base, action: "cleared", metrics: review.oee, remark: "Back between 50% and 100% after an edit — review no longer needed" }, req);
+      const remark = review.wasManual
+        ? "Back on the locked Planned Operator Shift and between 50% and 100% — review no longer needed"
+        : "Back between 50% and 100% after an edit — review no longer needed";
+      await write({ ...base, action: "cleared", metrics: review.oee, remark }, req);
     }
   } catch (error) {
     console.error("Error logging entry save:", error);
@@ -583,5 +617,9 @@ module.exports = {
   write,
   overText,
   reasonText,
+  reviewTitle,
+  manualText,
+  manualShiftOf,
+  whoText,
   STOPPAGE_KEYS,
 };

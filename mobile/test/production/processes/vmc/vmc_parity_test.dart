@@ -150,7 +150,7 @@ void main() {
         'workingMode': null,
         'machineStatus': ['No Planning'],
       }, now: now);
-      expect(v['plannedOperatorShiftHours'], '8.5');
+      expect(v['plannedOperatorShiftHours'], '8:30');
       expect(v['actualQty'], '45');
       expect(v['okQty'], '40');
       expect(v['rejectBreakdown'], {'Tool Mark': '5'}, reason: 'only known reasons are kept');

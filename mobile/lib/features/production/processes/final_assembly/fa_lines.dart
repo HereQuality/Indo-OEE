@@ -513,7 +513,7 @@ Widget faOtherActivityLine(EntryLineContext c) {
   );
 }
 
-/// Line 7 — Planned Operator Shift (decimal hours; read-only with its reason
+/// Line 7 — Planned Operator Shift (hours:minutes; read-only with its reason
 /// while Process Master fixes it), Lunch / Tea and the minutes allowed.
 Widget faShiftLine(EntryLineContext c) {
   final m = _m(c);
@@ -548,7 +548,7 @@ Widget faShiftLine(EntryLineContext c) {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  c.numBox(
+                  c.shiftBox(
                     'plannedOperatorShiftHours',
                     decimals: true,
                     maxLength: 5,
@@ -565,7 +565,7 @@ Widget faShiftLine(EntryLineContext c) {
                             ? "Can't be less than the ${FaLabels.hours} (${hoursToHm(shiftMin / 60)})."
                             : planned != null
                                 ? '= ${hoursToHm(planned)} hr'
-                                : "Type hours — 1.5 is 1 h 30 min. The same as the ${FaLabels.hours} gives the sheet's own figures.",
+                                : "Type hours:minutes — 1:30 is 1 h 30 min. The same as the ${FaLabels.hours} gives the sheet's own figures.",
                         key: ValueKey('entry${c.index}/plannedHint'),
                         style: TextStyle(fontSize: 12, height: 1.3, color: below ? s.error : s.onSurfaceVariant),
                       ),

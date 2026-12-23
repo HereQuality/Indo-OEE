@@ -75,3 +75,34 @@ test("an entry's ON / OFF times read as the review shows them, with how long bet
   assert.equal(timesText(null), "");
   assert.equal(runTime(t("08:00", "08:00")), "");
 });
+
+// ── Manual Operator Shift, and entries left out of the totals (2026-12-23) ──
+import { manualShiftText, reviewReasonText, heldNoteText, reviewNotice as reviewNotice2 } from "./reviewNotice.js";
+
+test("a manual Operator Planned Shift is named as the reason, first — as the server words it", () => {
+  assert.equal(manualShiftText({ hours: 10, lockedHours: 12 }), "Manual Operator Shift: 10:00 hr (locked at 12:00 hr)");
+  assert.equal(manualShiftText({ hours: 7.5, lockedHours: null }), "Manual Operator Shift: 7:30 hr");
+  assert.equal(manualShiftText(null), "");
+  assert.equal(reviewReasonText({ flagged: [], manualShift: { hours: 10, lockedHours: 12 } }), "Manual Operator Shift: 10:00 hr (locked at 12:00 hr)");
+  assert.equal(
+    reviewReasonText({ flagged: [{ metric: "performance", value: 1.2 }], manualShift: { hours: 10, lockedHours: 12 } }),
+    "Manual Operator Shift: 10:00 hr (locked at 12:00 hr) · Over 100%: Performance 120.0%",
+  );
+  assert.equal(reviewReasonText({ flagged: [{ metric: "quality", value: 0.5 }] }), "50% or under: Quality 50.0%");
+});
+
+test("the Save popup lists a manual shift and says the entry isn't counted until approved", () => {
+  const [message, opts] = reviewNotice2([{ slot: 1, review: { status: "pending", flagged: [], manualShift: { hours: 9, lockedHours: 12 } } }]);
+  assert.match(message, /not counted in the daily and weekly totals/);
+  assert.deepEqual(opts.details, [{ label: "Manual Operator Shift", value: "9:00 hr (locked at 12:00 hr)", highlight: true }]);
+});
+
+test("the dashboard's note on entries left out for OEE Review", () => {
+  assert.equal(heldNoteText(null), "");
+  assert.equal(heldNoteText({ pending: 0, rejected: 0 }), "");
+  assert.equal(heldNoteText({ pending: 1, rejected: 0 }), "Not counted: 1 entry waiting for OEE Review approval. An entry held for OEE Review counts in these totals only once its approver approves it.");
+  assert.equal(
+    heldNoteText({ pending: 3, rejected: 2 }),
+    "Not counted: 3 entries waiting for OEE Review approval and 2 entries rejected in OEE Review. An entry held for OEE Review counts in these totals only once its approver approves it.",
+  );
+});

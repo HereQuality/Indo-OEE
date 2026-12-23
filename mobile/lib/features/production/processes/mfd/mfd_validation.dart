@@ -10,7 +10,7 @@ import 'mfd_calc.dart';
 ///   Non Working  only Date and MC No.
 ///   Required     Date, MC No., Operator, Part Name, Total Cycle Time (> 0),
 ///                Machine Time ON / OFF, Actual Quantity, ACTUAL OK Quantity,
-///                Planned Operator Shift (decimal hours, not less than the Machine Shift).
+///                Planned Operator Shift (hours:minutes, not less than the Machine Shift).
 ///   Quantities   Whole numbers, 0 or more; Actual within the IDEAL Quantity (Lunch
 ///                out) rounded down, OK within Actual. No Rejection Master.
 ///   Times        OFF after ON; Setting Time ON / OFF optional (a real time when
@@ -117,12 +117,12 @@ Map<String, String> validateMfdEntry(Map<String, dynamic> v, {Map<String, dynami
     if (!errors.containsKey(key) && isNum(n) && n! != n.truncateToDouble()) errors[key] = 'Must be a whole number, 0 or more';
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 8.5 or 5.33';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 5:20';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

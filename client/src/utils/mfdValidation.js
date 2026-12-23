@@ -14,7 +14,7 @@ import { validateQuantities } from "./quantityRules";
  *                else is asked for.
  *   Required     Date, MC No., Operator, Part Name, Total Cycle Time (> 0),
  *                Machine Time ON / OFF, Actual Quantity, ACTUAL OK Quantity,
- *                Planned Operator Shift (typed as decimal hours like the sheet, not
+ *                Planned Operator Shift (typed as hours:minutes, not
  *                less than the Machine Shift — or fixed by Process Master's lock).
  *   Quantities   Whole numbers, 0 or more; Actual can't be more than the IDEAL
  *                Quantity (Lunch / Tea taken out) rounded down, OK can't be more
@@ -111,10 +111,10 @@ export const validateMfdEntry = (v, { saved = null } = {}) => {
     if (!errors[key] && isNum(n) && !Number.isInteger(n)) errors[key] = "Must be a whole number, 0 or more";
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   const planned = parseShiftHours(v.plannedOperatorShiftHours).hours;
   if (blank(v.plannedOperatorShiftHours)) errors.plannedOperatorShiftHours = "Planned Operator Shift is required";
-  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours as on the sheet, like 8.5 or 5.33";
+  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours:minutes, like 8:30 or 5:20";
   else if (planned <= 0 || planned > 24) errors.plannedOperatorShiftHours = "Must be more than 0:00 and at most 24:00";
   else {
     // Not while OFF isn't after ON: the span would wrap past midnight

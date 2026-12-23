@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../production/shared/limit_notice.dart' show manualShiftText;
 
 /// One row of `GET /api/v1/notifications`
 /// (server/models/Notification.js: title, message, type, referenceId, isRead, createdAt).
@@ -90,12 +91,15 @@ class AppNotification {
     ];
     final slot = d['slot'];
     final t = d['times'];
+    final manual = d['manualShift'];
     return ReviewDetails(
       machineName: str(d['machineName']),
       slot: slot is num ? slot.toInt() : int.tryParse(str(slot)),
       operator: str(d['operator']),
       part: str(d['part']),
       flagged: flagged,
+      // Held for a manual Planned Operator Shift: the server's own words, else built here.
+      manualShift: manual is Map ? (str(manual['text']).isNotEmpty ? str(manual['text']) : manualShiftText(manual)) : '',
       // Notifications sent before the times were added have none.
       times: t is Map ? ReviewTimes(title: str(t['title']), on: str(t['on']), off: str(t['off'])) : null,
     );
@@ -153,12 +157,16 @@ class FlaggedFigure {
 
 /// What an "OEE review needed" notification says about its entry.
 class ReviewDetails {
-  const ReviewDetails({required this.machineName, this.slot, required this.operator, required this.part, required this.flagged, this.times});
+  const ReviewDetails({required this.machineName, this.slot, required this.operator, required this.part, required this.flagged, this.manualShift = '', this.times});
   final String machineName;
   final int? slot;
   final String operator;
   final String part;
   final List<FlaggedFigure> flagged;
+
+  /// "Manual Operator Shift: 10:00 hr (locked at 12:00 hr)" — '' unless the
+  /// entry is held for a manual Planned Operator Shift.
+  final String manualShift;
   final ReviewTimes? times;
 
   /// "14B · Entry 2 · Operator: firoz · Part: …" — the parts that are known.

@@ -273,6 +273,7 @@ void main() {
       'rejectBreakdown': {'Tool Mark': 20},
       'rejectReason': 'Tool Mark',
       'rejectOtherRemark': '',
+      'manualShift': false,
       'plannedOperatorShiftHours': 9,
       'plannedDownMin': '',
       'setupMin': 10,
@@ -366,7 +367,7 @@ void main() {
     final h = await open(tester, row: row, machineId: null);
     expect(find.text('Update SPM Entry'), findsOneWidget);
     final v = form(tester).entries[0];
-    expect(v['plannedOperatorShiftHours'], '8.5');
+    expect(v['plannedOperatorShiftHours'], '8:30');
     expect(v['actualQty'], '420');
     expect(v['okQty'], '400');
     expect(v['rejectBreakdown'], {'Tool Mark': '12', 'Other': '8'});

@@ -55,7 +55,7 @@ import { getCompanyHolidays, getWeeklyOff } from "../api/companyHolidays.api";
 import { entryLockInfo } from "../utils/workingDays";
 import { withPlaceholders } from "../utils/sheetPlaceholders";
 import { hmToWireHours, hoursToShiftInput, parseShiftHours } from "../utils/shiftHours";
-import { shiftSettingForMachine } from "../utils/plannedShift";
+import { shiftSettingForMachine, entryShiftLock } from "../utils/plannedShift";
 
 /**
  * RIVET Data Entry — the RIVET sheet's records, and one form per record.
@@ -163,8 +163,10 @@ const toFormValues = (row) => ({
   ...Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null && v !== undefined)),
   item: row.item || "",
   slot: row.slot,
-  // A stored shift is decimal hours; the box shows it as the sheet writes it (5 h 20 min → "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min → "5:20").
   plannedOperatorShiftHours: hoursToShiftInput(row.plannedOperatorShiftHours),
+  // Saved with a manual Planned Operator Shift (the form's "manual shift" tick).
+  manualShift: !!row.manualShift,
   // Rejected is Actual − OK, worked out live; a record from before Actual existed
   // reads as OK + Rejected, its rejected pieces against its single reason.
   rejectedQty: "",
@@ -199,7 +201,9 @@ const toPayload = (v, isEdit) => ({
   otherMinRemark: Number(v.otherMin) > 0 ? String(v.otherMinRemark ?? "").trim() : "",
   ...Object.fromEntries(TIME_FIELDS.map((k) => [k, v[k] ?? ""])),
   ...Object.fromEntries(NUMBER_FIELDS.map((k) => [k, v[k] === "" || v[k] === undefined ? "" : Number(v[k])])),
-  // Typed as decimal hours like the sheet, taken to the whole minute (5.33 → 5 h 20 min).
+  // The form's "manual shift" tick — the server checks the process allows it.
+  manualShift: !!v.manualShift,
+  // Typed as hours:minutes (7:45 → 7 h 45 min); a decimal from before still reads.
   plannedOperatorShiftHours: (() => {
     const { hours } = parseShiftHours(v.plannedOperatorShiftHours);
     return hours === null ? "" : hmToWireHours(hours);
@@ -635,8 +639,8 @@ const RivetDataEntry = () => {
       entries.map((v) => {
         const setting = shiftSettingForMachine(v.machine, machines, processes);
         if (!setting) return null;
-        const kept = modalMode === "edit" && editing?.savedPlanned !== null && editing?.savedPlanned !== undefined;
-        return { ...setting, fromEntry: kept };
+        // fromEntry while an edit keeps its saved shift; manual while the block's manual tick is on.
+        return entryShiftLock(setting, v, modalMode === "edit" ? editing : null);
       }),
     [entries, machines, processes, modalMode, editing],
   );
@@ -646,7 +650,7 @@ const RivetDataEntry = () => {
       let changed = false;
       const next = list.map((v, i) => {
         const lock = plannedLocks[i];
-        if (!lock || lock.fromEntry) return v;
+        if (!lock || lock.fromEntry || lock.manual) return v;
         const want = hoursToShiftInput(lock.hours);
         if (v.plannedOperatorShiftHours === want) return v;
         changed = true;
@@ -709,7 +713,7 @@ const RivetDataEntry = () => {
 
   const openEdit = (row) => {
     setEntries([toFormValues(row)]);
-    setEditing({ slot: row.slot, machine: row.machine, savedPlanned: row.plannedOperatorShiftHours ?? null, saved: { date: row.date, machine: row.machine, machineOnTime: row.machineOnTime, machineOffTime: row.machineOffTime, operator: row.operator } });
+    setEditing({ slot: row.slot, machine: row.machine, savedPlanned: row.plannedOperatorShiftHours ?? null, savedManual: !!row.manualShift, saved: { date: row.date, machine: row.machine, machineOnTime: row.machineOnTime, machineOffTime: row.machineOffTime, operator: row.operator } });
     resetOccupied();
     setFocusTarget(null);
     setIsSubmit(false);

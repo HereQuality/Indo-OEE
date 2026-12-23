@@ -546,7 +546,7 @@ Widget printingShiftLine(EntryLineContext c) {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  c.numBox(
+                  c.shiftBox(
                     'plannedOperatorShiftHours',
                     decimals: true,
                     maxLength: 5,
@@ -563,7 +563,7 @@ Widget printingShiftLine(EntryLineContext c) {
                             ? "Can't be less than the Machine Shift (${hoursToHm(shiftMin / 60)})."
                             : planned != null
                                 ? '= ${hoursToHm(planned)} hr'
-                                : "Type hours as on the sheet — the Machine Shift Time gives the sheet's own figures.",
+                                : "Type hours:minutes — the Machine Shift Time gives the sheet's own figures.",
                         key: ValueKey('entry${c.index}/plannedHint'),
                         style: TextStyle(fontSize: 12, height: 1.3, color: below ? s.error : s.onSurfaceVariant),
                       ),

@@ -224,10 +224,10 @@ void main() {
         final body = puts.single.body as Map;
         expect(
           body,
-          contactSpec.toPayload(
+          {...contactSpec.toPayload(
             contactSpec.toFormValues(twinRow()),
             isEdit: true,
-          ),
+          ), 'manualShift': false},
         );
         expect(body['_id'], 'r1');
         expect(body['slot'], 2);

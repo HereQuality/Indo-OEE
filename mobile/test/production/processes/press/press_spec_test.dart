@@ -50,7 +50,7 @@ void main() {
     expect(v['actualQty'], '2100');
     expect(v['rejectBreakdown'], <String, dynamic>{});
     expect(v['standardTimeMin'], '2');
-    expect(v['plannedOperatorShiftHours'], '8.5');
+    expect(v['plannedOperatorShiftHours'], '8:30');
     expect(v['lunchMin'], '30');
     expect(v['setupMin'], '');
     expect(v['slot'], 2);

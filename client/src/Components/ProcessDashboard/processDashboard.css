@@ -422,3 +422,8 @@
   .pd-period-content { border-radius: 18px 18px 0 0; }
   .pd-period-body { max-height: 62vh; }
 }
+
+/* "Not counted: N entries waiting for OEE Review approval" — entries held for
+   OEE Review count only once approved (server utils/countedEntries.js). */
+.pd-held-note { padding: 8px 12px; border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; border-radius: 10px; }
+.dark .pd-held-note { border-color: #b4530966; background: #78350f33; color: #fcd34d; }

@@ -55,7 +55,7 @@ import { getCompanyHolidays, getWeeklyOff } from "../api/companyHolidays.api";
 import { entryLockInfo } from "../utils/workingDays";
 import { withPlaceholders } from "../utils/sheetPlaceholders";
 import { hmToWireHours, hoursToShiftInput, parseShiftHours } from "../utils/shiftHours";
-import { shiftSettingForMachine } from "../utils/plannedShift";
+import { shiftSettingForMachine, entryShiftLock } from "../utils/plannedShift";
 
 /**
  * SPM Data Entry — the SPM sheet's records, and one form per record.
@@ -171,8 +171,10 @@ const toFormValues = (row) => ({
   slot: row.slot,
   // Actual Quantity and the Rejection Master split (an older entry has neither: Actual = OK + Rejected).
   ...quantityFormValues(row),
-  // A stored shift is decimal hours; the box shows it as the sheet writes it (5 h 20 min → "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min → "5:20").
   plannedOperatorShiftHours: hoursToShiftInput(row.plannedOperatorShiftHours),
+  // Saved with a manual Planned Operator Shift (the form's "manual shift" tick).
+  manualShift: !!row.manualShift,
 });
 
 // Form values -> request body. "" tells the server to unset that field.
@@ -202,7 +204,9 @@ const toPayload = (v, isEdit) => ({
   ...Object.fromEntries(NUMBER_FIELDS.map((k) => [k, v[k] === "" || v[k] === undefined ? "" : Number(v[k])])),
   // The Rejection Master split and its "Other" remark. rejectedQty is never sent: the server derives it (Actual − OK).
   ...rejectPayload(v),
-  // Typed as decimal hours like the sheet, taken to the whole minute (5.33 → 5 h 20 min).
+  // The form's "manual shift" tick — the server checks the process allows it.
+  manualShift: !!v.manualShift,
+  // Typed as hours:minutes (7:45 → 7 h 45 min); a decimal from before still reads.
   plannedOperatorShiftHours: (() => {
     const { hours } = parseShiftHours(v.plannedOperatorShiftHours);
     return hours === null ? "" : hmToWireHours(hours);
@@ -639,8 +643,8 @@ const SpmDataEntry = () => {
       entries.map((v) => {
         const setting = shiftSettingForMachine(v.machine, machines, processes);
         if (!setting) return null;
-        const kept = modalMode === "edit" && editing?.savedPlanned !== null && editing?.savedPlanned !== undefined;
-        return { ...setting, fromEntry: kept };
+        // fromEntry while an edit keeps its saved shift; manual while the block's manual tick is on.
+        return entryShiftLock(setting, v, modalMode === "edit" ? editing : null);
       }),
     [entries, machines, processes, modalMode, editing],
   );
@@ -650,7 +654,7 @@ const SpmDataEntry = () => {
       let changed = false;
       const next = list.map((v, i) => {
         const lock = plannedLocks[i];
-        if (!lock || lock.fromEntry) return v;
+        if (!lock || lock.fromEntry || lock.manual) return v;
         const want = hoursToShiftInput(lock.hours);
         if (v.plannedOperatorShiftHours === want) return v;
         changed = true;
@@ -713,7 +717,7 @@ const SpmDataEntry = () => {
 
   const openEdit = (row) => {
     setEntries([toFormValues(row)]);
-    setEditing({ slot: row.slot, machine: row.machine, savedPlanned: row.plannedOperatorShiftHours ?? null, saved: { date: row.date, machine: row.machine, machineOnTime: row.machineOnTime, machineOffTime: row.machineOffTime, operator: row.operator } });
+    setEditing({ slot: row.slot, machine: row.machine, savedPlanned: row.plannedOperatorShiftHours ?? null, savedManual: !!row.manualShift, saved: { date: row.date, machine: row.machine, machineOnTime: row.machineOnTime, machineOffTime: row.machineOffTime, operator: row.operator } });
     resetOccupied();
     setFocusTarget(null);
     setIsSubmit(false);

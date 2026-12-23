@@ -81,7 +81,7 @@ void main() {
       'Rejected quantities must be 0 or more',
       'Remark is required when "Other" is a reject reason',
       'Planned Operator Shift is required',
-      'Enter hours as on the sheet, like 8.5 or 5.33',
+      'Enter hours:minutes, like 8:30 or 5:20',
       "can't be less than the Machine Shift",
       '0–1440',
       'but the Machine Shift is only',

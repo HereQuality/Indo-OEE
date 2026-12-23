@@ -343,7 +343,7 @@ void registerTwinWebParity(
       testWidgets('a locked process fills the box, makes it read-only and says why', (tester) async {
         await openEditor(tester);
         await pickMachine(tester, 'm1');
-        expect(form(tester).entries[0]['plannedOperatorShiftHours'], '8');
+        expect(form(tester).entries[0]['plannedOperatorShiftHours'], '8:00');
         await tester.ensureVisible(box('plannedOperatorShiftHours'));
         expect(tester.widget<TextField>(box('plannedOperatorShiftHours')).enabled, isFalse);
         expect(find.textContaining('Fixed at 8:00 hr — locked in Process Master'), findsOneWidget);
@@ -362,7 +362,7 @@ void registerTwinWebParity(
 
       testWidgets('editing keeps the shift the entry was saved with', (tester) async {
         await openEditor(tester, row: _saved(machine: 'm1', extra: {'plannedOperatorShiftHours': 9.5}));
-        expect(form(tester).entries[0]['plannedOperatorShiftHours'], '9.5');
+        expect(form(tester).entries[0]['plannedOperatorShiftHours'], '9:30');
         expect(form(tester).plannedShifts.single!.fromEntry, isTrue);
         await tester.ensureVisible(box('plannedOperatorShiftHours'));
         expect(tester.widget<TextField>(box('plannedOperatorShiftHours')).enabled, isFalse);

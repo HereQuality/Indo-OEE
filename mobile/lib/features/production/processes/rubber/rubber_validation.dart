@@ -8,7 +8,7 @@
 //               Working: only Date and Worker Name.
 //   Required    Date, Worker Name, Part Name, Total Cycle Time (> 0), Working
 //               Start / End Time, Actual Quantity, OK Quantity, Planned Operator
-//               Shift (decimal hours, not less than the Worker Shift Time).
+//               Shift (hours:minutes, not less than the Worker Shift Time).
 //   Quantities  Actual and OK typed whole numbers, 0 or more; OK not more than
 //               Actual; Rejected = Actual − OK split across the reject reasons
 //               (shared/quantity_rules.dart). Actual MAY beat IDEAL Quantity
@@ -105,12 +105,12 @@ Map<String, String> validateRubberEntry(Map<String, dynamic> v, {Map<String, dyn
     }
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 8.5 or 5.33';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 5:20';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

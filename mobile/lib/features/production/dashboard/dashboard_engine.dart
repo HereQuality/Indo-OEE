@@ -347,7 +347,7 @@ const List<Map<String, dynamic>> chartCatalog = [
     'key': 'apqTrend',
     'measure': 'oeeAvailability',
     'label': 'OEE Components — Availability, Performance, Quality',
-    'hint': 'The three OEE components for the period, as rings. Table view: by date. Over 100% means an entry is held for Admin review.',
+    'hint': 'The three OEE components for the period, as rings. Table view: by date. An entry held for OEE Review counts only once approved.',
     'size': 'md',
     'preview': 'radial',
   },

@@ -89,10 +89,10 @@ void main() {
       final v = toFormValues(row);
       expect(v['actualQty'], '400');
       expect(v['okQty'], '390.5');
-      expect(v['plannedOperatorShiftHours'], '9'); // decimal hours, as on the sheet
-      // 7.5 stays 7.5; 5 h 20 min (5.3333…) shows as 5.33 (to the whole minute)
-      expect(toFormValues({...row, 'plannedOperatorShiftHours': 7.5})['plannedOperatorShiftHours'], '7.5');
-      expect(toFormValues({...row, 'plannedOperatorShiftHours': 16 / 3})['plannedOperatorShiftHours'], '5.33');
+      expect(v['plannedOperatorShiftHours'], '9:00'); // hours:minutes, as the box shows it
+      // 7.5 shows as 7:30; 5 h 20 min (5.3333…) as 5:20 (to the whole minute)
+      expect(toFormValues({...row, 'plannedOperatorShiftHours': 7.5})['plannedOperatorShiftHours'], '7:30');
+      expect(toFormValues({...row, 'plannedOperatorShiftHours': 16 / 3})['plannedOperatorShiftHours'], '5:20');
       expect(toFormValues({...row, 'plannedOperatorShiftHours': null})['plannedOperatorShiftHours'], '');
       expect(v['lunchMin'], '0'); // a stored zero is a value, not blank
       expect(v['setupMin'], '');

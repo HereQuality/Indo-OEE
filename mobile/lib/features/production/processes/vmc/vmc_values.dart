@@ -69,7 +69,7 @@ Json vmcToFormValues(Json row, {DateTime? now}) {
   out['excludedOps'] = row['excludedOps'] is List ? List<dynamic>.from(row['excludedOps'] as List) : <dynamic>[];
   // Actual Quantity and the Rejection Master split (an older entry has neither: Actual = OK + Rejected).
   out.addAll(quantityFormValues(row));
-  // A stored shift is decimal hours; the box shows it as typed (5 h 20 min -> "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min -> "5:20").
   out['plannedOperatorShiftHours'] =
       isBlankValue(row['plannedOperatorShiftHours']) ? '' : hoursToShiftInput(jsToNumber(row['plannedOperatorShiftHours']));
   return out;
@@ -112,7 +112,7 @@ Json vmcToPayload(Json v, {required bool isEdit}) {
     for (final k in vmcNumberFields) k: _number(v[k]),
     // The Rejection Master split and its "Other" remark. rejectedQty is never sent: the server derives it (Actual − OK).
     ...rejectPayload(v, _wire),
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': () {
       final hours = parseShiftHours(v['plannedOperatorShiftHours']).hours;
       return hours == null ? '' : _wire(hmToWireHours(hours));

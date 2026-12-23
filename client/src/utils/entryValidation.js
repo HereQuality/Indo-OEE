@@ -11,7 +11,7 @@ import { hoursToHm, parseShiftHours } from "./shiftHours";
  *
  *   Required    Date, Machine No., Operator, Part Name, Machine ON/OFF Time,
  *               Actual Qty, OK Qty, Planned Operator Shift. Planned Operator
- *               Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min,
+ *               Shift is typed as hours:minutes (7:45 = 7 h 45 min,
  *               taken to the whole minute) and can't be less than the Machine Shift.
  *   Quantities  Actual ≤ Ideal, OK ≤ Actual, and the Rejection Master split has
  *               to account for every rejected piece (Rejected = Actual − OK).
@@ -270,10 +270,11 @@ export const stoppageLimitMin = (v) => {
 // Planned is the locked day (a new entry on a locked process) is marked `plannedLocked`, as the
 // server does on Save — so the day's figures count that 12 h once, not on top of the other
 // entries'. An edited entry keeps the flag it was saved with (the form values carry it).
+// A manual shift (the form's "manual shift" tick) is typed hours: never plannedLocked.
 export const withDecimalPlanned = (v, lock = null) => ({
   ...v,
   plannedOperatorShiftHours: parseShiftHours(v.plannedOperatorShiftHours).hours ?? "",
-  ...(lock && lock.locked && !lock.fromEntry ? { plannedLocked: true } : {}),
+  ...(v.manualShift ? { plannedLocked: false } : lock && lock.locked && !lock.fromEntry ? { plannedLocked: true } : {}),
 });
 
 // The Rejection Master boxes as clean numbers: blanks dropped, the rest > 0.
@@ -344,11 +345,11 @@ export const validateEntry = (v, { saved = null } = {}) => {
     errors.rejectOtherRemark = 'Remark is required when "Other" is a reject reason';
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   const plannedParse = parseShiftHours(v.plannedOperatorShiftHours);
   const planned = plannedParse.hours;
   if (blank(v.plannedOperatorShiftHours)) errors.plannedOperatorShiftHours = "Planned Operator Shift is required";
-  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours as on the sheet, like 8.5 or 5.33";
+  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours:minutes, like 8:30 or 5:20";
   else if (planned <= 0 || planned > 24) errors.plannedOperatorShiftHours = "Must be more than 0:00 and at most 24:00";
   else {
     // The operator's planned shift has to cover the time the machine ran —

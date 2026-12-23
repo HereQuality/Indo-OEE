@@ -91,6 +91,9 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
 
   bool get _isEdit => widget.row != null;
 
+  /// The entry being edited was saved with a manual Planned Operator Shift.
+  bool get _savedManual => _isEdit && widget.row!['manualShift'] != null && widget.row!['manualShift'] != false;
+
   /// The saved record's id ("" when adding): what the History button looks up.
   String get _savedId => _isEdit ? '${widget.row!['_id'] ?? ''}' : '';
 
@@ -137,7 +140,13 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
     super.initState();
     _machinesForForm = _machinesWithSaved();
     if (_isEdit) {
-      _entries = [widget.spec.toFormValues(widget.row!)];
+      _entries = [
+        {
+          ...widget.spec.toFormValues(widget.row!),
+          // Saved with a manual Planned Operator Shift (web toFormValues `manualShift`).
+          if (widget.spec.usesPlannedShiftSetting) 'manualShift': _savedManual,
+        },
+      ];
     } else {
       _entries = [_freshEntry()];
       _ready = false;
@@ -293,6 +302,8 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
           processes: widget.processes,
           isEdit: _isEdit,
           savedPlanned: _isEdit ? widget.row!['plannedOperatorShiftHours'] : null,
+          manualShift: v['manualShift'] == true,
+          savedManual: _savedManual,
         ),
     ];
     var changed = false;
@@ -495,6 +506,11 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
     ]);
   }
 
+  /// The block's "manual shift" tick on the request (web toPayload `manualShift`)
+  /// — the server checks the process allows it.
+  Map<String, dynamic> _withManualShift(Map<String, dynamic> payload, Map<String, dynamic> block) =>
+      widget.spec.usesPlannedShiftSetting ? {...payload, 'manualShift': block['manualShift'] == true} : payload;
+
   // ── Save ─────────────────────────────────────────────────────────────────
   Future<void> _save() async {
     if (_saving) return;
@@ -585,7 +601,7 @@ class _EntryEditorScreenState extends State<EntryEditorScreen> {
         final res = await Api.put(
           widget.spec.api.row,
           body: widget.spec.finishPayload(
-            widget.spec.toPayload(blocks[i], isEdit: _isEdit),
+            _withManualShift(widget.spec.toPayload(blocks[i], isEdit: _isEdit), blocks[i]),
             process: widget.lockedProcess,
           ),
         ).timeout(

@@ -246,7 +246,7 @@ void main() {
         'date', 'worker', 'process', 'machineStatus', 'workingMode', 'slot', 'item',
         'workingStatus', 'itemName', 'otherActivity', 'remarks', 'otherMinRemark',
         'machineOnTime', 'machineOffTime',
-        'totalCycleSec', 'actualQty', 'okQty', 'otherActivityMin', 'plannedOperatorShiftHours', 'lunchMin', 'otherMin',
+        'totalCycleSec', 'actualQty', 'okQty', 'otherActivityMin', 'manualShift', 'plannedOperatorShiftHours', 'lunchMin', 'otherMin',
       });
       expect(b['worker'], 'w1');
       expect(b['process'], 'p1');

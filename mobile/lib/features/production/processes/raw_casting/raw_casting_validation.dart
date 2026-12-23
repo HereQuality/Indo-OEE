@@ -113,12 +113,12 @@ Map<String, String> validateRawCastingEntry(Map<String, dynamic> v, {Map<String,
     errors['rejectBreakdown'] = "Total Defects (${jsNumStr(defects)}) can't be more than TOTAL QTY (${jsString(total)})";
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet.
+  // Planned Operator Shift is typed as hours:minutes.
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 7.75 or 2.67';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 7:45 or 2:40';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

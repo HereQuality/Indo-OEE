@@ -4,6 +4,7 @@ import '../shared/limit_notice.dart';
 import '../shared/planned_shift.dart' show ShiftSetting;
 import '../shared/production_entry_validation.dart' show isLiveMessage;
 import '../shared/production_sheet_calc.dart' show normalizeTime;
+import '../shared/shift_hours.dart' show minutesOverMessage;
 import 'entry_fields.dart';
 import 'entry_layout.dart' show EntryLineCard;
 import 'entry_form_logic.dart';
@@ -182,6 +183,39 @@ class EntryLineContext {
     max: max,
     onExceedMax: onExceed,
     onExceedTyped: onExceedTyped,
+    enabled: enabled,
+    invalid: invalid ?? err(field) != null,
+    focusNode: node ?? nodeFor(field),
+    semanticsLabel: label,
+    onChanged: (t) => set(field, t),
+  );
+
+  /// The Planned Operator Shift box (web ShiftHoursInput.jsx): typed as
+  /// hours:minutes — "7:45" stays "7:45" — the minutes stop at 59 (a toast says
+  /// why) and the shift at [max] hours ([onExceed]). Same arguments as [numBox],
+  /// so a line swaps one for the other; [decimals] is not used (the ":" is).
+  Widget shiftBox(
+    String field, {
+    bool decimals = true,
+    double max = 24,
+    void Function(double max)? onExceed,
+    bool? invalid,
+    FocusNode? node,
+    String? label,
+    int maxLength = 5,
+    bool enabled = true,
+  }) => EntryTextField(
+    key: ValueKey('entry$index/$field'),
+    value: text(field),
+    numeric: true,
+    decimals: true,
+    maxLength: maxLength,
+    hint: 'h:mm',
+    formatter: ShiftHoursFormatter(
+      max: max,
+      onExceedMax: onExceed,
+      onMinutesOver: () => EntryFormToast.warn(minutesOverMessage),
+    ),
     enabled: enabled,
     invalid: invalid ?? err(field) != null,
     focusNode: node ?? nodeFor(field),

@@ -72,7 +72,7 @@ Map<String, dynamic> printingToFormValues(Map<String, dynamic> row, {DateTime? n
   out['slot'] = row['slot'];
   // TOTAL QTY (an entry saved without it reads as OK + Rejected).
   out['actualQty'] = quantityFormValues(row)['actualQty'];
-  // A stored shift is decimal hours; the box shows it as the sheet writes it (5 h 20 min -> "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min -> "5:20").
   out['plannedOperatorShiftHours'] = hoursToShiftInput(row['plannedOperatorShiftHours']);
   out['machineStatus'] = row['machineStatus'] is List ? List<dynamic>.from(row['machineStatus'] as List) : <dynamic>[];
   return out;
@@ -121,7 +121,7 @@ Map<String, dynamic> printingToPayload(Map<String, dynamic> v, {required bool is
     'otherMinRemark': jsToNumber(v['otherMin']) > 0 ? text('otherMinRemark') : '',
     for (final k in printingTimeFields) k: v[k] ?? '',
     for (final k in printingNumberFields) k: _blankOrMissing(v, k) ? '' : _wire(_numberOf(v, k)),
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': () {
       final hours = parseShiftHours(v['plannedOperatorShiftHours']).hours;
       return hours == null ? '' : _wire(hmToWireHours(hours));

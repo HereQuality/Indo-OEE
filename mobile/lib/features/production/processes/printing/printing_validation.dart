@@ -6,7 +6,7 @@
 //   Non Working Only Date and Operator (+ reasons / remarks) — nothing else.
 //   Required    Date, Operator, Item Name, Standard Time per Piece (> 0),
 //               Machine ON / OFF Time, TOTAL QTY (Actual Quantity), OK QTY,
-//               Planned Operator Shift (typed as decimal hours like the sheet,
+//               Planned Operator Shift (typed as hours:minutes,
 //               not less than the Machine Shift). MC No. is optional.
 //   Quantities  Whole numbers, 0 or more; OK ≤ TOTAL; Rejected = TOTAL − OK.
 //               TOTAL can't be more than the Ideal Quantity rounded down. No
@@ -108,12 +108,12 @@ Map<String, String> validatePrintingEntry(Map<String, dynamic> v, {Map<String, d
     }
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 8.5 or 5.33';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 5:20';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

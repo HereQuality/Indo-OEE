@@ -105,7 +105,7 @@ String machineProcessId(Map<String, dynamic> m) {
 /// `GET /processes/entries` -> the rows a dashboard computes from, the first /
 /// last date the process has any entry on, and names for the machines used.
 class DashboardEntries {
-  const DashboardEntries({this.rows = const [], this.extent, this.machineNames = const {}});
+  const DashboardEntries({this.rows = const [], this.extent, this.machineNames = const {}, this.heldPending = 0, this.heldRejected = 0});
 
   final List<Map<String, dynamic>> rows;
 
@@ -115,14 +115,22 @@ class DashboardEntries {
   /// machine id -> name, including machines deactivated since they made entries.
   final Map<String, String> machineNames;
 
+  /// Entries of the period the server left out (server `held`): waiting for OEE
+  /// Review approval, or rejected in it — they count only once approved.
+  final int heldPending;
+  final int heldRejected;
+
   /// Several processes' entries as one (a person who may see only some processes
   /// gets "All machines" as the union of exactly those).
   factory DashboardEntries.merge(Iterable<DashboardEntries> parts) {
     final rows = <Map<String, dynamic>>[];
     final names = <String, String>{};
     String? from, to;
+    var pending = 0, rejected = 0;
     for (final p in parts) {
       rows.addAll(p.rows);
+      pending += p.heldPending;
+      rejected += p.heldRejected;
       names.addAll(p.machineNames);
       final e = p.extent;
       if (e == null) continue;
@@ -134,6 +142,8 @@ class DashboardEntries {
       rows: rows,
       extent: from != null && to != null ? {'from': from, 'to': to} : null,
       machineNames: names,
+      heldPending: pending,
+      heldRejected: rejected,
     );
   }
 
@@ -141,10 +151,14 @@ class DashboardEntries {
     final data = res['data'];
     final ext = res['extent'];
     final names = res['machineNames'];
+    final held = res['held'];
+    int count(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
     return DashboardEntries(
       rows: data is List ? data.whereType<Map>().map((e) => _widen(e) as Map<String, dynamic>).toList() : const [],
       extent: ext is Map ? Map<String, dynamic>.from(ext) : null,
       machineNames: names is Map ? {for (final e in names.entries) e.key.toString(): _str(e.value)} : const {},
+      heldPending: held is Map ? count(held['pending']) : 0,
+      heldRejected: held is Map ? count(held['rejected']) : 0,
     );
   }
 }

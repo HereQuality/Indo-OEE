@@ -1,4 +1,5 @@
 const { SHEET_DAY, ownerFieldOf, dayOeeFor, entryParts } = require("./oeeMetrics");
+const { isCounted } = require("./countedEntries");
 
 /**
  * utils/dashboardSummary.js
@@ -21,7 +22,9 @@ const { SHEET_DAY, ownerFieldOf, dayOeeFor, entryParts } = require("./oeeMetrics
  *                                  on the dashboard's tile
  *
  * Figures come in total, by process (all its machines combined), by machine
- * within each process, and by date (for the daily chart). `summarizeRows` is
+ * within each process, and by date (for the daily chart). Only entries that
+ * count are added up: one held for OEE Review counts once its approver
+ * approves it (utils/countedEntries.js). `summarizeRows` is
  * the pure part (tested); `summarizeRange` loads and scopes the rows.
  */
 const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
@@ -137,9 +140,11 @@ const summarizeRows = (rows, { from, to } = {}) => {
  * (YYYY-MM-DD) / month (YYYY-MM) is one of the picked values; "" is the
  * "(no operator)" / "(no part)" bucket. Empty = no filter on that one.
  * `loadRangeRows` returns those rows (the KPI page's OEE by month,
- * utils/kpiAuto.js); `summarizeRange` adds them up.
+ * utils/kpiAuto.js); `summarizeRange` adds them up. An entry held for OEE
+ * Review (pending / rejected) is left out — it counts once approved — and
+ * `loadRangeEntries` also says how many were: held { pending, rejected }.
  */
-const loadRangeRows = async (from, to, { processIds = null, machineIds = [], operators = [], items = [], dates = [], months = [] } = {}) => {
+const loadRangeEntries = async (from, to, { processIds = null, machineIds = [], operators = [], items = [], dates = [], months = [] } = {}) => {
   const { DASHBOARD_SHEETS } = require("../controllers/process.controller");
   const Machine = require("../models/Machine");
   const MachineOperator = require("../models/MachineOperator");
@@ -160,6 +165,7 @@ const loadRangeRows = async (from, to, { processIds = null, machineIds = [], ope
   const wantedMonths = pick(months);
   const fromDate = new Date(`${from}T00:00:00.000Z`);
   const toDate = new Date(`${to}T00:00:00.000Z`);
+  const held = { pending: 0, rejected: 0 };
   const rows = (
     await Promise.all(
       DASHBOARD_SHEETS.map(async ({ Model, sheet, byProcess, extra }) => {
@@ -175,6 +181,11 @@ const loadRangeRows = async (from, to, { processIds = null, machineIds = [], ope
           const date = e.date.toISOString().slice(0, 10);
           if (wantedDates && !wantedDates.has(date)) continue;
           if (wantedMonths && !wantedMonths.has(date.slice(0, 7))) continue;
+          // Held for OEE Review (pending / rejected) → not counted until approved.
+          if (!isCounted(e)) {
+            held[e.review.status] += 1;
+            continue;
+          }
           out.push({
             ...e,
             ...extra,
@@ -189,9 +200,15 @@ const loadRangeRows = async (from, to, { processIds = null, machineIds = [], ope
       }),
     )
   ).flat();
-  return rows;
+  return { rows, held };
 };
 
-const summarizeRange = async (from, to, opts = {}) => summarizeRows(await loadRangeRows(from, to, opts), { from, to });
+const loadRangeRows = async (from, to, opts = {}) => (await loadRangeEntries(from, to, opts)).rows;
 
-module.exports = { summarizeRows, summarizeRange, loadRangeRows, figuresOf };
+// The period's figures, plus `held`: how many entries were left out for OEE Review.
+const summarizeRange = async (from, to, opts = {}) => {
+  const { rows, held } = await loadRangeEntries(from, to, opts);
+  return { ...summarizeRows(rows, { from, to }), held };
+};
+
+module.exports = { summarizeRows, summarizeRange, loadRangeRows, loadRangeEntries, figuresOf };

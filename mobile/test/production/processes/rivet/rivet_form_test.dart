@@ -318,7 +318,7 @@ void main() {
         'rejectBreakdown', 'rejectReason',
         'machineOnTime', 'machineOffTime',
         'noOfHoles', 'rivetLoadingSec', 'rivetProcessSec', 'rivetUnloadingCleaningSec', 'rivetOtherOperationsSec',
-        'totalCycleSec', 'actualQty', 'okQty', 'plannedOperatorShiftHours',
+        'totalCycleSec', 'actualQty', 'okQty', 'manualShift', 'plannedOperatorShiftHours',
         'plannedDownMin', 'setupMin', 'noManPowerMin', 'materialShiftingMin', 'noMaterialMin',
         'bdMechMin', 'bdEleMin', 'noPowerMin', 'lunchMin', 'otherMin',
       });
@@ -398,7 +398,7 @@ void main() {
       });
       expect(find.text('Update Rivet Entry'), findsOneWidget);
       final e = form(tester).entries[0];
-      expect(e['plannedOperatorShiftHours'], '9.5');
+      expect(e['plannedOperatorShiftHours'], '9:30');
       expect(e['okQty'], '300');
       // An entry from before Actual existed: Actual = OK + Rejected, the rejected pieces on its one reason.
       expect(e['actualQty'], '320');

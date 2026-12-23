@@ -103,7 +103,7 @@ Map<String, String> validateMfaEntry(Map<String, dynamic> v, {Map<String, dynami
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 9.42 or 2.67';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 9:25 or 2:40';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

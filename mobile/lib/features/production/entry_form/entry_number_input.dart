@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../shared/production_sheet_calc.dart' show jsNumber;
+import '../shared/shift_hours.dart' show parseShiftHours, typedShift;
 import 'entry_style.dart';
 
 /// Port of client/src/Components/Production/NumberInput.jsx as an input
@@ -90,6 +91,35 @@ class EntryNumberFormatter extends TextInputFormatter {
   }
 }
 
+/// The Planned Operator Shift box's typing (web ShiftHoursInput.jsx): hours:minutes,
+/// "." / "," type the ":", the minutes stop at 59 ([onMinutesOver] says why) and
+/// the shift at [max] hours ([onExceedMax]) — only rising past it is refused.
+class ShiftHoursFormatter extends TextInputFormatter {
+  const ShiftHoursFormatter({this.max = 24, this.onExceedMax, this.onMinutesOver});
+
+  final double max;
+  final void Function(double max)? onExceedMax;
+  final VoidCallback? onMinutesOver;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final t = typedShift(newValue.text);
+    if (t.text == null) {
+      if (t.reason == 'minutes') onMinutesOver?.call();
+      return EntryNumberFormatter._safe(oldValue);
+    }
+    final hours = parseShiftHours(t.text).hours;
+    final prev = parseShiftHours(oldValue.text).hours;
+    final falling = prev != null && hours != null && hours < prev;
+    if (hours != null && hours > max + 1e-9 && !falling) {
+      onExceedMax?.call(max);
+      return EntryNumberFormatter._safe(oldValue);
+    }
+    // "." -> ":" is one character for one, so the caret stays where it was.
+    return t.text == newValue.text ? newValue : newValue.copyWith(text: t.text);
+  }
+}
+
 /// A text box of the entry form. Numeric ones are NumberInput: number keypad
 /// (decimal point only where [decimals]), select-all on focus, 7 characters at
 /// most, digits only, capped by [max]. Multi-line ones are the remark boxes.
@@ -118,7 +148,12 @@ class EntryTextField extends StatefulWidget {
     this.semanticsLabel,
     this.textInputAction,
     this.enabled = true,
+    this.formatter,
   });
+
+  /// Replaces the number formatter (a numeric box only) — the Planned Operator
+  /// Shift's hours:minutes box ([ShiftHoursFormatter]).
+  final TextInputFormatter? formatter;
 
   /// False = read-only (greyed, no keyboard) — a value fixed elsewhere, e.g. the
   /// Planned Operator Shift Process Master locks.
@@ -237,7 +272,9 @@ class _EntryTextFieldState extends State<EntryTextField> {
         scrollPadding: const EdgeInsets.fromLTRB(16, 96, 16, 120),
         inputFormatters: [
           LengthLimitingTextInputFormatter(widget.maxLength),
-          if (widget.numeric)
+          if (widget.numeric && widget.formatter != null)
+            widget.formatter!
+          else if (widget.numeric)
             EntryNumberFormatter(
               decimals: widget.decimals,
               max: widget.max,

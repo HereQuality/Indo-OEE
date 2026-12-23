@@ -220,7 +220,7 @@ void main() {
         final body = puts.single.body as Map;
         expect(
           body,
-          trobeSpec.toPayload(trobeSpec.toFormValues(twinRow()), isEdit: true),
+          {...trobeSpec.toPayload(trobeSpec.toFormValues(twinRow()), isEdit: true), 'manualShift': false},
         );
         expect(body['_id'], 'r1');
         expect(body['slot'], 2);

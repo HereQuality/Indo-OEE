@@ -150,7 +150,7 @@ void main() {
 
     test('Planned Operator Shift is typed as decimal hours like the sheet: more than 0, at most 24', () {
       const msg = 'Must be more than 0:00 and at most 24:00';
-      const bad = 'Enter hours as on the sheet, like 8.5 or 5.33';
+      const bad = 'Enter hours:minutes, like 8:30 or 5:20';
       String? planned(String t, [Map<String, dynamic> o = const {}]) =>
           validateEntry(_valid({'plannedOperatorShiftHours': t, 'lunchMin': '0', ...o}))['plannedOperatorShiftHours'];
       expect(planned('0'), msg);

@@ -209,7 +209,7 @@ void main() {
       expect(find.text("Planned Operator Shift can't be less than the Machine Shift (8:00)"), findsOneWidget);
       _form(t).onChange(0, 'plannedOperatorShiftHours', '');
       await t.pumpAndSettle();
-      expect(find.text('Type hours as on the sheet — 3.5 is 3 h 30 min.'), findsOneWidget);
+      expect(find.text('Type hours:minutes — 7:45 is 7 h 45 min.'), findsOneWidget);
     });
   });
 

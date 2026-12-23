@@ -343,7 +343,8 @@ class _NotificationSkeletonState extends State<NotificationSkeleton> with Single
 /// The details under an "OEE review needed" notification: which machine /
 /// worker and entry, who ran it, the part, its Machine ON / OFF (Start / End)
 /// times, and each flagged figure — red when
-/// above 100%, amber when 50% or under (the web's NotificationDetails.jsx).
+/// above 100%, amber when 50% or under — and a manual Operator Planned Shift it
+/// is held for (the web's NotificationDetails.jsx).
 class ReviewDetailsCard extends StatelessWidget {
   const ReviewDetailsCard({super.key, required this.details});
   final ReviewDetails details;
@@ -368,13 +369,26 @@ class ReviewDetailsCard extends StatelessWidget {
               key: const ValueKey('notification/times'),
               style: TextStyle(fontSize: 12, height: 1.3, color: s.onSurfaceVariant),
             ),
-          if (details.flagged.isNotEmpty)
+          if (details.flagged.isNotEmpty || details.manualShift.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Wrap(
                 spacing: 4,
                 runSpacing: 4,
                 children: [
+                  if (details.manualShift.isNotEmpty)
+                    Container(
+                      key: const ValueKey('notification/manual-shift'),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.brand600.withValues(alpha: dark ? 0.22 : 0.10),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        details.manualShift,
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.readable(context, AppColors.brand600)),
+                      ),
+                    ),
                   for (final f in details.flagged)
                     Builder(builder: (context) {
                       final tone = f.kind == 'over' ? AppColors.critical : AppColors.warn;

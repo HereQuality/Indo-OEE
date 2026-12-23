@@ -87,7 +87,13 @@ double? stoppageLimitMin(Map<String, dynamic> v) => spanMinutes(v['machineOnTime
 /// An edited entry keeps the flag it was saved with (the form values carry it).
 Map<String, dynamic> withDecimalPlanned(Map<String, dynamic> v, {bool plannedLocked = false}) {
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
-  return {...v, 'plannedOperatorShiftHours': planned ?? '', if (plannedLocked) 'plannedLocked': true};
+  // A manual shift (the form's "manual shift" tick) is typed hours: never the locked day.
+  final manual = v['manualShift'] == true;
+  return {
+    ...v,
+    'plannedOperatorShiftHours': planned ?? '',
+    if (manual) 'plannedLocked': false else if (plannedLocked) 'plannedLocked': true,
+  };
 }
 
 /// The Rejection Master boxes as clean numbers: blanks dropped, the rest > 0.
@@ -448,13 +454,13 @@ Map<String, String> validateEntry(
   // (shared/quantity_rules.dart, which the other machine sheets use too).
   validateQuantities(v, calc, errors);
 
-  // Planned Operator Shift is typed as decimal hours (60 minutes to the hour).
+  // Planned Operator Shift is typed as hours:minutes (the minutes stop at 59).
   final plannedParse = parseShiftHours(v['plannedOperatorShiftHours']);
   final planned = plannedParse.hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 8.5 or 5.33';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 5:20';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] =
         'Must be more than 0:00 and at most 24:00';

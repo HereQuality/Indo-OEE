@@ -300,7 +300,7 @@ void main() {
       expect(b.keys.toSet(), {
         'date', 'worker', 'process', 'vendor', 'machineStatus', 'workingMode', 'slot', 'item',
         'workingStatus', 'itemName', 'challanNo', 'otherActivity', 'remarks', 'otherMinRemark',
-        'machineOnTime', 'machineOffTime', 'totalCycleSec', 'actualQty', 'otherActivityMin', 'plannedOperatorShiftHours', 'lunchMin', 'otherMin',
+        'machineOnTime', 'machineOffTime', 'totalCycleSec', 'actualQty', 'otherActivityMin', 'manualShift', 'plannedOperatorShiftHours', 'lunchMin', 'otherMin',
         'rejectBreakdown',
       });
       expect(b['worker'], 'w1');
@@ -436,7 +436,7 @@ void main() {
       await open(tester, workerId: 'w1', size: const Size(390, 3000), processes: [
         {...lockedProcess, 'plannedShiftLocked': true, 'plannedShiftHours': 12},
       ]);
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12:00');
       expect(find.textContaining('Fixed at 12:00 hr — locked in Process Master'), findsOneWidget);
     });
   });

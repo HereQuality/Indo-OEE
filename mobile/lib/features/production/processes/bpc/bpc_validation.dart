@@ -7,7 +7,7 @@
 //               Working: only Date and Operator — nothing else is asked for.
 //   Required    Date, Operator, Item Name, Standard Time per Piece (> 0),
 //               Machine ON / OFF Time, TOTAL QTY, OK QTY, Planned Operator Shift
-//               (typed as decimal hours, not less than the Machine Shift Time;
+//               (typed as hours:minutes, not less than the Machine Shift Time;
 //               fixed by Process Master while locked).
 //   Quantities  TOTAL and OK are typed whole numbers, 0 or more; OK can't be more
 //               than TOTAL; Rejected = TOTAL − OK, split across this sheet's own
@@ -113,12 +113,12 @@ Map<String, String> validateBpcEntry(Map<String, dynamic> v, {Map<String, dynami
     if (!errors.containsKey(key) && _isNum(n) && n != n!.truncateToDouble()) errors[key] = 'Must be a whole number, 0 or more';
   }
 
-  // Planned Operator Shift is typed as decimal hours (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours like 8.5 or 6.75';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 6:45';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

@@ -107,13 +107,13 @@ Map<String, String> validateVmcEntry(Json v, {Json? saved}) {
   // Actual and OK are typed; Rejected = Actual − OK is split across the Rejection Master.
   validateQuantities(v, calc, errors);
 
-  // Planned Operator Shift is typed as decimal hours (60 minutes to the hour).
+  // Planned Operator Shift is typed as hours:minutes (the minutes stop at 59).
   final plannedParse = parseShiftHours(v['plannedOperatorShiftHours']);
   final planned = plannedParse.hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 8.5 or 5.33';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 5:20';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarRange, FileDown, LayoutDashboard, Mail, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarRange, FileDown, LayoutDashboard, Mail, X } from "lucide-react";
+import { heldNoteText } from "../../utils/reviewNotice";
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader, Spinner } from "reactstrap";
 import { ThemeContext } from "../../context/ThemeContext";
 import { MenuContext } from "../../context/MenuContext";
@@ -71,6 +72,9 @@ const ProcessDashboard = ({ process, machines, onBack }) => {
   // Names for the machines in the loaded entries, including deactivated ones.
   const [entryMachineNames, setEntryMachineNames] = useState({});
   const [rows, setRows] = useState([]);
+  // Entries in the period left out because they wait for OEE Review approval
+  // (or were rejected) — the server never sends them: { pending, rejected }.
+  const [held, setHeld] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [drill, setDrill] = useState(null);
@@ -95,6 +99,7 @@ const ProcessDashboard = ({ process, machines, onBack }) => {
         // belongs to the old period — drop it together with the swap.
         setFilters((f) => (f.date.length || f.month.length ? { ...f, date: [], month: [] } : f));
         setRows(res.data.data || []);
+        setHeld(res.data.held || null);
         setExtent(res.data.extent || null);
         setEntryMachineNames(res.data.machineNames || {});
       })
@@ -102,6 +107,7 @@ const ProcessDashboard = ({ process, machines, onBack }) => {
         if (stale) return;
         toast.error(err?.response?.data?.message || "Failed to load entries");
         setRows([]);
+        setHeld(null);
       })
       .finally(() => !stale && setLoading(false));
     return () => {
@@ -311,6 +317,13 @@ const ProcessDashboard = ({ process, machines, onBack }) => {
               {chip.label} <X size={12} />
             </button>
           ))}
+        </div>
+      )}
+
+      {heldNoteText(held) && (
+        <div className="pd-held-note d-flex align-items-start gap-2 small mb-3" role="status" data-testid="dashboard-held-note">
+          <AlertTriangle size={15} className="flex-shrink-0 mt-1" />
+          <span>{heldNoteText(held)}</span>
         </div>
       )}
 

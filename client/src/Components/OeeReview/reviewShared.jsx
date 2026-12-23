@@ -83,7 +83,7 @@ export const isOver = (v) => Number.isFinite(v) && v > 1 + 1e-9;
 // At or under 50% — the other reason an entry is held.
 export const isLow = (v) => Number.isFinite(v) && v <= 0.5 + 1e-9;
 const hasValue = (v) => v !== null && v !== undefined && Number.isFinite(v);
-export { reasonText, timesText } from "../../utils/reviewNotice";
+export { reasonText, reviewReasonText, timesText } from "../../utils/reviewNotice";
 
 // "Performance 102.1%, Quality 101.0%" — the same one-decimal wording the
 // server puts in notifications and the flagged audit rows.

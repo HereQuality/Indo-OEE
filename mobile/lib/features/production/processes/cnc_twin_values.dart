@@ -164,7 +164,7 @@ Map<String, dynamic> twinToPayload(
     ...rejectPayload(v, _wire),
     for (final k in twinTimeFields) k: _timeOut(v[k]),
     for (final k in twinNumberFields) k: _numberOut(v[k]),
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': () {
       final hours = parseShiftHours(v['plannedOperatorShiftHours']).hours;
       return hours == null ? '' : _wire(hmToWireHours(hours));

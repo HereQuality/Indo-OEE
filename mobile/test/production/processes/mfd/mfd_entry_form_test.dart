@@ -483,7 +483,7 @@ void main() {
     testWidgets('a locked process fills 12 and folds its line; Setting Time, Downtime and REMARKS start folded', (tester) async {
       await openEditor(tester);
       await pickMachine(tester, 'm1');
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12:00');
       expect(find.descendant(of: toggle('Planned Operator Shift, Lunch / Tea / Washroom'), matching: find.text('Shift fixed — Lunch / Tea optional')), findsOneWidget);
       for (final title in ['Setting Time ON – OFF', 'Downtime (min)', 'REMARKS']) {
         expect(find.descendant(of: toggle(title), matching: find.text('Optional — tap to add')), findsOneWidget, reason: title);

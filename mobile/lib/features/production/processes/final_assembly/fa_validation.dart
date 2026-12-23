@@ -5,7 +5,7 @@
 //   Status-only Any Working Status but PRESENT, or Non Working: only Date and
 //               Worker Name.
 //   Required    Date, Worker Name, Item Name, Start / End Time, Total QTY,
-//               Planned Operator Shift (decimal hours, not less than the
+//               Planned Operator Shift (hours:minutes, not less than the
 //               Working Hours).
 //   Optional    Standard Time per Piece (PACKING has none); a typed one is > 0.
 //   Quantities  Types of Defects optional (blank = 0), together not more than
@@ -122,12 +122,12 @@ Map<String, String> validateFinalAssemblyEntry(Map<String, dynamic> v, {Map<Stri
     errors['rejectOtherRemark'] = 'Remark is required when "Other" defects are entered';
   }
 
-  // Planned Operator Shift is typed as decimal hours (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   final planned = parseShiftHours(v['plannedOperatorShiftHours']).hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours like 8.5 or 1.00';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 1:00';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

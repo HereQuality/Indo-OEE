@@ -468,7 +468,7 @@ void main() {
     testWidgets('a locked process fills 12, makes the box read-only and folds its line', (tester) async {
       await openEditor(tester);
       await pickMachine(tester, 'm1');
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12:00');
       final head = toggle('Planned Operator Shift, Lunch / Tea / Washroom');
       expect(find.descendant(of: head, matching: find.text('Shift fixed — Lunch / Tea optional')), findsOneWidget);
       await tester.ensureVisible(head);
@@ -496,7 +496,7 @@ void main() {
 
     testWidgets('editing keeps the shift the entry was saved with', (tester) async {
       await openEditor(tester, row: _saved(machine: 'm1', extra: {'plannedOperatorShiftHours': 9.5, 'plannedLocked': true}));
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '9.5');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '9:30');
       expect(form(tester).plannedShifts.single!.fromEntry, isTrue);
       expect(find.textContaining('Kept as this entry was saved', skipOffstage: false), findsOneWidget);
     });

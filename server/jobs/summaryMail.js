@@ -122,6 +122,17 @@ const hasLogo = () => fs.existsSync(LOGO);
 // `file`: the Company page's logo (utils/companyBrand.js), else the built-in one.
 const logoAttachment = (file = LOGO) => ({ filename: `company-logo${path.extname(file) || ".png"}`, path: file, cid: LOGO_CID, contentDisposition: "inline" });
 
+// "Not counted: 3 entries waiting for OEE Review approval and 1 rejected — …",
+// or "" when none of the period's entries were left out (utils/countedEntries.js).
+const heldNote = (summary) => {
+  const pending = Number(summary?.held?.pending) || 0;
+  const rejected = Number(summary?.held?.rejected) || 0;
+  if (!pending && !rejected) return "";
+  const n = (k, word) => `${k} ${k === 1 ? "entry" : "entries"} ${word}`;
+  const parts = [pending ? n(pending, "waiting for OEE Review approval") : "", rejected ? n(rejected, "rejected in OEE Review") : ""].filter(Boolean);
+  return `Not counted: ${parts.join(" and ")}. An entry held for OEE Review counts in these totals only once its approver approves it.`;
+};
+
 const buildMessage = (kind, summary, { company = "", logo = hasLogo() } = {}) => {
   const label = periodDays(summary);
   const empty = !summary.processes.length;
@@ -166,6 +177,7 @@ const buildMessage = (kind, summary, { company = "", logo = hasLogo() } = {}) =>
           }`
         : `<div style="padding:16px;border:1px dashed #d1d5db;border-radius:10px;color:#6b7280;margin-bottom:18px"><b style="color:#111827">No production entries were saved for ${label}.</b><br>No machine or process has data for this period, so the figures above are empty. If production ran, the entries are still to be filled in.</div>`
     }
+    ${heldNote(summary) ? `<div style="padding:10px 12px;border:1px solid #fde68a;background:#fffbeb;border-radius:10px;color:#92400e;font-size:13px;margin-bottom:14px">${esc(heldNote(summary))}</div>` : ""}
     <div style="font-size:12px;color:#6b7280;margin-bottom:6px">OEE colours: <span style="color:#047857;font-weight:700">85–100%</span> world class · <span style="color:#b45309;font-weight:700">60–85%</span> · <span style="color:#b91c1c;font-weight:700">below 60%</span> needs attention · <span style="color:#7c3aed;font-weight:700">over 100%</span> check the entries</div>
     <div style="color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;padding-top:10px">OEE is each sheet's own OEE considering losses (Productivity on a worker sheet), averaged over machine-days, as on the Production Dashboard. Sent automatically by ${esc(sender)}. To change who gets this email or when, open Company › Email reports.</div>
   </div></body></html>`;
@@ -176,6 +188,7 @@ const buildMessage = (kind, summary, { company = "", logo = hasLogo() } = {}) =>
     "",
     ...rows.map((p) => `${p.processName}: OK ${fmtQty(p.okQty)} / ${fmtQty(p.totalQty)}, rejected ${fmtQty(p.rejectedQty)}, OEE ${fmtOee(p.oee)} (${p.entries} entries)`),
     ...(days.length > 1 ? ["", "Day by day:", ...days.map((d) => `${dayLabel(d.date)}: OK ${fmtQty(d.okQty)} / ${fmtQty(d.totalQty)}, OEE ${fmtOee(d.oee)} (${d.entries} entries)`)] : []),
+    ...(heldNote(summary) ? ["", heldNote(summary)] : []),
     "",
     `Sent automatically by ${sender}. The full report is attached as a PDF.`,
   ]
@@ -322,4 +335,4 @@ const start = () => {
   logger.info("Summary mail: checking every minute (IST)");
 };
 
-module.exports = { start, tick, sendSummary, buildMessage, dailyPeriod, weeklyPeriod, nextSendAt, istNow, to12h, DEFAULT_DAILY_DAYS, _failedAt: failedAt };
+module.exports = { start, tick, sendSummary, buildMessage, heldNote, dailyPeriod, weeklyPeriod, nextSendAt, istNow, to12h, DEFAULT_DAILY_DAYS, _failedAt: failedAt };

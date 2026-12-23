@@ -701,3 +701,225 @@ test("the review shows the entry's ON / OFF times, in each sheet's own words", (
   assert.deepEqual(d.times, { title: "Machine ON / OFF Time", on: "08:00", off: "09:00" });
   assert.equal(d.flagged[0].kind, "low");
 });
+
+// ── Manual Operator Shift (2026-12-23) ──────────────────────────────────────
+// A locked process can allow an entry's Planned Operator Shift to be typed by
+// hand (Process Master tick); such an entry is worked out on those hours and
+// always held for OEE Review — counted only once approved.
+
+test("manual shift: allowed on a locked process — the typed hours stand, and the entry goes to OEE Review", async () => {
+  await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true } }, async ({ entries, logs }) => {
+    // 480 pieces in 8 h on an 8 h manual shift: every figure is 100% — fine on its own.
+    const res = await call(saveRow, { body: body({ plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480 }) });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.payload));
+    const saved = entries[0];
+    assert.equal(saved.plannedOperatorShiftHours, 8, "the typed hours, not the lock's 12");
+    assert.equal(saved.plannedLocked, false);
+    assert.deepEqual(saved.manualShift, { lockedHours: 12 });
+    assert.ok(Math.abs(saved.oee.availability - 1) < 1e-9, "worked out on the 8 h typed");
+    assert.equal(saved.review.status, "pending");
+    assert.deepEqual(saved.review.flagged, []);
+    assert.deepEqual(saved.review.manualShift, { hours: 8, lockedHours: 12 });
+    assert.equal(res.payload.sentToReview, true);
+    assert.deepEqual(logs.map((l) => l.action), ["create", "flagged"]);
+    assert.equal(logs[1].remark, "Manual Operator Shift: 8:00 hr (locked at 12:00 hr)");
+  });
+});
+
+test("manual shift: refused while the process doesn't allow it; without the tick the lock applies as before", async () => {
+  await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12 } }, async ({ entries }) => {
+    const refused = await call(saveRow, { body: body({ plannedOperatorShiftHours: 8, manualShift: true }) });
+    assert.equal(refused.statusCode, 400);
+    assert.match(refused.payload.message, /Manual Operator Planned Shift is turned off/);
+    assert.equal(entries.length, 0);
+    const locked = await call(saveRow, { body: body({ plannedOperatorShiftHours: 8 }) });
+    assert.equal(locked.statusCode, 200, JSON.stringify(locked.payload));
+    assert.equal(entries[0].plannedOperatorShiftHours, 12);
+    assert.equal(entries[0].manualShift, undefined);
+  });
+});
+
+test("manual shift: hours outside 0.25–24 are refused; on an unlocked process the tick changes nothing", async () => {
+  await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true } }, async () => {
+    const res = await call(saveRow, { body: body({ plannedOperatorShiftHours: 30, manualShift: true }) });
+    assert.equal(res.statusCode, 400);
+    assert.match(res.payload.message, /at least 0\.25 and at most 24/);
+  });
+  await withWorld({ process: { plannedShiftLocked: false, plannedShiftHours: 12, manualShiftAllowed: true } }, async ({ entries }) => {
+    const res = await call(saveRow, { body: body({ plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480 }) });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.payload));
+    assert.equal(entries[0].plannedOperatorShiftHours, 8);
+    assert.equal(entries[0].manualShift, undefined, "typed hours are normal on an unlocked process");
+    assert.equal(entries[0].review, undefined);
+  });
+});
+
+test("manual shift: approved stays approved on an edit that keeps the hours; new hours go back to review; unticking returns to the lock", async () => {
+  await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true } }, async ({ entries, processes, logs }) => {
+    await call(saveRow, { body: body({ plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480 }) });
+    const id = entries[0]._id;
+    const ok = await call(decide, { params: { sheet: "cnc", id }, body: { decision: "approved", remark: "8 h shift that day", flaggedAt: entries[0].review.flaggedAt } });
+    assert.equal(ok.statusCode, 200, JSON.stringify(ok.payload));
+    assert.equal(entries[0].review.status, "approved");
+
+    // A remark-only edit keeps the decision.
+    await call(saveRow, { body: body({ _id: id, slot: 1, plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480, remarks: "x" }) });
+    assert.equal(entries[0].review.status, "approved");
+
+    // Even after the process stops allowing it, the entry may keep its approved hours unchanged…
+    processes[0].manualShiftAllowed = false;
+    const kept = await call(saveRow, { body: body({ _id: id, slot: 1, plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480, remarks: "y" }) });
+    assert.equal(kept.statusCode, 200, JSON.stringify(kept.payload));
+    assert.equal(entries[0].review.status, "approved");
+    // …but not new manual hours.
+    const changed = await call(saveRow, { body: body({ _id: id, slot: 1, plannedOperatorShiftHours: 9, manualShift: true, actualQty: 480, okQty: 480 }) });
+    assert.equal(changed.statusCode, 400);
+    processes[0].manualShiftAllowed = true;
+
+    // New hours: pending again.
+    await call(saveRow, { body: body({ _id: id, slot: 1, plannedOperatorShiftHours: 9, manualShift: true, actualQty: 480, okQty: 480 }) });
+    assert.equal(entries[0].review.status, "pending");
+    assert.deepEqual(entries[0].review.manualShift, { hours: 9, lockedHours: 12 });
+
+    // Unticked: back on the lock's 12 h. 480 pieces in 8 h on 12 h is 66.7% Availability — fine, so the review clears.
+    await call(saveRow, { body: body({ _id: id, slot: 1, plannedOperatorShiftHours: 9, actualQty: 480, okQty: 480 }) });
+    assert.equal(entries[0].plannedOperatorShiftHours, 12);
+    assert.equal(entries[0].plannedLocked, true);
+    assert.equal(entries[0].manualShift, undefined);
+    assert.equal(entries[0].review, undefined);
+    assert.match(logs.at(-1).remark, /Back on the locked Planned Operator Shift/);
+  });
+});
+
+test("manual shift: \"apply current shift\" replaces a manual shift with the process's own and drops the manual reason", async () => {
+  await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true } }, async ({ entries }) => {
+    await call(saveRow, { body: body({ plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480 }) });
+    const id = entries[0]._id;
+    const res = await call(applyShift, { user: ADMIN_OP, params: { sheet: "cnc", id } });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.payload));
+    assert.equal(entries[0].plannedOperatorShiftHours, 12);
+    assert.equal(entries[0].manualShift, undefined);
+    assert.equal(entries[0].review, undefined, "66.7% Availability on 12 h is fine — nothing left to review");
+  });
+});
+
+test("manual shift: the Process Master tick is saved and logged — only by whoever may lock / unlock the shift", async () => {
+  const realFindOne = ShiftLockAccess.findOne;
+  ShiftLockAccess.findOne = () => ({ select: () => ({ lean: async () => null }) });
+  await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12 } }, async ({ processes, logs }) => {
+    const denied = await call(updateProcess, { user: OTHER_OP, params: { processId: PROCESS }, body: { processName: "CNC", plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true } });
+    assert.equal(denied.statusCode, 403);
+    assert.notEqual(processes[0].manualShiftAllowed, true);
+    const allowed = await call(updateProcess, { user: ADMIN_OP, params: { processId: PROCESS }, body: { processName: "CNC", plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true } });
+    assert.equal(allowed.statusCode, 200, JSON.stringify(allowed.payload));
+    assert.equal(processes[0].manualShiftAllowed, true);
+    const log = logs.at(-1);
+    assert.equal(log.changes[0].from, "Locked — 12 hr");
+    assert.equal(log.changes[0].to, "Locked — 12 hr · manual shift allowed on entries");
+  });
+  ShiftLockAccess.findOne = realFindOne;
+});
+
+test("manual shift: the reason, the notification title and the save flags", () => {
+  const { reasonText, reviewTitle } = require("../utils/entryAudit");
+  const { copyShiftFlags } = require("../utils/plannedShift");
+  const manual = { hours: 7.5, lockedHours: 12 };
+  assert.equal(reasonText([], manual), "Manual Operator Shift: 7:30 hr (locked at 12:00 hr)");
+  assert.equal(reasonText([{ metric: "performance", value: 1.2 }], manual), "Manual Operator Shift: 7:30 hr (locked at 12:00 hr) · Over 100%: Performance 120.0%");
+  assert.equal(reviewTitle([], manual), "Manual Operator Shift — review needed");
+  assert.equal(reviewTitle([{ metric: "performance", value: 1.2 }], manual), "Manual Operator Shift and OEE figures — review needed");
+  assert.equal(reviewTitle([{ metric: "performance", value: 1.2 }]), "OEE above 100% — review needed");
+  const set = {};
+  const unset = {};
+  copyShiftFlags({ plannedLocked: false, manualShift: { lockedHours: 12 } }, set, unset);
+  assert.deepEqual(set, { plannedLocked: false, manualShift: { lockedHours: 12 } });
+  assert.deepEqual(unset, {});
+  const set2 = {};
+  const unset2 = {};
+  copyShiftFlags({ manualShift: true }, set2, unset2);
+  assert.deepEqual(set2, {}, "a bare request flag is never stored");
+  assert.deepEqual(unset2, { plannedLocked: "", manualShift: "" });
+});
+
+// ── Held entries count only once approved; approvers are reminded ───────────
+
+test("totals: an entry held for OEE Review (pending or rejected) is not counted; approved and never-held ones are", () => {
+  const { isCounted, heldCounts, COUNTED_FILTER } = require("../utils/countedEntries");
+  const rows = [{}, { review: { status: "approved" } }, { review: { status: "pending" } }, { review: { status: "rejected" } }, { review: { status: "pending" } }];
+  assert.deepEqual(rows.map(isCounted), [true, true, false, false, false]);
+  assert.deepEqual(heldCounts(rows), { pending: 2, rejected: 1 });
+  assert.deepEqual(COUNTED_FILTER, { "review.status": { $nin: ["pending", "rejected"] } });
+});
+
+test("summary mail: says how many entries were left out for OEE Review", () => {
+  const { heldNote } = require("../jobs/summaryMail");
+  assert.equal(heldNote({ held: { pending: 0, rejected: 0 } }), "");
+  assert.equal(heldNote({}), "");
+  assert.equal(
+    heldNote({ held: { pending: 3, rejected: 1 } }),
+    "Not counted: 3 entries waiting for OEE Review approval and 1 entry rejected in OEE Review. An entry held for OEE Review counts in these totals only once its approver approves it.",
+  );
+});
+
+test("reminders: 4 h after review, then 8 h later, then 12 h later — three in 24 h, none once decided", () => {
+  const { nextReminderAt } = require("../jobs/reviewReminders");
+  const H = 3600000;
+  const t0 = Date.UTC(2026, 11, 23, 6, 0);
+  const flaggedAt = new Date(t0);
+  assert.equal(nextReminderAt({ status: "pending", flaggedAt }), t0 + 4 * H);
+  assert.equal(nextReminderAt({ status: "pending", flaggedAt, remindersSent: 1, lastRemindedAt: new Date(t0 + 4 * H) }), t0 + 12 * H);
+  assert.equal(nextReminderAt({ status: "pending", flaggedAt, remindersSent: 2, lastRemindedAt: new Date(t0 + 12 * H) }), t0 + 24 * H);
+  assert.equal(nextReminderAt({ status: "pending", flaggedAt, remindersSent: 3, lastRemindedAt: new Date(t0 + 24 * H) }), null);
+  assert.equal(nextReminderAt({ status: "approved", flaggedAt }), null);
+  assert.equal(nextReminderAt({ status: "rejected", flaggedAt }), null);
+});
+
+test("reminders: each goes once to the process's approvers, at hours 4, 12 and 24, and stops when decided", async () => {
+  const { tick } = require("../jobs/reviewReminders");
+  const { MODELS } = require("./oeeReview.controller");
+  const saved = { ...MODELS };
+  for (const k of Object.keys(MODELS)) if (k !== "cnc") delete MODELS[k];
+  try {
+    await withWorld({ process: { plannedShiftLocked: true, plannedShiftHours: 12, manualShiftAllowed: true, reviewApprovers: { operators: [OTHER_OP._id], roles: [] } } }, async ({ entries }) => {
+      const sent = [];
+      const realCreate = Notification.create;
+      Notification.create = async (p) => (sent.push(p), { toObject: () => p });
+      try {
+        await call(saveRow, { user: ADMIN_OP, body: body({ plannedOperatorShiftHours: 8, manualShift: true, actualQty: 480, okQty: 480 }) });
+        sent.length = 0; // the "review needed" notification itself
+        const t0 = new Date(entries[0].review.flaggedAt).getTime();
+        const H = 3600000;
+        assert.equal(await tick(new Date(t0 + 3.9 * H)), 0, "not before 4 h");
+        assert.equal(await tick(new Date(t0 + 4 * H)), 1);
+        assert.equal(await tick(new Date(t0 + 4.5 * H)), 0, "never twice");
+        assert.equal(await tick(new Date(t0 + 11.9 * H)), 0);
+        assert.equal(await tick(new Date(t0 + 12 * H)), 1);
+        assert.equal(await tick(new Date(t0 + 24 * H)), 1);
+        assert.equal(await tick(new Date(t0 + 100 * H)), 0, "three at most");
+        assert.equal(entries[0].review.remindersSent, 3);
+        assert.deepEqual(sent.map((n) => n.title), [
+          "Reminder 1 of 3 — OEE Review approval pending",
+          "Reminder 2 of 3 — OEE Review approval pending",
+          "Reminder 3 of 3 — OEE Review approval pending",
+        ]);
+        assert.ok(sent.every((n) => n.recipientId === OTHER_OP._id && n.type === "oeeReview"), "to the approver");
+        assert.match(sent[0].message, /Manual Operator Shift: 8:00 hr \(locked at 12:00 hr\)/);
+        assert.match(sent[0].message, /not counted in the daily and weekly totals/);
+        assert.equal(sent[0].referenceId.reminder, 1);
+
+        // A decided entry gets none: a fresh one, approved before 4 h.
+        await call(saveRow, { user: ADMIN_OP, body: body({ machineOnTime: "17:00", machineOffTime: "19:00", plannedOperatorShiftHours: 3, manualShift: true, actualQty: 120, okQty: 120 }) });
+        const second = entries[1];
+        await call(decide, { params: { sheet: "cnc", id: second._id }, body: { decision: "approved", remark: "ok", flaggedAt: second.review.flaggedAt } });
+        sent.length = 0;
+        const t1 = new Date(second.review.flaggedAt).getTime();
+        assert.equal(await tick(new Date(t1 + 30 * H)), 0);
+        assert.equal(sent.length, 0);
+      } finally {
+        Notification.create = realCreate;
+      }
+    });
+  } finally {
+    Object.assign(MODELS, saved);
+  }
+});

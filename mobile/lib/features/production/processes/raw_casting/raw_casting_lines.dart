@@ -565,7 +565,7 @@ Widget plannedShiftLine(EntryLineContext c) {
           ? "Can't be less than the Inspection Working Hours ($workingHm)."
           : planned != null
           ? '= ${hoursToHm(planned)} hr'
-          : "Type hours — 7.75 is 7 h 45 min. The same as the Inspection Working Hours gives the sheet's own figures.",
+          : "Type hours:minutes — 7:45 is 7 h 45 min. The same as the Inspection Working Hours gives the sheet's own figures.",
     ?lockNote,
   ];
   return EntryLineCard(
@@ -589,7 +589,7 @@ Widget plannedShiftLine(EntryLineContext c) {
             hint: plannedHint.isEmpty ? null : plannedHint.join('\n'),
             child: c.keyed(
               'plannedOperatorShiftHours',
-              c.numBox(
+              c.shiftBox(
                 'plannedOperatorShiftHours',
                 decimals: true,
                 maxLength: 5,

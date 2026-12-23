@@ -38,7 +38,7 @@ void main() {
         expect(spec.hasAnyEntryData([e]), isFalse);
       });
 
-      test('an edited record becomes form text (planned shift as decimal hours) and validates clean', () {
+      test('an edited record becomes form text (planned shift as hours:minutes) and validates clean', () {
         final v = spec.toFormValues({
           ...twinRow(),
           'plannedOperatorShiftHours': 8.5,
@@ -49,11 +49,11 @@ void main() {
         expect(v['okQty'], '400');
         expect(v['rejectBreakdown'], {'Tool Mark': '12', 'Dimension Out': '8'});
         expect(v['totalCycleSec'], '60');
-        // 8 h 30 min is typed 8.5 on the sheet; 5 h 20 min is 5.33.
-        expect(v['plannedOperatorShiftHours'], '8.5');
+        // The box shows hours:minutes: 8 h 30 min is 8:30; 5 h 20 min is 5:20.
+        expect(v['plannedOperatorShiftHours'], '8:30');
         expect(
           spec.toFormValues({...twinRow(), 'plannedOperatorShiftHours': 5.3333333333})['plannedOperatorShiftHours'],
-          '5.33',
+          '5:20',
         );
         expect(v['slot'], 2);
         expect(v['vendor'], 'v1');

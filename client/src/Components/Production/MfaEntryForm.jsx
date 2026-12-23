@@ -8,6 +8,9 @@ import NumberInput from "./NumberInput";
 import MachineStatusSelect from "./MachineStatusSelect";
 import OeeCheck from "./OeeCheck";
 import FormLine from "./FormLine";
+import ManualShiftToggle from "./ManualShiftToggle";
+import ShiftHoursInput from "./ShiftHoursInput";
+import { activeShiftLock } from "../../utils/plannedShift";
 import SearchablePartSelect from "./SearchablePartSelect";
 import { ProductionMasterFields } from "./QuantityMaster";
 import { useAlert } from "../../context/AlertContext";
@@ -132,6 +135,8 @@ const EntryBlock = ({
   expanded,
   booked = [],
   plannedLock = null,
+  // The block's full lock, manual tick included (plannedLock is null while it is on).
+  shiftSetting = null,
   savedRows = [],
   onExpand,
   onChange,
@@ -363,6 +368,8 @@ const EntryBlock = ({
 
         {!statusOnly && (
           <>
+            {/* Manual Operator Shift (Process Master allows it): unlocks Planned Operator Shift below for this entry. */}
+            <ManualShiftToggle lock={shiftSetting} checked={!!values.manualShift} onChange={(on) => onChange(index, "manualShift", on)} />
             <Line id={2} errors={errors} isSubmit={isSubmit} values={values}>
               <Row className="g-1">
                 <Field label="Item Name" required error={err("itemName")} cols={{ xs: 12, lg: 8 }} fieldKey="itemName">
@@ -457,7 +464,7 @@ const EntryBlock = ({
             >
               <Row className="g-1">
                 <Field label="Planned Operator Shift (hours)" required error={err("plannedOperatorShiftHours")} cols={THIRD} fieldKey="plannedOperatorShiftHours">
-                  <NumberInput
+                  <ShiftHoursInput
                     name="plannedOperatorShiftHours"
                     disabled={!!plannedLock}
                     value={values.plannedOperatorShiftHours}
@@ -473,7 +480,7 @@ const EntryBlock = ({
                         ? `Can't be less than the ${MFA_LABELS.hours} (${hoursToHm(workingMin / 60)}).`
                         : planned !== null
                           ? `= ${hoursToHm(planned)} hr`
-                          : `Type hours — 9.42 is 9 h 25 min. The same as the ${MFA_LABELS.hours} gives the sheet's own figures.`}
+                          : `Type hours:minutes — 9:25 is 9 h 25 min. The same as the ${MFA_LABELS.hours} gives the sheet's own figures.`}
                     </p>
                   )}
                   {plannedLock && (
@@ -658,7 +665,8 @@ const MfaEntryForm = ({
           canRemove={!isEdit && entries.length > 1}
           expanded={isEdit || expandedIndex === i}
           booked={booked[i] || []}
-          plannedLock={plannedLocks[i] || null}
+          plannedLock={activeShiftLock(plannedLocks[i])}
+          shiftSetting={plannedLocks[i] || null}
           savedRows={savedRows}
           onExpand={setExpandedIndex}
           onChange={onChange}

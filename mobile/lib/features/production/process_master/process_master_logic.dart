@@ -22,6 +22,9 @@ Json initialProcessValues() => {
   'dataEntryMenuLabel': '',
   'plannedShiftLocked': true,
   'plannedShiftHours': jsNumStr(lockedShiftHours),
+  // Even while locked, the data entry may type one entry's own hours (web
+  // "Allow manual Operator Planned Shift in data entry").
+  'manualShiftAllowed': false,
   // Who approves this process's OEE reviews: operators by id, and whole roles.
   'reviewApproverIds': <String>[],
   'reviewApproverRoleIds': <String>[],
@@ -46,6 +49,7 @@ Json valuesFromProcess(Json p) {
     'dataEntryMenuLabel': '${p['dataEntryMenuLabel'] ?? ''}',
     'plannedShiftLocked': p['plannedShiftLocked'] != false,
     'plannedShiftHours': hours == null ? jsNumStr(lockedShiftHours) : (hours is num ? jsNumStr(hours) : '$hours'),
+    'manualShiftAllowed': p['manualShiftAllowed'] == true,
     'reviewApproverIds': _ids(p['reviewApprovers'], 'operators'),
     'reviewApproverRoleIds': _ids(p['reviewApprovers'], 'roles'),
     'isActive': p['isActive'] != false,
@@ -120,6 +124,7 @@ Json processPayload(Json v) {
     'processName': '${v['processName'] ?? ''}'.trim(),
     'plannedShiftLocked': v['plannedShiftLocked'] != false,
     'plannedShiftHours': hours == hours.truncateToDouble() && hours.isFinite ? hours.toInt() : hours,
+    'manualShiftAllowed': v['manualShiftAllowed'] == true,
   };
 }
 
@@ -145,7 +150,7 @@ String dashboardSummary(Json row) {
 String plannedShiftText(Json row) {
   if (row['plannedShiftLocked'] == false) return 'Unlocked · manual';
   final h = row['plannedShiftHours'] ?? lockedShiftHours;
-  return 'Locked · ${h is num ? jsNumStr(h) : h} hr';
+  return 'Locked · ${h is num ? jsNumStr(h) : h} hr${row['manualShiftAllowed'] == true ? ' · manual allowed' : ''}';
 }
 
 /// A saved process's machine names for the table ("None assigned" when empty).

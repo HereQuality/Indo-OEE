@@ -74,6 +74,12 @@ const ProcessSchema = new mongoose.Schema(
       max: [24, "Planned shift can't be more than 24 hours"],
       default: 12,
     },
+    // Manual Operator Shift: while the shift is locked, may an entry still carry
+    // hours typed by hand (the entry form's "manual shift" tick)? Off by default.
+    // Such an entry is worked out on its own hours and always goes to OEE Review
+    // (utils/plannedShift.js, utils/entryAudit.js). Changed only by whoever may
+    // lock / unlock the shift.
+    manualShiftAllowed: { type: Boolean, default: false },
     // Who reviews this process's entries that are held for OEE Review (a figure
     // above 100% or at 50% and under) — its approvers / higher authority, picked
     // in Process Master by an Admin: operators by name, or whole roles. They see

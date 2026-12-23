@@ -13,7 +13,7 @@ import { hoursToHm, parseShiftHours } from "./shiftHours";
  *               Working: only Date and Worker Name — nothing else is asked for.
  *   Required    Date, Worker Name, Item Name, Standard Inspection Time per
  *               Piece (> 0), Inspection Start / End Time, TOTAL QTY, Planned
- *               Operator Shift (typed as decimal hours like the sheet, not less
+ *               Operator Shift (typed as hours:minutes, not less
  *               than the Inspection Working Hours; fixed by Process Master while
  *               locked).
  *   Optional    Vendor Name, Challan No. (the sheet's own rows often leave them blank).
@@ -109,10 +109,10 @@ export const validateRawCastingEntry = (v, { saved = null } = {}) => {
     errors.rejectBreakdown = `Total Defects (${defects}) can't be more than TOTAL QTY (${total})`;
   }
 
-  // Planned Operator Shift is typed as decimal hours like the sheet (5.33 = 5 h 20 min).
+  // Planned Operator Shift is typed as hours:minutes (7:45 = 7 h 45 min).
   const planned = parseShiftHours(v.plannedOperatorShiftHours).hours;
   if (blank(v.plannedOperatorShiftHours)) errors.plannedOperatorShiftHours = "Planned Operator Shift is required";
-  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours as on the sheet, like 7.75 or 2.67";
+  else if (planned === null) errors.plannedOperatorShiftHours = "Enter hours:minutes, like 7:45 or 2:40";
   else if (planned <= 0 || planned > 24) errors.plannedOperatorShiftHours = "Must be more than 0:00 and at most 24:00";
   else {
     // Not while End isn't after Start: the span would wrap past midnight

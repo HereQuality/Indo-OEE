@@ -8,6 +8,9 @@ import NumberInput from "./NumberInput";
 import MachineStatusSelect from "./MachineStatusSelect";
 import OeeCheck from "./OeeCheck";
 import FormLine from "./FormLine";
+import ManualShiftToggle from "./ManualShiftToggle";
+import ShiftHoursInput from "./ShiftHoursInput";
+import { activeShiftLock } from "../../utils/plannedShift";
 import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
 import { useAlert } from "../../context/AlertContext";
@@ -129,6 +132,8 @@ const EntryBlock = ({
   booked = [],
   takenWorkers = [],
   plannedLock = null,
+  // The block's full lock, manual tick included (plannedLock is null while it is on).
+  shiftSetting = null,
   savedRows = [],
   onExpand,
   onChange,
@@ -366,6 +371,8 @@ const EntryBlock = ({
 
         {!statusOnly && (
           <>
+            {/* Manual Operator Shift (Process Master allows it): unlocks Planned Operator Shift below for this entry. */}
+            <ManualShiftToggle lock={shiftSetting} checked={!!values.manualShift} onChange={(on) => onChange(index, "manualShift", on)} />
             <Line id={2} errors={errors} isSubmit={isSubmit} values={values}>
               <Row className="g-1">
                 <Field label="Part Name" required error={err("itemName")} cols={{ xs: 12, lg: showVendor ? 5 : 9 }} fieldKey="itemName">
@@ -444,7 +451,7 @@ const EntryBlock = ({
             >
               <Row className="g-1">
                 <Field label="Planned Operator Shift (hours)" required error={err("plannedOperatorShiftHours")} cols={THIRD} fieldKey="plannedOperatorShiftHours">
-                  <NumberInput
+                  <ShiftHoursInput
                     name="plannedOperatorShiftHours"
                     disabled={!!plannedLock}
                     value={values.plannedOperatorShiftHours}
@@ -460,7 +467,7 @@ const EntryBlock = ({
                         ? `Can't be less than the Worker Shift Time (${hoursToHm(workingMin / 60)}).`
                         : planned !== null
                           ? `= ${hoursToHm(planned)} hr`
-                          : "Type hours as on the sheet — 3.5 is 3 h 30 min."}
+                          : "Type hours:minutes — 7:45 is 7 h 45 min."}
                     </p>
                   )}
                   {plannedLock && (
@@ -656,7 +663,8 @@ const RubberEntryForm = ({
           booked={booked[i] || []}
           // Workers another block of this form already has on the same date can't be picked again.
           takenWorkers={entries.filter((o, j) => j !== i && o.machine && o.date === values.date).map((o) => String(o.machine))}
-          plannedLock={plannedLocks[i] || null}
+          plannedLock={activeShiftLock(plannedLocks[i])}
+          shiftSetting={plannedLocks[i] || null}
           savedRows={savedRows}
           onExpand={setExpandedIndex}
           onChange={onChange}

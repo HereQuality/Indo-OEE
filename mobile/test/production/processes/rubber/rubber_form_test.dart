@@ -363,7 +363,7 @@ void main() {
         'date', 'worker', 'process', 'vendor', 'machineStatus', 'workingMode', 'slot', 'item',
         'workingStatus', 'itemName', 'remarks', 'otherMinRemark', 'rejectOtherRemark',
         'machineOnTime', 'machineOffTime',
-        'totalCycleSec', 'actualQty', 'okQty', 'plannedOperatorShiftHours',
+        'totalCycleSec', 'actualQty', 'okQty', 'manualShift', 'plannedOperatorShiftHours',
         'plannedDownMin', 'setupMin', 'noManPowerMin', 'materialShiftingMin', 'noMaterialMin', 'noPowerMin', 'lunchMin', 'otherMin',
         'rejectBreakdown', 'rejectReason',
       });
@@ -572,7 +572,7 @@ void main() {
           {...lockedProcess, 'plannedShiftLocked': true, 'plannedShiftHours': 8.5},
         ],
       );
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '8.5');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '8:30');
       expect(find.textContaining('Fixed at 8:30 hr — locked in Process Master'), findsOneWidget);
       expect(tester.widget<EntryTextField>(find.byKey(const ValueKey('entry0/plannedOperatorShiftHours'))).enabled, isFalse);
     });
@@ -631,7 +631,7 @@ void main() {
       expect(v['actualQty'], '600');
       expect(v['okQty'], '590');
       expect(v['rejectBreakdown'], {'Tool Mark': '6', 'Other': '4'});
-      expect(v['plannedOperatorShiftHours'], '8.5');
+      expect(v['plannedOperatorShiftHours'], '8:30');
       expect(bar(tester).canSave, isTrue);
       await tapSave(tester);
       await tester.pumpAndSettle();

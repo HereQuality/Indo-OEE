@@ -956,3 +956,13 @@ html:not(.dark) .nav-link[role="tab"]:not(.active) { color: #0a58ca; }
   .ticket-inbox__foot > .ticket-inbox__open { flex: 1 1 100%; }
 }
 
+
+/* The entry forms' "Enter manual Operator Planned Shift" tick
+   (Components/Production/ManualShiftToggle.jsx). */
+.manual-shift-toggle { background: var(--bs-tertiary-bg, #f8f9fa); }
+/* The touch-size tick never runs into its label on a phone. */
+.manual-shift-toggle .form-check { display: flex; align-items: flex-start; gap: 0.5rem; padding-left: 0; }
+.manual-shift-toggle .form-check .form-check-input { float: none; margin-left: 0; flex-shrink: 0; }
+.manual-shift-toggle.is-on { border-color: #f59e0b !important; background: #fffbeb; }
+.dark .manual-shift-toggle { background: rgba(255, 255, 255, 0.03); }
+.dark .manual-shift-toggle.is-on { border-color: #b45309 !important; background: rgba(245, 158, 11, 0.12); }

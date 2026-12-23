@@ -359,7 +359,7 @@ void main() {
         'date', 'worker', 'process', 'vendor', 'machineStatus', 'workingMode', 'slot', 'item',
         'workingStatus', 'itemName', 'remarks', 'otherMinRemark', 'rejectOtherRemark',
         'machineOnTime', 'machineOffTime',
-        'totalCycleSec', 'actualQty', 'okQty', 'plannedOperatorShiftHours', 'setupMin', 'bdMechMin', 'lunchMin', 'otherMin',
+        'totalCycleSec', 'actualQty', 'okQty', 'manualShift', 'plannedOperatorShiftHours', 'setupMin', 'bdMechMin', 'lunchMin', 'otherMin',
         'rejectBreakdown', 'rejectReason',
       });
       expect(b.containsKey('machine'), isFalse, reason: 'the API names it worker');
@@ -597,7 +597,7 @@ void main() {
           {...lockedProcess, 'plannedShiftLocked': true, 'plannedShiftHours': 12},
         ],
       );
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12:00');
       expect(find.textContaining('Fixed at 12:00 hr — locked in Process Master'), findsOneWidget);
     });
 
@@ -611,7 +611,7 @@ void main() {
         ],
       );
       expect(form(tester).entries[0]['plannedOperatorShiftHours'], '');
-      expect(find.text("Type hours — 6.75 is 6 h 45 min. The same as the Machine Shift Time gives the sheet's own figures."), findsOneWidget);
+      expect(find.text("Type hours:minutes — 6:45 is 6 h 45 min. The same as the Machine Shift Time gives the sheet's own figures."), findsOneWidget);
     });
   });
 
@@ -672,7 +672,7 @@ void main() {
       expect(v['actualQty'], '796');
       expect(v['okQty'], '790');
       expect(v['rejectBreakdown'], {'Blow Holes Casting': '2', 'TAP Broken Casting': '3', 'Other': '1'});
-      expect(v['plannedOperatorShiftHours'], '6.75');
+      expect(v['plannedOperatorShiftHours'], '6:45');
       expect(bar(tester).canSave, isTrue);
       await tapSave(tester);
       await tester.pumpAndSettle();
@@ -699,7 +699,7 @@ void main() {
           {...lockedProcess, 'plannedShiftLocked': true, 'plannedShiftHours': 12},
         ],
       );
-      expect(form(tester).entries.single['plannedOperatorShiftHours'], '6.75');
+      expect(form(tester).entries.single['plannedOperatorShiftHours'], '6:45');
       expect(find.textContaining('Kept as this entry was saved — set by Process Master'), findsOneWidget);
     });
 

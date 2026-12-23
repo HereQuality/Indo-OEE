@@ -60,6 +60,9 @@ const initialState = {
   // at 12 h by default; unlocked, the hours set here. Admin / Super Admin only.
   plannedShiftLocked: true,
   plannedShiftHours: LOCKED_SHIFT_HOURS,
+  // While locked: may an entry still carry hours typed by hand (the entry
+  // form's "manual shift" tick)? Such entries always go to OEE Review.
+  manualShiftAllowed: false,
   // Who approves this process's OEE reviews: operators by id, and whole roles.
   reviewApproverIds: [],
   reviewApproverRoleIds: [],
@@ -215,6 +218,7 @@ const ProcessMaster = () => {
           dataEntryMenuLabel: p.dataEntryMenuLabel || "",
           plannedShiftLocked: p.plannedShiftLocked !== false,
           plannedShiftHours: p.plannedShiftHours ?? LOCKED_SHIFT_HOURS,
+          manualShiftAllowed: p.manualShiftAllowed === true,
           reviewApproverIds: (p.reviewApprovers?.operators || []).map(String),
           reviewApproverRoleIds: (p.reviewApprovers?.roles || []).map(String),
           isActive: p.isActive,
@@ -263,6 +267,7 @@ const ProcessMaster = () => {
     processName: values.processName.trim(),
     plannedShiftLocked: values.plannedShiftLocked !== false,
     plannedShiftHours: values.plannedShiftHours === "" ? LOCKED_SHIFT_HOURS : Number(values.plannedShiftHours),
+    manualShiftAllowed: values.manualShiftAllowed === true,
   });
 
   const handleSave = (e) => {
@@ -414,7 +419,7 @@ const ProcessMaster = () => {
     },
     {
       name: "Planned Shift",
-      selector: (row) => (row.plannedShiftLocked === false ? "Unlocked · manual" : `Locked · ${row.plannedShiftHours ?? LOCKED_SHIFT_HOURS} hr`),
+      selector: (row) => (row.plannedShiftLocked === false ? "Unlocked · manual" : `Locked · ${row.plannedShiftHours ?? LOCKED_SHIFT_HOURS} hr${row.manualShiftAllowed ? " · manual allowed" : ""}`),
       minWidth: "140px",
       wrap: true,
     },
@@ -668,6 +673,31 @@ const ProcessMaster = () => {
                     <span className="text-muted small">
                       Every role and every active operator is listed, and new ones appear automatically. The Super Admin can always do this. {shiftAccess.configured === false ? "Until you save, Full access users can too." : "Applies to all processes."}
                     </span>
+                  </div>
+                </div>
+              )}
+              {/* Manual Operator Shift: even while locked, this process's data
+                  entry may type one entry's own hours (server/utils/plannedShift.js).
+                  Saved with the process, by whoever may lock / unlock. */}
+              {values.plannedShiftLocked && (
+                <div className="border-top pt-2 mt-2" data-testid="manual-shift-allowed-box">
+                  <div className="form-check mb-1">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      id="manual-shift-allowed"
+                      checked={!!values.manualShiftAllowed}
+                      disabled={!canSetShift}
+                      onChange={(e) => setValues({ ...values, manualShiftAllowed: e.target.checked })}
+                    />
+                    <label className="form-check-label small fw-semibold" htmlFor="manual-shift-allowed">
+                      Allow manual Operator Planned Shift in data entry
+                    </label>
+                  </div>
+                  <div className="text-muted small">
+                    Even while the shift is locked, this process's data entry form offers an "Enter manual Operator Planned Shift" tick: the person
+                    entering can type that entry's own hours, and its figures are worked out on them. Every such entry goes to OEE Review, and counts in
+                    the daily and weekly totals only once its approver approves it.
                   </div>
                 </div>
               )}

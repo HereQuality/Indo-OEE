@@ -76,7 +76,7 @@ Json spmToFormValues(Json row, {DateTime? now}) {
   out['slot'] = row['slot'];
   // Actual Quantity and the Rejection Master split (an older entry has neither: Actual = OK + Rejected).
   out.addAll(quantityFormValues(row));
-  // A stored shift is decimal hours; the box shows it as typed (5 h 20 min -> "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min -> "5:20").
   out['plannedOperatorShiftHours'] = hoursToShiftInput(row['plannedOperatorShiftHours']);
   return out;
 }
@@ -125,7 +125,7 @@ Json spmToPayload(Json v, {required bool isEdit}) {
     for (final k in spmNumberFields) k: _numberOut(v, k),
     // The Rejection Master split and its "Other" remark. rejectedQty is never sent: the server derives it (Actual − OK).
     ...rejectPayload(v, _wire),
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': planned == null ? '' : _wire(hmToWireHours(planned)),
     // Lunch is optional on the form; the server wants a 0 rather than nothing.
     'lunchMin': _blank(v['lunchMin']) ? 0 : _numberOut(v, 'lunchMin'),

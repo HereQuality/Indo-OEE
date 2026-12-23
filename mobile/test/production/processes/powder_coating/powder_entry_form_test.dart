@@ -317,7 +317,7 @@ void main() {
         'workingStatus', 'itemName', 'otherActivity', 'remarks', 'otherMinRemark',
         'machineOnTime', 'machineOffTime',
         'totalCycleSec', 'actualQty', 'lessCoatingQty', 'dotsQty', 'missCoatingQty', 'otherDefectQty',
-        'otherActivityMin', 'plannedOperatorShiftHours', 'lunchMin', 'otherMin',
+        'otherActivityMin', 'manualShift', 'plannedOperatorShiftHours', 'lunchMin', 'otherMin',
       });
       expect(b.containsKey('machine'), isFalse, reason: 'the API names it worker');
       expect(b.containsKey('okQty'), isFalse);
@@ -516,7 +516,7 @@ void main() {
       final v = form(tester).entries.single;
       expect(v['machine'], 'w2');
       expect(v['actualQty'], '600');
-      expect(v['plannedOperatorShiftHours'], '8.5');
+      expect(v['plannedOperatorShiftHours'], '8:30');
       expect(bar(tester).canSave, isTrue);
       await tapSave(tester);
       await tester.pumpAndSettle();

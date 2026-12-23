@@ -57,7 +57,7 @@ import {
   validateEntry,
 } from "../../../../../client/src/utils/entryValidation.js";
 import { FORMULAS } from "../../../../../client/src/utils/sheetFormulas.js";
-import { hoursToHm, hoursToShiftInput, parseShiftHours, hmToWireHours } from "../../../../../client/src/utils/shiftHours.js";
+import { hoursToHm, hoursToShiftInput, parseShiftHours, hmToWireHours, typedShift } from "../../../../../client/src/utils/shiftHours.js";
 
 const OUT = process.env.OUT_DIR;
 if (!OUT) throw new Error("set OUT_DIR");
@@ -648,10 +648,13 @@ write("metrics_over_100.json", {
 });
 const hmInputs = [0, 1, 3.5, 7.5, 8, 8.25, 8.999, 11.99999, 0.5, 0.008, 0.0083, 0.0084, 0.00833, 24, 25.5, 100, -1, -0.5, -2.5, -0.008, -0.0083, 1 / 3, 2 / 3, 59.99, 1e9, "3.5", "abc", "", null, undefined, NaN, Infinity, true, " 8 ", "8.30", 3.3333333333];
 const hmTexts = ["", " ", "3", "3.", "3.3", "3.30", "3.5", "3.05", "3.59", "3.60", "3.99", "3.123", "3,30", "03.30", "123.30", "1234.30", "0.00", "0.1", ".30", "abc", "3.3x", "24", "24.00", "24.01", "-3", "3 .30", null, undefined, 3, 3.5, 8.3, 8.0, 0, NaN, true];
+// hours:minutes, as the box is typed since 2026-12-23 ("7:45" is 7 h 45 min; minutes stop at 59).
+const clockTexts = ["7:45", "7:5", "7:05", "7:", "8:00", "0:15", "0:00", "12:30", "23:59", "24:00", "24:01", "7:59", "7:60", "7:99", ":30", ":", "7:45:00", "123:00", "07:45", " 7:45 ", "7::45", "7:4a"];
 write("shift_hours.json", {
   hoursToHm: hmInputs.map((h) => ({ h: enc(h), out: hoursToHm(h) })),
   hoursToShiftInput: hmInputs.map((h) => ({ h: enc(h), out: hoursToShiftInput(h) })),
-  parseShiftHours: hmTexts.map((t) => ({ t: enc(t), out: parseShiftHours(t) })),
+  parseShiftHours: [...hmTexts, ...clockTexts].map((t) => ({ t: enc(t), out: parseShiftHours(t) })),
+  typedShift: ["", "7", "7:", "7.", "7,", "7:4", "7:45", "7.45", "7,45", "7:5", "7:59", "7:60", "7:6", "7.60", "7:99", "12:3", "123", "7:456", "7:45:", "7a", "a", ":", ":5", "::", "7.4.5", "7 ", "-7", "24:00", "99:59"].map((t) => ({ t, out: typedShift(t) })),
   hmToWireHours: [0, 3.5, 3 + 50 / 60, 8.3333333333, 1 / 3, 24, 0.1 + 0.2, 1e-7].map((h) => ({ h, out: hmToWireHours(h) })),
 });
 

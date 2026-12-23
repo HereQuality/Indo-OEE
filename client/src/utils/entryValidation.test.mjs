@@ -100,7 +100,7 @@ test("bookedRanges lists what the machine already has, minus the row being edite
 });
 
 // ── Planned Operator Shift (decimal hours), Lunch / Rest, stoppage ───────────────────
-import { hoursToHm, hoursToShiftInput, parseShiftHours } from "./shiftHours";
+import { hoursToHm, hoursToShiftInput, parseShiftHours, typedShift } from "./shiftHours";
 import { validateEntry as validate } from "./entryValidation";
 
 const block = (o = {}) => ({
@@ -110,8 +110,29 @@ const block = (o = {}) => ({
   plannedOperatorShiftHours: "9.00", lunchMin: "", ...o,
 });
 
-test("Planned is typed in decimal hours like the sheet, taken to the whole minute", () => {
-  // The real RIVET sheet (11/A, 21-06-2025): 5.33, 1 and 0.5 are 5 h 20 min, 1 h and 30 min.
+test("Planned is typed as hours:minutes — 7:45 is 7 h 45 min, minutes stop at 59; a decimal from before still reads", () => {
+  assert.equal(parseShiftHours("7:45").hours, 7.75);
+  assert.equal(parseShiftHours("7:05").hours * 60, 425);
+  assert.equal(parseShiftHours("7:5").hours * 60, 425, "one minute digit is that many minutes");
+  assert.equal(parseShiftHours("8:").hours, 8);
+  assert.equal(parseShiftHours("24:00").hours, 24);
+  assert.equal(parseShiftHours("7:60").hours, null, "a 60th minute is the next hour");
+  assert.equal(parseShiftHours(":30").hours, null);
+  // What the box shows is what was typed: hours:minutes.
+  assert.equal(hoursToShiftInput(7.75), "7:45");
+  assert.equal(hoursToShiftInput(12), "12:00");
+  // Typing: "." and "," type the ":"; minutes past 59 are refused.
+  assert.deepEqual(typedShift("7.45"), { text: "7:45" });
+  assert.deepEqual(typedShift("7,4"), { text: "7:4" });
+  assert.deepEqual(typedShift("7:59"), { text: "7:59" });
+  assert.deepEqual(typedShift("7:60"), { text: null, reason: "minutes" });
+  assert.deepEqual(typedShift("7:6"), { text: "7:6" });
+  assert.deepEqual(typedShift("123"), { text: null, reason: "format" });
+  assert.deepEqual(typedShift("7:455"), { text: null, reason: "format" });
+  assert.deepEqual(typedShift("a"), { text: null, reason: "format" });
+  assert.deepEqual(typedShift(""), { text: "" });
+  // A decimal from before this change — the real RIVET sheet (11/A, 21-06-2025):
+  // 5.33, 1 and 0.5 are 5 h 20 min, 1 h and 30 min.
   assert.equal(Math.round(parseShiftHours("5.33").hours * 60), 320);
   assert.equal(parseShiftHours("0.5").hours, 0.5);
   assert.equal(parseShiftHours("1").hours, 1);
@@ -122,8 +143,8 @@ test("Planned is typed in decimal hours like the sheet, taken to the whole minut
   assert.equal(parseShiftHours("abc").hours, null);
   assert.equal(hoursToHm(3.5), "3:30");
   // What the box shows for a saved shift reads back to the very same minute.
-  assert.equal(hoursToShiftInput(320 / 60), "5.33");
-  assert.equal(hoursToShiftInput(7.5), "7.5");
+  assert.equal(hoursToShiftInput(320 / 60), "5:20");
+  assert.equal(hoursToShiftInput(7.5), "7:30");
   for (let min = 0; min <= 24 * 60; min += 1) {
     assert.equal(Math.round(parseShiftHours(hoursToShiftInput(min / 60)).hours * 60), min);
   }
@@ -132,7 +153,7 @@ test("Planned is typed in decimal hours like the sheet, taken to the whole minut
 test("Planned Operator Shift can't be less than the Machine Shift; 8.75 is 8 h 45 min", () => {
   assert.equal(validate(block({ plannedOperatorShiftHours: "7.30" })).plannedOperatorShiftHours, "Planned Operator Shift can't be less than the Machine Shift (8:00)");
   assert.equal(validate(block({ plannedOperatorShiftHours: "8.75" })).plannedOperatorShiftHours, undefined);
-  assert.equal(validate(block({ plannedOperatorShiftHours: "abc" })).plannedOperatorShiftHours, "Enter hours as on the sheet, like 8.5 or 5.33");
+  assert.equal(validate(block({ plannedOperatorShiftHours: "abc" })).plannedOperatorShiftHours, "Enter hours:minutes, like 8:30 or 5:20");
   assert.equal(validate(block({ plannedOperatorShiftHours: "8.00" })).plannedOperatorShiftHours, undefined);
 });
 
@@ -357,4 +378,41 @@ test("a locked 12 h counts once per machine per day; typed Planned adds up like 
     { itemName: "B", totalCycleSec: 60, machineOnTime: "14:00", machineOffTime: "21:00", okQty: 1, actualQty: 1, plannedOperatorShiftHours: 12, plannedLocked: true },
   ])[0];
   close(long.unreportedMin, 15 * 60 - 2); // 15 h of runs, 2 × 60 s effective
+});
+
+// ── Manual Operator Shift (2026-12-23) ──────────────────────────────────────
+import { shiftSettingOf, entryShiftLock, activeShiftLock } from "./plannedShift.js";
+import { withDecimalPlanned } from "./entryValidation.js";
+
+test("manual shift: a locked process says whether it allows one", () => {
+  assert.deepEqual(shiftSettingOf({ plannedShiftLocked: true, plannedShiftHours: 12 }), { locked: true, hours: 12, manualAllowed: false });
+  assert.deepEqual(shiftSettingOf({ plannedShiftLocked: true, plannedShiftHours: 8, manualShiftAllowed: true }), { locked: true, hours: 8, manualAllowed: true });
+  assert.equal(shiftSettingOf({ plannedShiftLocked: false, manualShiftAllowed: true }), null, "unlocked: typed anyway");
+});
+
+test("manual shift: the tick unlocks the box only where allowed; unticking an edited manual entry goes back to the lock", () => {
+  const allowed = { locked: true, hours: 12, manualAllowed: true };
+  const off = { locked: true, hours: 12, manualAllowed: false };
+  // New entry.
+  assert.equal(entryShiftLock(allowed, { manualShift: true }).manual, true);
+  assert.equal(activeShiftLock(entryShiftLock(allowed, { manualShift: true })), null, "the box obeys no lock");
+  assert.equal(entryShiftLock(off, { manualShift: true }).manual, false, "not allowed: still locked");
+  assert.equal(activeShiftLock(entryShiftLock(allowed, {})).hours, 12);
+  // Editing a locked entry keeps its saved hours…
+  assert.equal(entryShiftLock(allowed, {}, { savedPlanned: 12 }).fromEntry, true);
+  // …a saved manual entry, still ticked, keeps them too — read-only when manual is now off…
+  const keptManual = entryShiftLock(off, { manualShift: true }, { savedPlanned: 9, savedManual: true });
+  assert.equal(keptManual.fromEntry, true);
+  assert.equal(keptManual.manual, false);
+  assert.equal(keptManual.savedManual, true);
+  // …and unticked, it takes the lock's hours again.
+  assert.equal(entryShiftLock(off, { manualShift: false }, { savedPlanned: 9, savedManual: true }).fromEntry, false);
+  assert.equal(entryShiftLock(null, { manualShift: true }), null);
+});
+
+test("manual shift: never counted as the locked day", () => {
+  const lock = { locked: true, hours: 12, fromEntry: false };
+  assert.equal(withDecimalPlanned({ plannedOperatorShiftHours: "12" }, lock).plannedLocked, true);
+  assert.equal(withDecimalPlanned({ plannedOperatorShiftHours: "9", manualShift: true }, null).plannedLocked, false);
+  assert.equal(withDecimalPlanned({ plannedOperatorShiftHours: "9", manualShift: true, plannedLocked: true }, null).plannedLocked, false, "a locked entry ticked manual on edit");
 });

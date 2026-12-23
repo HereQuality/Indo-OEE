@@ -502,9 +502,46 @@ class _ProcessFormScreenState extends State<ProcessFormScreen> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(hoursError, style: TextStyle(color: s.error, fontSize: 12.5)),
             ),
+          // Manual Operator Shift (web "Allow manual Operator Planned Shift in data
+          // entry"): even while locked, this process's data entry may type one
+          // entry's own hours. Saved with the process, by whoever may lock / unlock.
+          if (locked) _manualShiftTick(context, can),
           _note(
             context,
             "Planned Operator Shift for this process's machines. Locked: the hours below, fixed on every entry. Unlocked: the hours are typed by hand on each data entry. Entries already saved keep their own value.${can ? '' : ' Only Admin or Super Admin can change this.'}",
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _manualShiftTick(BuildContext context, bool can) {
+    final s = Theme.of(context).colorScheme;
+    final on = _v['manualShiftAllowed'] == true;
+    return Container(
+      key: const ValueKey('process/manual-shift-allowed-box'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: s.outlineVariant))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CheckboxListTile(
+            key: const ValueKey('process/manual-shift-allowed'),
+            value: on,
+            onChanged: can ? (b) => _set('manualShiftAllowed', b == true) : null,
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text(
+              'Allow manual Operator Planned Shift in data entry',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+            ),
+          ),
+          _note(
+            context,
+            "Even while the shift is locked, this process's data entry form offers an \"Enter manual Operator Planned Shift\" tick: the person entering can type that entry's own hours, and its figures are worked out on them. Every such entry goes to OEE Review, and counts in the daily and weekly totals only once its approver approves it.",
           ),
         ],
       ),

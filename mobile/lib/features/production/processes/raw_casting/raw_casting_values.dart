@@ -68,7 +68,7 @@ Map<String, dynamic> rawCastingToFormValues(Map<String, dynamic> row, {DateTime?
     for (final d in rawCastingDefects)
       if (split is Map && split[d] != null) d: jsString(split[d]),
   };
-  // A stored shift is decimal hours; the box shows it as the sheet writes it (5 h 20 min -> "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min -> "5:20").
   out['plannedOperatorShiftHours'] = hoursToShiftInput(row['plannedOperatorShiftHours']);
   out['machineStatus'] = row['machineStatus'] is List ? List<dynamic>.from(row['machineStatus'] as List) : <dynamic>[];
   return out;
@@ -119,7 +119,7 @@ Map<String, dynamic> rawCastingToPayload(Map<String, dynamic> v, {required bool 
     // Types of Defects, blanks and zeros dropped. OK QTY and Total Defects are
     // never sent — the server works them out from TOTAL QTY and these.
     'rejectBreakdown': {for (final e in cleanSplit(v['rejectBreakdown']).entries) e.key: _wire(e.value)},
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': () {
       final hours = parseShiftHours(v['plannedOperatorShiftHours']).hours;
       return hours == null ? '' : _wire(hmToWireHours(hours));

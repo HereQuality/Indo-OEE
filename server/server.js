@@ -23,6 +23,7 @@ const { initSocket } = require("./socket");
 require("./workers/profileWorker"); // Initialize BullMQ worker for profile tasks
 const summaryMail = require("./jobs/summaryMail"); // daily / weekly OEE + OK Qty summary email
 const dbBackup = require("./jobs/dbBackup"); // daily full database backup (file + mail)
+const reviewReminders = require("./jobs/reviewReminders"); // "approval pending" reminders for OEE Review (4 / 12 / 24 h)
 
 const PORT = process.env.PORT;
 const NODE_ENV = process.env.NODE_ENV;
@@ -46,6 +47,7 @@ const startServer = async () => {
     initSocket(httpServer);
     summaryMail.start();
     dbBackup.start();
+    reviewReminders.start();
 
     const server = httpServer.listen(PORT, () => {
       const host = process.env.APP_HOST;

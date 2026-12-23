@@ -128,9 +128,9 @@ void main() {
     await _open(tester, row: _row());
     await tester.pumpAndSettle();
 
-    // Product Cycle Time 2 min x 60 / 10 pcs = 12 s; planned 8.5 h is typed as 8.5.
+    // Product Cycle Time 2 min x 60 / 10 pcs = 12 s; planned 8.5 h shows as 8:30.
     expect(find.text('12'), findsWidgets);
-    expect(find.text('8.5'), findsOneWidget);
+    expect(find.text('8:30'), findsOneWidget);
     expect(find.textContaining('of 480 min allowed'), findsOneWidget);
     expect(find.text('Stoppage Allowed (min)'), findsOneWidget);
     // An entry from before Actual existed: Actual = 2000 + 100, the 100 rejected on its one reason.
@@ -260,6 +260,7 @@ void main() {
       'rejectBreakdown': {'Tool Mark': 100},
       'rejectReason': 'Tool Mark',
       'rejectOtherRemark': '',
+      'manualShift': false,
       'plannedOperatorShiftHours': 8.5,
       'plannedDownMin': '',
       'setupMin': 10,

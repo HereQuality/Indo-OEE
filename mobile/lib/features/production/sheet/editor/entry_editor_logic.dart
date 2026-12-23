@@ -91,7 +91,7 @@ Map<String, dynamic> toFormValues(Map<String, dynamic> row, {DateTime? now}) {
     final v = out[k];
     out[k] = v is String ? v : numText(v);
   }
-  // A stored shift is decimal hours; the box shows it as typed (5 h 20 min -> "5.33").
+  // A stored shift is decimal hours; the box shows it as hours:minutes (5 h 20 min -> "5:20").
   out['plannedOperatorShiftHours'] =
       _isBlankValue(row['plannedOperatorShiftHours'])
       ? ''
@@ -188,7 +188,7 @@ Map<String, dynamic> toPayload(Map<String, dynamic> v, {required bool isEdit}) {
         : '',
     for (final k in timeFields) k: _timeOut(v[k]),
     for (final k in numberFields) k: _numberOut(v[k]),
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': _plannedOut(v['plannedOperatorShiftHours']),
     // Lunch / Rest is optional on the phone; the server wants a 0 rather than nothing.
     'lunchMin': _isBlankValue(v['lunchMin']) ? 0 : _numberOut(v['lunchMin']),

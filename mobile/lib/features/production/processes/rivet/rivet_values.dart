@@ -117,7 +117,7 @@ Map<String, dynamic> rivetToPayload(Map<String, dynamic> v, {required bool isEdi
     'otherMinRemark': jsToNumber(v['otherMin']) > 0 ? jsTrim(jsString(v['otherMinRemark'] ?? '')) : '',
     for (final k in rivetTimeFields) k: v[k] ?? '',
     for (final k in rivetNumberFields) k: (v[k] == '' || !v.containsKey(k)) ? '' : _wire(jsToNumber(v[k])),
-    // Typed as decimal hours like the sheet, taken to the whole minute (5.33 -> 5 h 20 min).
+    // Typed as hours:minutes (7:45 -> 7 h 45 min); a decimal from before still reads.
     'plannedOperatorShiftHours': planned == null ? '' : _wire(hmToWireHours(planned)),
     // Lunch is optional on the form; the server wants a 0 rather than nothing.
     'lunchMin': (v['lunchMin'] == '' || !v.containsKey('lunchMin')) ? 0 : _wire(jsToNumber(v['lunchMin'])),

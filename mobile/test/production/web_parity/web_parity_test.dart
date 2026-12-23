@@ -57,7 +57,7 @@ void main() {
       final ctx = 'case $i ${showCase(c)}';
       final process = c['process'] == null ? null : Map<String, dynamic>.from(c['process'] as Map);
       expect(diff(lockedHoursOf(process), c['locked']), isNull, reason: ctx);
-      Object? settingMap(ShiftSetting? s) => s == null ? null : {'locked': s.locked, 'hours': s.hours};
+      Object? settingMap(ShiftSetting? s) => s == null ? null : {'locked': s.locked, 'hours': s.hours, 'manualAllowed': s.manualAllowed};
       expect(diff(settingMap(shiftSettingOf(process)), c['setting']), isNull, reason: ctx);
       expect(
         diff(settingMap(shiftSettingForMachine(c['machineId'], _maps(c['machines']), _maps(c['processes']))), c['forMachine']),

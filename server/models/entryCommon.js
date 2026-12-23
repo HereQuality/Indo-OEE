@@ -43,6 +43,14 @@ const entryCommonFields = {
   // entries share that date; hours typed on each entry add up instead.
   // Absent on entries saved before this existed.
   plannedLocked: { type: Boolean, default: undefined },
+  // Set when the entry's Planned Operator Shift was typed by hand on a locked
+  // process that allows it (Process Master's "manual shift" tick) — `lockedHours`
+  // is what the lock said then. Set by utils/plannedShift.js, never by the
+  // request. Such an entry is always held for OEE Review (utils/entryAudit.js).
+  manualShift: {
+    type: new mongoose.Schema({ lockedHours: { type: Number } }, { _id: false }),
+    default: undefined,
+  },
   // "Non Working" = the machine did not run (see utils/workingMode.js); absent = Working.
   workingMode: { type: String, enum: ["Non Working"], default: undefined },
   machineStatus: {
@@ -65,15 +73,28 @@ const entryCommonFields = {
     productivity: { type: Number, default: undefined },
     productivityLunch: { type: Number, default: undefined },
   },
-  // Set only while one of those is (or was, when reviewed) above 100%:
-  // the entry is held for Admin review — see utils/entryAudit.js. The figures
-  // themselves are never capped.
+  // Set only while one of those is (or was, when reviewed) above 100% or at
+  // 50% and under, or the entry carries a manual shift: the entry is held for
+  // OEE Review — see utils/entryAudit.js. The figures themselves are never
+  // capped. Pending and rejected entries are left out of every total (the
+  // dashboards, the summary mails, the KPI pages — utils/countedEntries.js)
+  // until approved.
   review: {
     type: new mongoose.Schema(
       {
         status: { type: String, enum: REVIEW_STATUSES, required: true },
         flagged: { type: [{ metric: String, value: Number, _id: false }], default: [] },
+        // The manual Planned Operator Shift this review is for (hours typed, and
+        // the locked hours they replaced) — absent when the shift is the lock's.
+        manualShift: {
+          type: new mongoose.Schema({ hours: Number, lockedHours: Number }, { _id: false }),
+          default: undefined,
+        },
         flaggedAt: { type: Date },
+        // "Approval pending" reminders sent to the approvers (jobs/reviewReminders.js):
+        // how many (at most 3) and when the last went.
+        remindersSent: { type: Number, default: undefined },
+        lastRemindedAt: { type: Date, default: undefined },
         decidedBy: { type: reviewerSchema, default: undefined },
         decidedAt: { type: Date },
         remark: { type: String, trim: true, maxlength: 500, default: "" },

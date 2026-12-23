@@ -3,7 +3,7 @@ import { AlertTriangle, Check, X } from "lucide-react";
 import { Col, Input, Label, Modal, ModalBody, ModalFooter, ModalHeader, Row, Spinner } from "reactstrap";
 import { decideReview } from "../../api/oeeReview.api";
 import { useAlert } from "../../context/AlertContext";
-import { METRIC_KEYS, METRIC_LABELS, MetricValue, entryTitle, reasonText, oeeKeysOf, timesText } from "./reviewShared";
+import { METRIC_KEYS, METRIC_LABELS, MetricValue, entryTitle, reviewReasonText, oeeKeysOf, timesText } from "./reviewShared";
 
 /**
  * Components/OeeReview/DecisionModal.jsx
@@ -123,7 +123,7 @@ const DecisionModal = ({ isOpen, row, decision, onClose, onDecided }) => {
             <div className="alert alert-warning d-flex align-items-start gap-2 small py-2 px-3 mt-3 mb-3" role="alert">
               <AlertTriangle size={16} className="flex-shrink-0 mt-1" />
               <div>
-                <span className="fw-semibold">Flagged:</span> {reasonText(row.review?.flagged) || "—"}
+                <span className="fw-semibold">Flagged:</span> {reviewReasonText(row.review) || "—"}
               </div>
             </div>
 

@@ -61,6 +61,11 @@ class DashboardController extends ChangeNotifier {
   Map<String, String> entryMachineNames = const {};
 
   List<Map<String, dynamic>> rows = const [];
+
+  /// Entries of the period left out because they wait for OEE Review approval
+  /// (or were rejected) — the server never sends them (web `held`).
+  int heldPending = 0;
+  int heldRejected = 0;
   bool loading = true;
 
   /// Message of the last failed load; cleared by the next load.
@@ -104,6 +109,8 @@ class DashboardController extends ChangeNotifier {
       rows = res.rows;
       extent = res.extent;
       entryMachineNames = res.machineNames;
+      heldPending = res.heldPending;
+      heldRejected = res.heldRejected;
       loadedAt = DateTime.now();
       _invalidate();
     } on ApiException catch (e) {
@@ -122,6 +129,8 @@ class DashboardController extends ChangeNotifier {
     final text = message.trim().isEmpty ? 'Failed to load entries' : message;
     error = text;
     rows = const [];
+    heldPending = 0;
+    heldRejected = 0;
     _invalidate();
     Alerts.error(text);
   }

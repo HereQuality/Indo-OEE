@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import '../../../core/utils/alerts.dart';
 import '../../../core/widgets/form_widgets.dart';
 import '../process/process_spec.dart';
-import '../shared/planned_shift.dart' show ShiftSetting;
+import '../shared/planned_shift.dart' show ShiftSetting, activeShift;
 import '../processes/cnc/cnc_spec.dart' show cncSpec;
 import '../shared/production_entry_validation.dart' show isLiveMessage;
 import 'entry_fields.dart';
@@ -15,6 +15,7 @@ import 'entry_layout.dart';
 import 'part_options.dart';
 import 'entry_line_context.dart';
 import 'entry_style.dart';
+import 'manual_shift_tick.dart';
 
 Object? _snapshot(Object? v) {
   if (v is Map) return {for (final e in v.entries) e.key: _snapshot(e.value)};
@@ -489,8 +490,21 @@ class EntryBlockState extends State<EntryBlock> {
     // Left column then right column is also the order "next" walks the boxes.
     final lines = widget.spec.lines;
     final line = _lineContext(context);
-    final left = lines.left(line);
+    // The "Enter manual Operator Planned Shift" tick sits under the first line
+    // (web: before Line 2), when the block's process offers it.
+    final shift = widget.plannedShift;
+    final left = [...lines.left(line)];
     final right = lines.right(line);
+    if (shift != null && shift.offersManual && left.isNotEmpty) {
+      left.insert(
+        1,
+        ManualShiftTick(
+          setting: shift,
+          checked: _v['manualShift'] == true,
+          onChanged: (on) => widget.onChange(_i, 'manualShift', on),
+        ),
+      );
+    }
 
     Widget stack(List<Widget> cards) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -538,8 +552,8 @@ class EntryBlockState extends State<EntryBlock> {
         operators: widget.operators,
         extra: widget.extra,
         metrics: widget.spec.metrics(_v),
-        oeeOver100: widget.spec.oeeOver100(_v, saved: widget.savedRows, plannedShift: widget.plannedShift),
-        oeeLow50: widget.spec.oeeLow50(_v, saved: widget.savedRows, plannedShift: widget.plannedShift),
+        oeeOver100: widget.spec.oeeOver100(_v, saved: widget.savedRows, plannedShift: activeShift(widget.plannedShift)),
+        oeeLow50: widget.spec.oeeLow50(_v, saved: widget.savedRows, plannedShift: activeShift(widget.plannedShift)),
         onChange: widget.onChange,
         onItemSelect: widget.onItemSelect,
         onRejectChange: widget.onRejectChange,
@@ -548,7 +562,8 @@ class EntryBlockState extends State<EntryBlock> {
         pickOperator: _pickOperator,
         pickItem: _pickItem,
         machineBox: ({required bool enabled}) => _machineBox(enabled: enabled),
-        plannedShift: widget.plannedShift,
+        // While the manual tick is on the box is typed by hand (web `activeShiftLock`).
+        plannedShift: activeShift(widget.plannedShift),
         popups: widget.spec.showLimitPopups,
       );
 }

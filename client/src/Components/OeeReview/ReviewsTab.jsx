@@ -10,7 +10,7 @@ import { useCanOpenPage } from "../../utils/notifications";
 import { useReviewAccess } from "../../hooks/useReviewAccess";
 import DecisionModal from "./DecisionModal";
 import { MasterPager } from "../Common/MasterTable";
-import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reasonText, timesText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
+import { METRIC_KEYS, METRIC_LABELS, MetricValue, oeeKeysOf, REVIEW_STYLE, SHEET_PATHS, StatusBadge, reviewReasonText, timesText, fmtDateTime, isWorkerSheet, useElementWidth } from "./reviewShared";
 
 /**
  * Components/OeeReview/ReviewsTab.jsx
@@ -96,12 +96,12 @@ const DecidedInfo = ({ review, className = "" }) => {
 };
 
 // "⚠ Performance 102.1%" — what put the entry up for review.
-const FlaggedLine = ({ flagged, className = "", withLabel = false }) => (
+const FlaggedLine = ({ review, className = "", withLabel = false }) => (
   <div className={`small d-flex align-items-start gap-1 ${className}`}>
     <AlertTriangle size={14} className="text-warning flex-shrink-0 mt-1" />
     <span>
       {withLabel && <span className="text-muted">Flagged: </span>}
-      {reasonText(flagged) || "—"}
+      {reviewReasonText(review) || "—"}
     </span>
   </div>
 );
@@ -220,7 +220,7 @@ const ReviewTable = ({ rows, roleSlug, onDecide, highlightId }) => (
             </td>
             <td style={{ minWidth: 180 }}>
               <StatusBadge status={row.review?.status} />
-              <FlaggedLine flagged={row.review?.flagged} className="mt-1" />
+              <FlaggedLine review={row.review} className="mt-1" />
               <DecidedInfo review={row.review} className="mt-1" />
             </td>
             <td className="text-end oee-actions-sticky" style={ACTIONS_STICKY}>
@@ -285,7 +285,7 @@ const ReviewCards = ({ rows, roleSlug, onDecide, highlightId }) => (
             ))}
           </div>
 
-          <FlaggedLine flagged={row.review?.flagged} className="mt-2" withLabel />
+          <FlaggedLine review={row.review} className="mt-2" withLabel />
           <DecidedInfo review={row.review} className="mt-2" />
 
           <div className="d-flex flex-wrap gap-1 mt-auto pt-3">

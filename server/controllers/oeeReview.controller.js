@@ -23,7 +23,7 @@ const AuditLog = require("../models/AuditLog");
 const { REVIEW_STATUSES } = require("../models/entryCommon");
 const { actorOf } = require("../utils/adminAccess");
 const { reviewScopeOf, canReviewEntry, approverLogFilter } = require("../utils/reviewAccess");
-const { SHEET_LABELS, entryTimes, labelOf, machineNamesOf, keyOf, write, overText, logEntryUnlock, logEntrySave, reviewFor, siblingsOf, reflagSiblings } = require("../utils/entryAudit");
+const { SHEET_LABELS, entryTimes, labelOf, machineNamesOf, keyOf, write, reasonText, logEntryUnlock, logEntrySave, reviewFor, siblingsOf, reflagSiblings } = require("../utils/entryAudit");
 const { settingForMachine, settingForProcess } = require("../utils/plannedShift");
 const { spanMinutes, ownerFieldOf } = require("../utils/oeeMetrics");
 const { checkNotLocked } = require("./productionSheet.controller");
@@ -33,7 +33,11 @@ const { createNotification } = require("../services/notification.service");
  * controllers/oeeReview.controller.js
  * ─────────────────────────────────────
  * Admin review of entries whose Availability, Performance, Quality or OEE
- * figures went above 100% (flagged on save — see utils/entryAudit.js), and the audit log.
+ * figures went above 100% or to 50% and under, or that carry a manual Planned
+ * Operator Shift (flagged on save — see utils/entryAudit.js), and the audit
+ * log. A held entry counts in the totals only once approved
+ * (utils/countedEntries.js); its approvers are reminded while it waits
+ * (jobs/reviewReminders.js).
  * Everything here except /access is for a reviewer (route-level
  * requireReviewer): Admin / Super Admin over every process, or a process's own
  * OEE review approvers over that process's entries (utils/reviewAccess.js).
@@ -101,7 +105,7 @@ exports.listReviews = async (req, res) => {
         (
           await MODELS[sheet]
             .find(query)
-            .select("date machine worker process slot operator itemName drawingNo machineOnTime machineOffTime oee review updatedAt")
+            .select("date machine worker process slot operator itemName drawingNo machineOnTime machineOffTime plannedOperatorShiftHours manualShift oee review updatedAt")
             .sort({ "review.flaggedAt": -1 })
             .limit(MAX_ROWS)
             .lean()
@@ -242,7 +246,7 @@ exports.decide = async (req, res) => {
         entry.updatedByModel,
         entry.updatedBy,
         `OEE review: ${decision === "approved" ? "approved" : "rejected"}`,
-        `${label} (${overText(entry.review.flagged)})${remark ? ` — ${remark}` : ""}${decision === "rejected" ? " · Open it to correct it — unlocked for 24 hours" : ""}`,
+        `${label} (${reasonText(entry.review.flagged, entry.review.manualShift)})${remark ? ` — ${remark}` : ""}${decision === "rejected" ? " · Open it to correct it — unlocked for 24 hours" : ""}`,
         "oeeReview",
         { sheet, entry: String(entry._id), date: entry.date.toISOString().slice(0, 10), decision },
       ).catch((error) => console.error("Error notifying about an OEE review decision:", error));
@@ -310,7 +314,7 @@ exports.applyShift = async (req, res) => {
     if (!setting) {
       return res.status(409).json({ isOk: false, message: "This process has no fixed shift — its hours are typed on each entry, so edit the entry itself" });
     }
-    if (Math.abs(Number(typed) - setting.hours) < 0.0005 && entry.plannedLocked !== false) {
+    if (Math.abs(Number(typed) - setting.hours) < 0.0005 && entry.plannedLocked !== false && !entry.manualShift) {
       return res.status(409).json({ isOk: false, message: `Already on the current shift (${setting.hours} hr)` });
     }
 
@@ -327,10 +331,12 @@ exports.applyShift = async (req, res) => {
       });
     }
 
+    // A manual shift is replaced by the process's own — it is no longer manual.
     const set = { plannedOperatorShiftHours: setting.hours, plannedLocked: true };
+    const shiftUnset = entry.manualShift ? { manualShift: "" } : {};
     const owner = ownerFieldOf(sheet);
-    const review = reviewFor(sheet, entry, set, {}, await siblingsOf(Model, sheet, { date: entry.date, key: entry[owner] }));
-    const unset = review.unset;
+    const review = reviewFor(sheet, entry, set, shiftUnset, await siblingsOf(Model, sheet, { date: entry.date, key: entry[owner] }));
+    const unset = { ...shiftUnset, ...review.unset };
     const updated = await Model.findOneAndUpdate(
       { _id: id, plannedOperatorShiftHours: typed },
       {
@@ -354,6 +360,8 @@ exports.applyShift = async (req, res) => {
     res.status(500).json({ isOk: false, message: error.message });
   }
 };
+
+exports.MODELS = MODELS;
 
 // GET /oee-review/logs?[entity=<id>][&entityType=entry|process][&sheet=][&action=][&skip&limit]
 // The audit log, newest first — one entry's or process's whole history when

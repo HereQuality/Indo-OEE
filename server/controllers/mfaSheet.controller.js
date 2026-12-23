@@ -8,7 +8,7 @@ const { clockMinutes } = require("../utils/machineTimes");
 const { machineNamesFor } = require("../utils/machineNames");
 const { insertNewEntry } = require("../utils/insertEntry");
 const { reviewFor, siblingsOf, reflagSiblings, logEntrySave, logEntryDelete, logEntryUnlock, withAuthors } = require("../utils/entryAudit");
-const { enforcePlannedShiftForProcess } = require("../utils/plannedShift");
+const { enforcePlannedShiftForProcess, copyShiftFlags } = require("../utils/plannedShift");
 const { WORKING_MODES, isNonWorking, nonWorkingBody } = require("../utils/workingMode");
 const { MACHINE_STATUSES } = require("../models/entryCommon");
 const { applyQuantities } = require("../utils/rejectSplit");
@@ -365,7 +365,8 @@ exports.saveRow = async (req, res) => {
     if (isNonWorking(req.body)) req.body = nonWorkingBody(req.body);
     // The Operator Planned Shift comes from the process (Process Master), not
     // from what was typed, while it's locked — see utils/plannedShift.js.
-    await enforcePlannedShiftForProcess(req.body, existing, processId);
+    const shiftError = await enforcePlannedShiftForProcess(req.body, existing, processId);
+    if (shiftError) return res.status(400).json({ isOk: false, message: shiftError });
     const ruleError = entryRuleError(req.body, existing);
     if (ruleError) return res.status(400).json({ isOk: false, message: ruleError });
 
@@ -421,9 +422,8 @@ exports.saveRow = async (req, res) => {
 
     const { set, unset } = buildFields(req.body);
     set.operator = workerDoc.name;
-    // Whether Planned came from the lock — set by enforcePlannedShift above, never by the request.
-    if (typeof req.body.plannedLocked === "boolean") set.plannedLocked = req.body.plannedLocked;
-    else unset.plannedLocked = "";
+    // Whether Planned came from the lock, and a manual shift — set by enforcePlannedShift above, never by the request.
+    copyShiftFlags(req.body, set, unset);
     // Availability / Performance / Quality, and whether this save needs Admin
     // review — written in the same update as the entry (utils/entryAudit.js).
     // The day's OEE figures read the entries sharing this worker's date.

@@ -227,7 +227,7 @@ void main() {
         'date', 'machine', 'machineStatus', 'workingMode', 'slot', 'item', 'vendor', 'excludedOps', 'rejectBreakdown', 'rejectReason',
         'operator', 'itemName', 'drawingNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark',
         'machineOnTime', 'machineOffTime',
-        'actualQty', 'okQty', 'plannedOperatorShiftHours', 'totalCycleSec',
+        'actualQty', 'okQty', 'manualShift', 'plannedOperatorShiftHours', 'totalCycleSec',
         'plannedDownMin', 'setupMin', 'noManPowerMin', 'materialShiftingMin', 'noMaterialMin',
         'bdMechMin', 'bdEleMin', 'noPowerMin', 'lunchMin', 'otherMin',
         'drillingSec', 'boringSec', 'threadingSec', 'tappingSec', 'chamferingSec', 'turningSec',

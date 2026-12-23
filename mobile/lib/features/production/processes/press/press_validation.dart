@@ -11,7 +11,7 @@ import 'press_calc.dart';
 ///   Required   Date, Machine No., Operator, Part Name (and that Part needs its own
 ///              Standard Time Taken / No. Piece in Standard Time), Machine ON/OFF
 ///              Time, Actual Quantity, OK Quantity, Planned Operator Shift
-///              (typed as decimal hours, not less than the Machine Shift).
+///              (typed as hours:minutes, not less than the Machine Shift).
 ///   Optional   Operation, Drawing No., Setup No.
 ///   Quantities Actual can't be more than Ideal Quantity and OK can't be more than
 ///              Actual; Rejected = Actual − OK (shown, not typed) and the Rejection
@@ -109,13 +109,13 @@ Map<String, String> validatePressEntry(Map<String, dynamic> v, {Map<String, dyna
   // and the Rejection Master split has to account for all of it.
   validateQuantities(v, calc, errors);
 
-  // Planned Operator Shift is typed as decimal hours (60 minutes to the hour).
+  // Planned Operator Shift is typed as hours:minutes (the minutes stop at 59).
   final plannedParse = parseShiftHours(v['plannedOperatorShiftHours']);
   final planned = plannedParse.hours;
   if (isBlank(v['plannedOperatorShiftHours'])) {
     errors['plannedOperatorShiftHours'] = 'Planned Operator Shift is required';
   } else if (planned == null) {
-    errors['plannedOperatorShiftHours'] = 'Enter hours as on the sheet, like 8.5 or 5.33';
+    errors['plannedOperatorShiftHours'] = 'Enter hours:minutes, like 8:30 or 5:20';
   } else if (planned <= 0 || planned > 24) {
     errors['plannedOperatorShiftHours'] = 'Must be more than 0:00 and at most 24:00';
   } else {

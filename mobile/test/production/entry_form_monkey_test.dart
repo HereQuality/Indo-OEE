@@ -160,8 +160,9 @@ void main() {
       expect(textOf(tester, 0, 'okQty'), '5');
       await typeKeys(tester, 'okQty', '99');
       expect(textOf(tester, 0, 'okQty'), '9', reason: 'OK is capped by Actual (12): 9 fits, the second 9 (99) does not');
-      await typeKeys(tester, 'plannedOperatorShiftHours', '8.5');
-      expect(textOf(tester, 0, 'plannedOperatorShiftHours'), '8.5');
+      // The Planned box is hours:minutes: the keypad's "." types the ":".
+      await typeKeys(tester, 'plannedOperatorShiftHours', '8.30');
+      expect(textOf(tester, 0, 'plannedOperatorShiftHours'), '8:30');
       expect(boxOf(tester, 'plannedOperatorShiftHours').keyboardType, const TextInputType.numberWithOptions(decimal: true));
       expect(boxOf(tester, 'actualQty').keyboardType, const TextInputType.numberWithOptions(decimal: false));
       expect(tester.takeException(), isNull);
@@ -421,7 +422,7 @@ void main() {
           if (f.evaluate().isEmpty) continue;
           expect(RegExp(r'^\d*$').hasMatch(textOf(tester, 0, name)), isTrue, reason: '$name = "${textOf(tester, 0, name)}"');
         }
-        expect(RegExp(r'^\d*\.?\d*$').hasMatch(textOf(tester, 0, 'plannedOperatorShiftHours')), isTrue);
+        expect(RegExp(r'^\d{0,2}(?::\d{0,2})?$').hasMatch(textOf(tester, 0, 'plannedOperatorShiftHours')), isTrue, reason: textOf(tester, 0, 'plannedOperatorShiftHours'));
         expect(tester.takeException(), isNull);
       });
     }

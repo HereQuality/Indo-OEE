@@ -331,7 +331,7 @@ void main() {
       expect(b.keys.toSet(), {
         'date', 'worker', 'process', 'mcMachine', 'vendor', 'machineStatus', 'workingMode', 'slot', 'item',
         'workingStatus', 'itemName', 'remarks', 'otherMinRemark', 'machineOnTime', 'machineOffTime',
-        'totalCycleSec', 'actualQty', 'okQty', 'plannedOperatorShiftHours',
+        'totalCycleSec', 'actualQty', 'okQty', 'manualShift', 'plannedOperatorShiftHours',
         'askQueryQcMin', 'emptyBagTuggingMin', 'stockCountingMin',
         'plannedDownMin', 'setupMin', 'noManPowerMin', 'materialShiftingMin', 'noMaterialMin', 'bdMechMin', 'bdEleMin', 'noPowerMin', 'lunchMin', 'otherMin',
       });
@@ -532,7 +532,7 @@ void main() {
       await open(tester, workerId: 'op1', processes: [
         {...p1, 'plannedShiftLocked': true, 'plannedShiftHours': 12},
       ]);
-      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12');
+      expect(form(tester).entries[0]['plannedOperatorShiftHours'], '12:00');
       expect(find.text('Fixed at 12:00 hr — locked in Process Master'), findsOneWidget);
       final field = tester.widget<EditableText>(box('plannedOperatorShiftHours'));
       expect(field.readOnly, isTrue);
@@ -543,7 +543,7 @@ void main() {
         {...p1, 'plannedShiftLocked': false},
       ]);
       expect(form(tester).entries[0]['plannedOperatorShiftHours'], '');
-      expect(find.text("Type hours as on the sheet — the Machine Shift Time gives the sheet's own figures."), findsOneWidget);
+      expect(find.text("Type hours:minutes — the Machine Shift Time gives the sheet's own figures."), findsOneWidget);
       final f = form(tester);
       f.onChange(0, 'machineOnTime', '10:30');
       f.onChange(0, 'machineOffTime', '16:00');
@@ -587,7 +587,7 @@ void main() {
       expect(v['machine'], 'op2');
       expect(v['actualQty'], '3000');
       expect(v['stockCountingMin'], '12');
-      expect(v['plannedOperatorShiftHours'], '5.5');
+      expect(v['plannedOperatorShiftHours'], '5:30');
       // An MC No. no longer offered still shows by its saved name.
       expect(tester.widget<EntryPickerBox>(find.byKey(const ValueKey('entry0/mcMachine'))).text, 'Retired printer');
       expect(bar(tester).canSave, isTrue);

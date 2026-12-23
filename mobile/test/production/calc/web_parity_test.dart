@@ -42,7 +42,7 @@ void main() {
     }
   });
 
-  group('golden: shift hours (decimal hours)', () {
+  group('golden: shift hours (hours:minutes)', () {
     final f = loadFixture('shift_hours.json') as Map;
 
     test('hoursToHm / hoursToShiftInput', () {
@@ -59,6 +59,15 @@ void main() {
         final got = parseShiftHours((c as Map)['t']);
         final want = c['out'] as Map;
         expect(got.hours, want['hours'], reason: 'parseShiftHours ${c['t']}');
+      }
+    });
+
+    test('typedShift — hours:minutes, "." / "," type the ":", minutes stop at 59', () {
+      for (final c in f['typedShift'] as List) {
+        final got = typedShift((c as Map)['t'] as String);
+        final want = c['out'] as Map;
+        expect(got.text, want['text'], reason: 'typedShift ${c['t']}');
+        expect(got.reason, want['reason'], reason: 'typedShift reason ${c['t']}');
       }
     });
 

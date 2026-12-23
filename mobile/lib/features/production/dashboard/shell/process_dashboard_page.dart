@@ -27,6 +27,7 @@ import '../widgets/kpi_tile.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/summary_card.dart';
 import '../widgets/widget_card.dart';
+import '../../shared/limit_notice.dart' show heldNoteText;
 import 'dashboard_controller.dart';
 import 'dashboard_customize.dart';
 import 'dashboard_layout.dart';
@@ -336,8 +337,10 @@ class _ProcessDashboardPageState extends State<ProcessDashboardPage> {
         ),
       ];
     }
+    final held = heldNoteText(pending: _ctl.heldPending, rejected: _ctl.heldRejected);
     if (_ctl.rows.isEmpty) {
       return [
+        if (held.isNotEmpty) SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 0), child: _HeldNote(text: held))),
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(gutter, 8, gutter, bottom),
@@ -377,6 +380,7 @@ class _ProcessDashboardPageState extends State<ProcessDashboardPage> {
         );
 
     final blocks = <Widget>[
+      if (held.isNotEmpty) _HeldNote(text: held),
       _EntriesCaption(entries: (summary['entries'] as num?)?.round() ?? _ctl.filtered.length, total: _ctl.rows.length),
       if (_ctl.filtered.isEmpty) _NoMatches(onClear: _ctl.clearAll),
       // Phone only: the tablet has the web's full header and tile grid instead.
@@ -551,6 +555,39 @@ class _EntriesCaption extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 2),
       child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: cs.onSurfaceVariant)),
+    );
+  }
+}
+
+/// The entries of the period left out of every figure because they wait for
+/// OEE Review approval or were rejected (web `.pd-held-note`).
+class _HeldNote extends StatelessWidget {
+  const _HeldNote({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fg = dark ? const Color(0xFFFCD34D) : const Color(0xFF92400E);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('dashboard/held-note'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0x3378350F) : const Color(0xFFFFFBEB),
+          border: Border.all(color: dark ? const Color(0x66B45309) : const Color(0xFFFCD34D)),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.warning_amber_rounded, size: 16, color: fg)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: TextStyle(fontSize: 12.5, height: 1.35, color: fg))),
+          ],
+        ),
+      ),
     );
   }
 }

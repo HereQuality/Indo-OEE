@@ -1,5 +1,5 @@
 import 'production_entry_validation.dart' show stoppageLimitMin;
-import 'production_sheet_calc.dart' show fmtNum, fmtPct, jsToNumber, oeeMetricLabels;
+import 'production_sheet_calc.dart' show fmtNum, fmtPct, jsNumber, jsToNumber, oeeMetricLabels;
 import 'shift_hours.dart' show hoursToHm;
 
 /// The popup content every entry form raises when a figure goes past what the
@@ -233,28 +233,62 @@ EntryNotice adminReviewNotice(Iterable<String> overLabels, {Iterable<String> low
 String flagKind(Object? value) => jsToNumber(value) > 1 + 1e-9 ? 'over' : 'low';
 const Map<String, String> flagWords = {'over': 'above 100%', 'low': '50% or under'};
 
+/// "Manual Operator Shift: 10:00 hr (locked at 12:00 hr)" — '' when [manual]
+/// (a review's `manualShift`: {hours, lockedHours}) is none. Web reviewNotice.js
+/// manualShiftText; the server writes the same (entryAudit.js manualText).
+String manualShiftText(Object? manual) {
+  if (manual is! Map) return '';
+  final hours = jsNumber(manual['hours']);
+  if (hours == null || !hours.isFinite) return '';
+  final locked = jsNumber(manual['lockedHours']);
+  final lockedText = locked != null && locked.isFinite ? ' (locked at ${hoursToHm(locked)} hr)' : '';
+  return 'Manual Operator Shift: ${hoursToHm(hours)} hr$lockedText';
+}
+
+/// The dashboard's note on the entries it left out ([pending] waiting for OEE
+/// Review approval, [rejected] in it) — '' when none. Web reviewNotice.js
+/// heldNoteText, worded like the summary mail's (server summaryMail.js heldNote).
+String heldNoteText({int pending = 0, int rejected = 0}) {
+  if (pending <= 0 && rejected <= 0) return '';
+  String n(int k, String word) => '$k ${k == 1 ? 'entry' : 'entries'} $word';
+  final parts = [
+    if (pending > 0) n(pending, 'waiting for OEE Review approval'),
+    if (rejected > 0) n(rejected, 'rejected in OEE Review'),
+  ];
+  return 'Not counted: ${parts.join(' and ')}. An entry held for OEE Review counts in these totals only once its approver approves it.';
+}
+
 /// The popup after Save for the entries the server just sent to OEE Review
 /// ([rows]: the saved entries it answered with, each carrying `review.flagged`
-/// as [{metric, value}]) — the web's utils/reviewNotice.js reviewNotice.
+/// as [{metric, value}] and, for a manual Planned Operator Shift,
+/// `review.manualShift`) — the web's utils/reviewNotice.js reviewNotice.
 EntryNotice reviewSavedNotice(List<Map<String, dynamic>> rows) {
   final many = rows.length > 1;
+  String slot(Map<String, dynamic> r) => many && r['slot'] != null ? 'Entry ${r['slot']} · ' : '';
   final details = <NoticeDetail>[
-    for (final r in rows)
+    for (final r in rows) ...[
+      if (r['review'] is Map && manualShiftText((r['review'] as Map)['manualShift']).isNotEmpty)
+        NoticeDetail(
+          '${slot(r)}Manual Operator Shift',
+          manualShiftText((r['review'] as Map)['manualShift']).replaceFirst('Manual Operator Shift: ', ''),
+          highlight: true,
+        ),
       for (final f in ((r['review'] is Map ? (r['review'] as Map)['flagged'] : null) as List? ?? const []))
         if (f is Map)
           NoticeDetail(
-            '${many && r['slot'] != null ? 'Entry ${r['slot']} · ' : ''}${oeeMetricLabels[f['metric']] ?? f['metric']}',
+            '${slot(r)}${oeeMetricLabels[f['metric']] ?? f['metric']}',
             '${fmtPct(f['value'])} — ${flagWords[flagKind(f['value'])]}',
             highlight: true,
           ),
+    ],
   ];
   return EntryNotice(
     title: 'Sent to OEE Review',
     message: many
-        ? '${rows.length} of the entries were saved and sent to OEE Review — an Admin will approve or reject them.'
-        : 'The entry was saved and sent to OEE Review — an Admin will approve or reject it.',
+        ? '${rows.length} of the entries were saved and sent to OEE Review — the approver will approve or reject them. Until approved they are not counted in the daily and weekly totals.'
+        : 'The entry was saved and sent to OEE Review — the approver will approve or reject it. Until approved it is not counted in the daily and weekly totals.',
     details: details,
-    hint: 'Figures above 100% or at 50% and under go to review. Check the cycle time, quantities and stoppage; you will be notified of the decision.',
+    hint: 'Figures above 100% or at 50% and under, and a manual Operator Planned Shift, go to review. Check the cycle time, quantities and stoppage; you will be notified of the decision.',
     returnFocus: false,
   );
 }

@@ -286,7 +286,7 @@ void main() {
       testWidgets('a locked process fills the box, makes it read-only and says why', (tester) async {
         await _openEditor(tester, p);
         await _pickMachine(tester, 'm1');
-        expect(_form(tester).entries[0]['plannedOperatorShiftHours'], '8');
+        expect(_form(tester).entries[0]['plannedOperatorShiftHours'], '8:00');
         await tester.ensureVisible(_box('plannedOperatorShiftHours'));
         expect(tester.widget<TextField>(_box('plannedOperatorShiftHours')).enabled, isFalse);
         expect(find.textContaining('Fixed at 8:00 hr — locked in Process Master'), findsOneWidget);
@@ -304,7 +304,7 @@ void main() {
 
       testWidgets('editing keeps the shift the entry was saved with', (tester) async {
         await _openEditor(tester, p, row: _saved(p, 'r1', extra: {'machine': 'm1', 'plannedOperatorShiftHours': 9.5}));
-        expect(_form(tester).entries[0]['plannedOperatorShiftHours'], '9.5');
+        expect(_form(tester).entries[0]['plannedOperatorShiftHours'], '9:30');
         await tester.ensureVisible(_box('plannedOperatorShiftHours'));
         expect(tester.widget<TextField>(_box('plannedOperatorShiftHours')).enabled, isFalse);
         expect(find.textContaining('Kept as this entry was saved'), findsOneWidget);

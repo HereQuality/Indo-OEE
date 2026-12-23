@@ -8,10 +8,12 @@
  * controllers/process.controller.js): a machine sheet's entries belong to the
  * process their machine is in; a worker sheet's entries carry their process.
  * Entry dates are stored as UTC midnight of the calendar day, so grouping by
- * the UTC month is the calendar month.
+ * the UTC month is the calendar month. An entry held for OEE Review counts
+ * once approved (utils/countedEntries.js).
  */
 const Machine = require("../models/Machine");
 const { DASHBOARD_SHEETS } = require("../controllers/process.controller");
+const { COUNTED_FILTER } = require("./countedEntries");
 
 const MONTHS = 12;
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -44,7 +46,7 @@ const okQtyByProcessMonth = async (year) => {
     DASHBOARD_SHEETS.map(async ({ Model, byProcess }) => {
       const key = byProcess ? "$process" : "$machine";
       const rows = await Model.aggregate([
-        { $match: { date: { $gte: from, $lt: to } } },
+        { $match: { date: { $gte: from, $lt: to }, ...COUNTED_FILTER } },
         { $group: { _id: { owner: key, month: { $month: "$date" } }, ok: { $sum: { $ifNull: ["$okQty", 0] } }, rejected: { $sum: { $ifNull: ["$rejectedQty", 0] } } } },
       ]);
       for (const r of rows) {
@@ -79,6 +81,7 @@ const okQtyAllByYearMonth = async () => {
   await Promise.all(
     DASHBOARD_SHEETS.map(async ({ Model }) => {
       const rows = await Model.aggregate([
+        { $match: { ...COUNTED_FILTER } },
         { $group: { _id: { year: { $year: "$date" }, month: { $month: "$date" } }, ok: { $sum: { $ifNull: ["$okQty", 0] } } } },
       ]);
       for (const r of rows) {

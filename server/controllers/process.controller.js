@@ -29,6 +29,7 @@ const ShiftLockAccess = require("../models/ShiftLockAccess");
 const Operator = require("../models/Operator");
 const RoleMaster = require("../models/RoleMaster");
 const { settingOf } = require("../utils/plannedShift");
+const { isCounted, heldCounts } = require("../utils/countedEntries");
 const { viewableProcessIds } = require("../utils/processAccess");
 const { CYCLE_SEC } = require("../utils/oeeMetrics");
 const { recordAudit, plain } = require("../utils/auditTrail");
@@ -65,10 +66,12 @@ const pickProcess = ({ processName, description, stats, charts, isActive, dataEn
 });
 
 // The Operator Planned Shift setting a request carries — { plannedShiftLocked,
-// plannedShiftHours } with only the keys it actually sent — or a 400 message.
+// plannedShiftHours, manualShiftAllowed } with only the keys it actually sent
+// — or a 400 message.
 const pickShiftSetting = (body) => {
   const out = {};
   if (body.plannedShiftLocked !== undefined) out.plannedShiftLocked = body.plannedShiftLocked !== false && body.plannedShiftLocked !== "false";
+  if (body.manualShiftAllowed !== undefined) out.manualShiftAllowed = body.manualShiftAllowed === true || body.manualShiftAllowed === "true";
   if (body.plannedShiftHours !== undefined && body.plannedShiftHours !== "" && body.plannedShiftHours !== null) {
     const hours = Number(body.plannedShiftHours);
     // 0.25 is the model's own minimum (models/Process.js) — checked here so the
@@ -79,10 +82,12 @@ const pickShiftSetting = (body) => {
   return { setting: out };
 };
 
-// How a setting reads in the audit log: "Locked — 10 hr" / "Unlocked — entered on each entry".
+// How a setting reads in the audit log: "Locked — 10 hr" / "Unlocked — entered
+// on each entry", plus " · manual shift allowed on entries" when that is ticked.
 const shiftText = (raw) => {
   const locked = raw.plannedShiftLocked !== false;
-  return locked ? `Locked — ${Number(raw.plannedShiftHours ?? 12)} hr` : "Unlocked — entered on each entry";
+  const base = locked ? `Locked — ${Number(raw.plannedShiftHours ?? 12)} hr` : "Unlocked — entered on each entry";
+  return raw.manualShiftAllowed === true ? `${base} · manual shift allowed on entries` : base;
 };
 
 // Only people the Super Admin allowed (see utils/shiftAccess.js) may change the
@@ -90,9 +95,12 @@ const shiftText = (raw) => {
 // the rest of the process, as long as what they send matches what's there
 // (the form always sends it back unchanged).
 const shiftChangeError = async (req, current, next) => {
-  const before = { plannedShiftLocked: current?.plannedShiftLocked !== false, plannedShiftHours: current?.plannedShiftHours ?? 12 };
+  const before = { plannedShiftLocked: current?.plannedShiftLocked !== false, plannedShiftHours: current?.plannedShiftHours ?? 12, manualShiftAllowed: current?.manualShiftAllowed === true };
   const after = { ...before, ...next };
-  const changed = before.plannedShiftLocked !== after.plannedShiftLocked || Number(before.plannedShiftHours) !== Number(after.plannedShiftHours);
+  const changed =
+    before.plannedShiftLocked !== after.plannedShiftLocked ||
+    Number(before.plannedShiftHours) !== Number(after.plannedShiftHours) ||
+    before.manualShiftAllowed !== after.manualShiftAllowed;
   if (changed && !(await canChangeShift(req))) return { status: 403, message: "You have not been given access to lock or unlock the Operator Planned Shift. Ask the Super Admin." };
   return { changed, before, after };
 };
@@ -458,6 +466,10 @@ exports.DASHBOARD_SHEETS = DASHBOARD_SHEETS;
 // every sheet (regardless of from/to), so the filter panel can offer the real
 // years without a second request. `machineNames` names every machine the
 // returned entries were made on.
+//
+// Only entries that count are returned: one held for OEE Review counts once
+// approved (utils/countedEntries.js). `held` says how many in range were left
+// out — { pending, rejected } — so the dashboard can say so.
 exports.getDashboardEntries = async (req, res) => {
   try {
     const from = parseDay(req.query.from);
@@ -510,7 +522,8 @@ exports.getDashboardEntries = async (req, res) => {
         return {
           first,
           last,
-          rows: entries.map((e) => ({
+          held: heldCounts(entries),
+          rows: entries.filter(isCounted).map((e) => ({
             ...e,
             date: e.date.toISOString().slice(0, 10),
             machine: String(e.machine ?? e.worker),
@@ -523,6 +536,7 @@ exports.getDashboardEntries = async (req, res) => {
     );
 
     const data = results.flatMap((r) => r.rows);
+    const held = results.reduce((t, r) => ({ pending: t.pending + r.held.pending, rejected: t.rejected + r.held.rejected }), { pending: 0, rejected: 0 });
     const firsts = results.map((r) => r.first).filter(Boolean);
     const lasts = results.map((r) => r.last).filter(Boolean);
     const extent = firsts.length
@@ -538,6 +552,7 @@ exports.getDashboardEntries = async (req, res) => {
       isOk: true,
       machineNames: await machineNamesFor(data.map((e) => e.machine)),
       extent,
+      held,
       data,
     });
   } catch (error) {

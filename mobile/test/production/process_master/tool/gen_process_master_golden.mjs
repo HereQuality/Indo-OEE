@@ -26,7 +26,7 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 const chance = (p) => rnd() < p;
 
 // ── copied from ProcessMaster.jsx ──
-const initialState = { processName: "", description: "", machineIds: [], stats: DEFAULT_STATS, charts: DEFAULT_CHARTS, dataEntryMenu: "", dataEntryMenuLabel: "", plannedShiftLocked: true, plannedShiftHours: LOCKED_SHIFT_HOURS, reviewApproverIds: [], reviewApproverRoleIds: [], isActive: true };
+const initialState = { processName: "", description: "", machineIds: [], stats: DEFAULT_STATS, charts: DEFAULT_CHARTS, dataEntryMenu: "", dataEntryMenuLabel: "", plannedShiftLocked: true, plannedShiftHours: LOCKED_SHIFT_HOURS, manualShiftAllowed: false, reviewApproverIds: [], reviewApproverRoleIds: [], isActive: true };
 const validate = (v) => {
   const errors = {};
   if (!v.processName.trim()) errors.processName = "Process name is required!";
@@ -44,6 +44,7 @@ const payload = (values) => ({
   processName: values.processName.trim(),
   plannedShiftLocked: values.plannedShiftLocked !== false,
   plannedShiftHours: values.plannedShiftHours === "" ? LOCKED_SHIFT_HOURS : Number(values.plannedShiftHours),
+  manualShiftAllowed: values.manualShiftAllowed === true,
 });
 const openEdit = (p) => ({
   processName: p.processName,
@@ -55,6 +56,7 @@ const openEdit = (p) => ({
   dataEntryMenuLabel: p.dataEntryMenuLabel || "",
   plannedShiftLocked: p.plannedShiftLocked !== false,
   plannedShiftHours: p.plannedShiftHours ?? LOCKED_SHIFT_HOURS,
+  manualShiftAllowed: p.manualShiftAllowed === true,
   reviewApproverIds: (p.reviewApprovers?.operators || []).map(String),
   reviewApproverRoleIds: (p.reviewApprovers?.roles || []).map(String),
   isActive: p.isActive,
@@ -65,7 +67,7 @@ const machineOptions = (machines, activeProcesses, here) => {
 };
 const dashboardText = (row) =>
   `${resolveWidgets(row.stats, STATS_BY_KEY, DEFAULT_STATS).length} KPI tiles · ${resolveWidgets(row.charts, CHARTS_BY_KEY, DEFAULT_CHARTS).length} graphs`;
-const shiftText = (row) => (row.plannedShiftLocked === false ? "Unlocked · manual" : `Locked · ${row.plannedShiftHours ?? LOCKED_SHIFT_HOURS} hr`);
+const shiftText = (row) => (row.plannedShiftLocked === false ? "Unlocked · manual" : `Locked · ${row.plannedShiftHours ?? LOCKED_SHIFT_HOURS} hr${row.manualShiftAllowed ? " · manual allowed" : ""}`);
 
 const statKeys = Object.keys(STATS_BY_KEY);
 const chartKeys = Object.keys(CHARTS_BY_KEY);
@@ -95,6 +97,8 @@ for (let i = 0; i < 300; i++) {
     stats: chance(0.5) ? DEFAULT_STATS : statKeys.slice(0, 3),
     plannedShiftLocked: pick([true, false, true]),
     plannedShiftHours: hours(),
+    // Not drawn from rnd, so the other cases stay as they were.
+    manualShiftAllowed: i % 2 === 0,
   };
   const out = payload(values);
   // Number("abc") is NaN, which JSON would turn into null — keep only comparable cases.
@@ -114,6 +118,7 @@ for (let i = 0; i < 200; i++) {
     dataEntryMenuLabel: pick([undefined, "", "VMC Data Entry"]),
     plannedShiftLocked: pick([undefined, true, false]),
     plannedShiftHours: pick([undefined, null, 8, 12, 7.5, 24]),
+    ...(i % 3 === 0 ? {} : { manualShiftAllowed: i % 3 === 1 }),
     isActive: pick([true, false]),
   };
   stateCases.push({ process: JSON.parse(JSON.stringify(p)), values: JSON.parse(JSON.stringify(openEdit(p))), dashboard: dashboardText(p), shift: shiftText(p) });
