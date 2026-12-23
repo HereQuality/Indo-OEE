@@ -26,7 +26,7 @@ const minutes = { type: Number, min: [0, "Minutes cannot be negative"], max: [14
 // The sheet's own Operation choices. Add to this list to offer a new one —
 // nothing else needs changing. Keep in step with OPERATIONS in
 // client/src/Components/Production/PressEntryForm.jsx.
-const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
+const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending", "Flat"];
 // The Setup No. choices are a list the form's users add to and remove from
 // (models/SetupNumbers.js, utils/setupNumbers.js), not fixed here.
 

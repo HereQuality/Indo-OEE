@@ -55,7 +55,7 @@ const labelClass = "form-label small text-muted mb-1";
 
 // The sheet's own Operation choices. Keep in step with OPERATIONS in
 // server/models/PressEntry.js.
-const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
+const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending", "Flat"];
 
 // A calculated box — greyed so nobody tries to type in it.
 const Calc = ({ label, value, md = 3, title }) => {
