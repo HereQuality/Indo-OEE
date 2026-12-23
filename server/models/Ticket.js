@@ -131,6 +131,15 @@ const ticketSchema = new mongoose.Schema(
 
     messages: [messageSchema],
 
+    // The raiser did not accept the fix and reopened it (verifyTicket
+    // "Reject"): when, who, why and how many times. The people handling it get
+    // a notification and see it again in their "tickets for you" pop-up,
+    // marked Reopened.
+    reopenedAt: { type: Date, default: null },
+    reopenedByName: { type: String, default: null },
+    reopenReason: { type: String, default: "" },
+    reopenCount: { type: Number, default: 0 },
+
     // Everyone who has opened this ticket or dismissed it in the "new tickets"
     // pop-up (Operator or User ids). The pop-up lists only tickets you're not
     // in yet, so each one is announced to you once.

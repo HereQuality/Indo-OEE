@@ -956,6 +956,40 @@ html:not(.dark) .nav-link[role="tab"]:not(.active) { color: #0a58ca; }
   .ticket-inbox__foot > .ticket-inbox__open { flex: 1 1 100%; }
 }
 
+/* OEE Review approval reminders, full screen at login
+   (Components/Common/ReviewReminderPopup.jsx). */
+/* Support pop-up: a ticket its raiser reopened (did not accept the fix). */
+.ticket-inbox__reopened-chip, .ticket-inbox__reopened { display: inline-flex; align-items: center; gap: 3px; background: #fee2e2; color: #991b1b; font-weight: 700; border-radius: 999px; }
+.ticket-inbox__reopened-chip { font-size: 0.7rem; padding: 3px 9px; }
+.ticket-inbox__reopened { font-size: 0.66rem; padding: 2px 8px; }
+.ticket-inbox__reopened-line { color: #b91c1c; font-size: 0.76rem; font-weight: 600; overflow-wrap: anywhere; }
+.dark .ticket-inbox__reopened-chip, .dark .ticket-inbox__reopened { background: rgba(220, 38, 38, 0.2); color: #fca5a5; }
+.dark .ticket-inbox__reopened-line { color: #fca5a5; }
+.review-reminders__inner { width: 100%; max-width: 820px; margin: 0 auto; }
+/* Full screen means the whole height: the scrollable-modal cap above
+   (100vh minus the margins) is for centred dialogs, not this one. */
+.modal-fullscreen.modal-dialog-scrollable,
+.modal-fullscreen.modal-dialog-scrollable .modal-content { height: 100%; max-height: none; }
+/* Bootstrap's footer gap margin would push the centred row to the right. */
+.review-reminders__foot > .review-reminders__inner { margin: 0 auto; }
+.review-reminders__body { padding: 2rem 1rem; }
+.review-reminders__title { font-size: 1.35rem; font-weight: 700; line-height: 1.3; }
+.review-reminders__icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 999px; background: #fef3c7; color: #b45309; }
+.review-reminders__last { color: #b91c1c; }
+.review-reminders__row { background: var(--bs-body-bg, #fff); color: inherit; border-left: 4px solid #f59e0b !important; cursor: pointer; }
+.review-reminders__row.is-last { border-left-color: #dc2626 !important; }
+.review-reminders__badge { background: #fef3c7; color: #92400e; font-size: 0.7rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+.review-reminders__row.is-last .review-reminders__badge { background: #fee2e2; color: #991b1b; }
+.dark .review-reminders__icon { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+.dark .review-reminders__last { color: #fca5a5; }
+.dark .review-reminders__badge { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+.dark .review-reminders__row.is-last .review-reminders__badge { background: rgba(220, 38, 38, 0.2); color: #fca5a5; }
+@media (max-width: 575.98px) {
+  .review-reminders__body { padding: 1.25rem 0.75rem; }
+  .review-reminders__title { font-size: 1.12rem; }
+  .review-reminders__foot .btn { flex: 1 1 0; }
+}
+
 
 /* The entry forms' "Enter manual Operator Planned Shift" tick
    (Components/Production/ManualShiftToggle.jsx). */

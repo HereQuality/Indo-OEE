@@ -193,6 +193,8 @@ export const ENDPOINTS = {
     OEE_REVIEW: {
         BASE: `${V1}/oee-review`,
         ACCESS: `${V1}/oee-review/access`,
+        // The "approval pending" reminders this person was sent, still waiting (login pop-up).
+        REMINDERS: `${V1}/oee-review/reminders`,
         LOGS: `${V1}/oee-review/logs`,
         DECIDE: (sheet, id) => `${V1}/oee-review/${sheet}/${id}`,
         REOPEN: (sheet, id) => `${V1}/oee-review/${sheet}/${id}/reopen`,

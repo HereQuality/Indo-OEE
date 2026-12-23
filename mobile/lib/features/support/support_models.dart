@@ -130,6 +130,10 @@ class Ticket {
     this.hasUnread = false,
     this.createdAt,
     this.updatedAt,
+    this.reopenedAt,
+    this.reopenedByName,
+    this.reopenReason = '',
+    this.reopenCount = 0,
   });
 
   final String id; // Mongo _id (used in URLs)
@@ -148,6 +152,27 @@ class Ticket {
   final bool hasUnread;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// The raiser did not accept the fix and reopened it (server verifyTicket
+  /// "Reject"): when, who, why and how many times. The people handling it see
+  /// it again in their pop-up, marked Reopened.
+  final DateTime? reopenedAt;
+  final String? reopenedByName;
+  final String reopenReason;
+  final int reopenCount;
+
+  bool get isReopened => reopenedAt != null;
+
+  /// Web ticketAccess.js reopenedLine.
+  String get reopenedLine {
+    if (!isReopened) return '';
+    final who = (reopenedByName ?? '').isNotEmpty ? reopenedByName! : (raisedByName.isNotEmpty ? raisedByName : 'The raiser');
+    return '$who did not accept the fix${reopenReason.isNotEmpty ? ': "$reopenReason"' : ''}';
+  }
+
+  /// The pop-up's "already shown" key: reopened again counts as new, so it
+  /// shows again in the same sign-in (web ticketAccess.js inboxShownKey).
+  String get inboxShownKey => reopenedAt == null ? id : '$id@${reopenedAt!.toUtc().toIso8601String()}';
 
   /// Never throws: a malformed row still renders.
   factory Ticket.fromJson(dynamic j) {
@@ -172,6 +197,10 @@ class Ticket {
       hasUnread: m['hasUnread'] == true || m['hasUnread'] == 'true',
       createdAt: Fmt.parse(m['createdAt']),
       updatedAt: Fmt.parse(m['updatedAt']) ?? Fmt.parse(m['createdAt']),
+      reopenedAt: Fmt.parse(m['reopenedAt']),
+      reopenedByName: m['reopenedByName'] == null ? null : _name(m['reopenedByName']),
+      reopenReason: _s(m['reopenReason']),
+      reopenCount: m['reopenCount'] is num ? (m['reopenCount'] as num).toInt() : int.tryParse('${m['reopenCount'] ?? ''}') ?? 0,
     );
   }
 
@@ -192,6 +221,10 @@ class Ticket {
     hasUnread: hasUnread,
     createdAt: createdAt,
     updatedAt: updatedAt,
+    reopenedAt: reopenedAt,
+    reopenedByName: reopenedByName,
+    reopenReason: reopenReason,
+    reopenCount: reopenCount,
   );
 
   /// Same search fields as the web page.
@@ -207,6 +240,17 @@ class Ticket {
       forwardedByName,
     ].whereType<String>().any((v) => v.toLowerCase().contains(q));
   }
+}
+
+/// The "tickets for you" pop-up's title — web ticketAccess.js inboxTitle:
+/// "reopened" only when every ticket (all of them listed) was reopened.
+String ticketInboxTitle(List<Ticket> rows, int count) {
+  final n = count > rows.length ? count : rows.length;
+  final reopened = rows.where((t) => t.isReopened).length;
+  if (reopened > 0 && reopened == rows.length && n == rows.length) {
+    return n == 1 ? '1 support ticket reopened' : '$n support tickets reopened';
+  }
+  return n == 1 ? '1 new support ticket' : '$n new support tickets';
 }
 
 /// Ticket levels, picked per role in Manage Role › "Ticket level" (server

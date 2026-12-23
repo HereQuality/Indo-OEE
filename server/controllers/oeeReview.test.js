@@ -18,7 +18,7 @@ const ShiftLockAccess = require("../models/ShiftLockAccess");
 const Notification = require("../models/Notification");
 const { saveRow, deleteRow } = require("./productionSheet.controller");
 const { updateProcess } = require("./process.controller");
-const { decide, getAccess, reopen, applyShift } = require("./oeeReview.controller");
+const { decide, getAccess, reopen, applyShift, myReminders } = require("./oeeReview.controller");
 const { requireAdmin } = require("../utils/adminAccess");
 const { reviewFor } = require("../utils/entryAudit");
 
@@ -50,7 +50,7 @@ const fakeWorld = ({ process = null } = {}) => {
   const match = (q = {}) =>
     entries.filter(
       (r) =>
-        (!q._id || sameId(r._id, q._id)) &&
+        (!q._id || (q._id.$in ? q._id.$in.some((x) => sameId(r._id, x)) : sameId(r._id, q._id))) &&
         (!q.date || q.date.$in || r.date.getTime() === q.date.getTime()) &&
         (!q.machine || sameId(r.machine, q.machine)) &&
         (!q.operator || r.operator === q.operator) &&
@@ -906,6 +906,28 @@ test("reminders: each goes once to the process's approvers, at hours 4, 12 and 2
         assert.match(sent[0].message, /Manual Operator Shift: 8:00 hr \(locked at 12:00 hr\)/);
         assert.match(sent[0].message, /not counted in the daily and weekly totals/);
         assert.equal(sent[0].referenceId.reminder, 1);
+
+        // The login pop-up (GET /oee-review/reminders): the approver sees the entry
+        // once, at its newest reminder, while it waits — and not after it is decided.
+        const realFind = Notification.find;
+        const stamped = sent.map((n, i) => ({ ...n, _id: newId(), createdAt: new Date(t0 + [4, 12, 24][i] * H) })).reverse();
+        const chainOf = (v) => ({ sort: () => chainOf(v), limit: () => chainOf(v), lean: async () => v });
+        Notification.find = (q) => chainOf(stamped.filter((n) => String(n.recipientId) === String(q.recipientId) && n.recipientModel === q.recipientModel && n.type === q.type));
+        try {
+          const mine = await call(myReminders, { user: OTHER_OP });
+          assert.equal(mine.statusCode, 200);
+          assert.equal(mine.payload.count, 1);
+          const r = mine.payload.data[0];
+          assert.deepEqual([r.sheet, r.sheetLabel, r.entry, r.reminder, r.of], ["cnc", "CNC", String(entries[0]._id), 3, 3]);
+          assert.equal(r.title, "Reminder 3 of 3 — OEE Review approval pending");
+          assert.equal(r.details.manualShift.hours, 8);
+          assert.equal(new Date(r.waitingSince).getTime(), t0);
+          assert.equal((await call(myReminders, { user: ADMIN_OP })).payload.count, 0, "someone never reminded sees nothing");
+          await call(decide, { params: { sheet: "cnc", id: entries[0]._id }, body: { decision: "approved", remark: "ok", flaggedAt: entries[0].review.flaggedAt } });
+          assert.equal((await call(myReminders, { user: OTHER_OP })).payload.count, 0, "gone once approved");
+        } finally {
+          Notification.find = realFind;
+        }
 
         // A decided entry gets none: a fresh one, approved before 4 h.
         await call(saveRow, { user: ADMIN_OP, body: body({ machineOnTime: "17:00", machineOffTime: "19:00", plannedOperatorShiftHours: 3, manualShift: true, actualQty: 120, okQty: 120 }) });

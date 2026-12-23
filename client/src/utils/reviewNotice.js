@@ -49,6 +49,19 @@ export const heldNoteText = (held) => {
   return `Not counted: ${parts.join(" and ")}. An entry held for OEE Review counts in these totals only once its approver approves it.`;
 };
 
+// The full-screen login pop-up of OEE Review approval reminders
+// (Components/Common/ReviewReminderPopup.jsx; the app's review_reminders.dart).
+export const remindersHeadline = (count) =>
+  count === 1 ? "1 entry is waiting for your OEE Review approval" : `${count} entries are waiting for your OEE Review approval`;
+export const REMINDERS_INTRO =
+  "Approve, reject or edit them on OEE Review. Until then they are not counted in the daily and weekly totals, or in the summary mails.";
+// How many listed reminders were the last one ("Reminder 3 of 3") — "" when none.
+export const lastRemindersText = (rows = []) => {
+  const last = (rows || []).filter((r) => Number(r?.reminder) >= Number(r?.of || 3)).length;
+  if (!last) return "";
+  return last === 1 ? "1 has had its last reminder." : `${last} have had their last reminder.`;
+};
+
 // Why a review (an entry's `review`) is held, in words.
 export const reviewReasonText = (review) => reasonText(review?.flagged, review?.manualShift);
 

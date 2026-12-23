@@ -23,6 +23,9 @@ import 'ticket_widgets.dart';
 /// arrives with something not shown yet. "Later" only hides it until the next
 /// sign-in; "Mark as seen", "Open Support" or opening a ticket stops it listing
 /// those tickets.
+///
+/// A ticket whose raiser did not accept the fix and reopened it comes back
+/// here, marked Reopened with their reason (server verifyTicket "Reject").
 class TicketInboxWatcher extends StatefulWidget {
   const TicketInboxWatcher({
     super.key,
@@ -38,7 +41,8 @@ class TicketInboxWatcher extends StatefulWidget {
 }
 
 class _TicketInboxWatcherState extends State<TicketInboxWatcher> {
-  /// Tickets already shown since this sign-in (the widget lives as long as it).
+  /// Tickets already shown since this sign-in (the widget lives as long as it);
+  /// a ticket reopened since counts as new.
   final Set<String> _shown = {};
   VoidCallback? _unsub;
   bool _started = false;
@@ -86,8 +90,8 @@ class _TicketInboxWatcherState extends State<TicketInboxWatcher> {
       _checking = false;
     }
     if (!mounted || inbox == null || inbox.tickets.isEmpty || _open) return;
-    if (inbox.tickets.every((t) => _shown.contains(t.id))) return;
-    _shown.addAll(inbox.tickets.map((t) => t.id));
+    if (inbox.tickets.every((t) => _shown.contains(t.inboxShownKey))) return;
+    _shown.addAll(inbox.tickets.map((t) => t.inboxShownKey));
     _open = true;
     final pick = await showDialog<InboxPick>(
       context: context,
@@ -146,9 +150,9 @@ class TicketInboxDialog extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final phone = size.width < 600;
     final high = inbox.tickets.where((t) => t.priority == 'High').length;
+    final reopened = inbox.tickets.where((t) => t.isReopened).length;
     final more = inbox.count - inbox.tickets.length;
-    final count = inbox.count < inbox.tickets.length ? inbox.tickets.length : inbox.count;
-    final tone = high > 0 ? AppColors.critical : AppColors.brand600;
+    final tone = high > 0 || reopened > 0 ? AppColors.critical : AppColors.brand600;
 
     final later = OutlinedButton(
       key: const ValueKey('ticketInbox/later'),
@@ -192,10 +196,12 @@ class TicketInboxDialog extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          count == 1 ? '1 new support ticket' : '$count new support tickets',
+                          ticketInboxTitle(inbox.tickets, inbox.count),
                           key: const ValueKey('ticketInbox/title'),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                         ),
+                        if (reopened > 0)
+                          _RedPill('$reopened reopened', key: const ValueKey('ticketInbox/reopened'), fontSize: 11),
                         if (high > 0)
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -331,6 +337,12 @@ class _InboxRow extends StatelessWidget {
                       children: [
                         Text(t.ticketId, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                         PriorityPill(t.priority),
+                        if (t.isReopened)
+                          _RedPill(
+                            'Reopened${t.reopenCount > 1 ? ' ×${t.reopenCount}' : ''}',
+                            key: ValueKey('ticketInbox/reopened/${t.id}'),
+                            icon: Icons.replay_rounded,
+                          ),
                         if (t.status != 'Pending')
                           Text(t.status, style: TextStyle(fontSize: 11.5, color: s.onSurfaceVariant)),
                       ],
@@ -346,6 +358,14 @@ class _InboxRow extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(meta, style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
                     ],
+                    if (t.isReopened) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        [t.reopenedLine, if (t.reopenedAt != null) 'reopened ${stamp(t.reopenedAt)}'].join(' · '),
+                        key: ValueKey('ticketInbox/reopenedLine/${t.id}'),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.readable(context, AppColors.critical)),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -353,6 +373,35 @@ class _InboxRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A small red pill: "N reopened" in the title, "Reopened" on a row.
+class _RedPill extends StatelessWidget {
+  const _RedPill(this.text, {super.key, this.icon, this.fontSize = 10.5});
+
+  final String text;
+  final IconData? icon;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final fg = AppColors.readable(context, AppColors.critical);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(AppColors.critical.withValues(alpha: 0.14), s.surface),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: fontSize + 2, color: fg), const SizedBox(width: 3)],
+          Flexible(child: Text(text, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700, color: fg))),
+        ],
       ),
     );
   }

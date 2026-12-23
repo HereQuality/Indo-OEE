@@ -227,6 +227,52 @@ test("Super Admin closes a ticket that reached it", async () => {
   assert.equal(t.messages.at(-1).message, "Closed this ticket.");
 });
 
+test("the raiser reopens instead of accepting: the handlers are told and it pops up for them again", async () => {
+  setup();
+  // A low-level ticket: the approvers handle it, owners watch.
+  let t = ticketDoc({ status: "Confirmation", priority: "High", seenBy: [LOW, APPR, OWN] });
+  Ticket.findById = async () => t;
+  const res = await call(ctl.verifyTicket, { user: users.low, params: { id: T1 }, body: { action: "Reject", reason: "  Still slow after login  " } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(t.status, "In Progress");
+  assert.equal(t.messages.at(-1).message, "Not resolved yet: Still slow after login");
+  assert.equal(t.reopenedByName, "Anil");
+  assert.equal(t.reopenReason, "Still slow after login");
+  assert.equal(t.reopenCount, 1);
+  assert.ok(t.reopenedAt instanceof Date);
+  assert.deepEqual(t.seenBy.map(String), [LOW], "unseen again for everyone else");
+  assert.equal(lv.inboxQuery("approver", APPR).seenBy.$ne, APPR);
+  assert.deepEqual(sent.map((n) => String(n.recipientId)).sort(), [APPR, OWN].sort());
+  assert.ok(sent.every((n) => n.type === "ticket" && n.title === "High priority · Ticket TKT-2001 reopened"));
+  assert.equal(sent[0].message, 'Anil did not accept the fix: "Still slow after login" · Login slow');
+
+  // Reopened again with no reason; it reached Super Admin, so Super Admin is told.
+  sent = [];
+  t = ticketDoc({ status: "Confirmation", tier: "admin", reopenCount: 1 });
+  await call(ctl.verifyTicket, { user: users.low, params: { id: T1 }, body: { action: "Reject" } });
+  assert.equal(t.reopenCount, 2);
+  assert.equal(t.messages.at(-1).message, "Not resolved yet — reopened.");
+  assert.deepEqual(sent.map((n) => String(n.recipientId)).sort(), [ADMIN, OWN].sort());
+  assert.equal(sent[0].title, "Ticket TKT-2001 reopened");
+  assert.equal(sent[0].message, "Anil did not accept the fix · Login slow");
+
+  // Accepting closes it quietly; only the raiser can do either.
+  sent = [];
+  t = ticketDoc({ status: "Confirmation", seenBy: [LOW, APPR] });
+  assert.equal((await call(ctl.verifyTicket, { user: users.approver, params: { id: T1 }, body: { action: "Reject" } })).statusCode, 403);
+  await call(ctl.verifyTicket, { user: users.low, params: { id: T1 }, body: { action: "Accept" } });
+  assert.equal(t.status, "Closed");
+  assert.equal(t.reopenedAt, undefined);
+  assert.deepEqual(t.seenBy, [LOW, APPR]);
+  assert.deepEqual(sent, []);
+
+  // The pop-up gets what it needs to say "Reopened".
+  let fields;
+  Ticket.find = () => { const c = chain([]); c.select = (f) => { fields = f; return c; }; return c; };
+  await call(ctl.getInbox, { user: users.approver });
+  for (const f of ["reopenedAt", "reopenedByName", "reopenReason", "reopenCount"]) assert.match(fields, new RegExp(`\\b${f}\\b`));
+});
+
 test("the list says what's mine to do; the pop-up only lists my unseen queue", async () => {
   setup();
   let asked;

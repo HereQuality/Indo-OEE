@@ -311,6 +311,19 @@ exports.closeTicket = async (req, res) => {
   }
 };
 
+// The raiser did not accept the fix: whoever handles the ticket (approvers on
+// the low-level queue, Super Admin on its own) and the owners watching hear
+// it — on the bell, and the notification pops their "tickets for you" pop-up.
+const reopenedText = (ticket) =>
+  `${ticket.reopenedByName || ticket.raisedByName} did not accept the fix${ticket.reopenReason ? `: "${ticket.reopenReason}"` : ""} · ${ticket.subject}`;
+const notifyReopened = async (ticket, who) => {
+  const [handlers, owners] = await Promise.all([
+    ticket.tier === "admin" ? lv.superAdmins().then(asUsers) : lv.peopleAtLevel("approver").then(asOperators),
+    lv.peopleAtLevel("owner").then(asOperators),
+  ]);
+  await notify([...handlers, ...owners], `${highFirst(ticket)}Ticket ${ticket.ticketId} reopened`, reopenedText(ticket), ticket, who.id);
+};
+
 // ── Raiser verifies: Confirmation -> Closed (Accept) or In Progress (Reject) ─
 exports.verifyTicket = async (req, res) => {
   try {
@@ -332,8 +345,15 @@ exports.verifyTicket = async (req, res) => {
       ticket.status = "Closed";
       ticket.messages.push(systemNote(who, "Confirmed the fix — ticket closed."));
     } else if (action === "Reject") {
+      const why = String(reason || "").trim();
       ticket.status = "In Progress";
-      ticket.messages.push(systemNote(who, reason ? `Not resolved yet: ${reason}` : "Not resolved yet — reopened."));
+      ticket.messages.push(systemNote(who, why ? `Not resolved yet: ${why}` : "Not resolved yet — reopened."));
+      ticket.reopenedAt = new Date();
+      ticket.reopenedByName = who.name;
+      ticket.reopenReason = why;
+      ticket.reopenCount = (ticket.reopenCount || 0) + 1;
+      // Back in everyone else's "tickets for you" pop-up, marked Reopened.
+      ticket.seenBy = [who.id];
     } else {
       return res.status(400).json({ isOk: false, message: "action must be Accept or Reject" });
     }
@@ -342,6 +362,7 @@ exports.verifyTicket = async (req, res) => {
 
     emitMessageToTicket(id, ticket.messages[ticket.messages.length - 1]);
     emitTicketUpdated(id);
+    if (action === "Reject") await notifyReopened(ticket, who);
     refreshAll();
 
     res.json({ isOk: true, data: ticket });
@@ -442,7 +463,7 @@ exports.getUnreadTicketCount = async (req, res) => {
 // ── The "new tickets for you" pop-up ─────────────────────────────────────
 // Tickets that came to me and I haven't opened or dismissed yet, High
 // priority first. Shown once after login, and again when a new one arrives.
-const INBOX_FIELDS = "ticketId subject priority status tier platform raisedByName forwardedByName createdAt updatedAt";
+const INBOX_FIELDS = "ticketId subject priority status tier platform raisedByName forwardedByName reopenedAt reopenedByName reopenReason reopenCount createdAt updatedAt";
 exports.getInbox = async (req, res) => {
   try {
     const who = await identify(req);

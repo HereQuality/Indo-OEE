@@ -106,3 +106,14 @@ test("the dashboard's note on entries left out for OEE Review", () => {
     "Not counted: 3 entries waiting for OEE Review approval and 2 entries rejected in OEE Review. An entry held for OEE Review counts in these totals only once its approver approves it.",
   );
 });
+
+test("the login pop-up of approval reminders: headline, and how many had their last reminder", async () => {
+  const { remindersHeadline, lastRemindersText, REMINDERS_INTRO } = await import("./reviewNotice.js");
+  assert.equal(remindersHeadline(1), "1 entry is waiting for your OEE Review approval");
+  assert.equal(remindersHeadline(3), "3 entries are waiting for your OEE Review approval");
+  assert.match(REMINDERS_INTRO, /not counted in the daily and weekly totals/);
+  assert.equal(lastRemindersText([{ reminder: 1, of: 3 }, { reminder: 2, of: 3 }]), "");
+  assert.equal(lastRemindersText([{ reminder: 3, of: 3 }, { reminder: 2, of: 3 }]), "1 has had its last reminder.");
+  assert.equal(lastRemindersText([{ reminder: 3, of: 3 }, { reminder: 3, of: 3 }]), "2 have had their last reminder.");
+  assert.equal(lastRemindersText(null), "");
+});

@@ -1,11 +1,12 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Modal, ModalHeader, ModalBody, ModalFooter, Button } from "reactstrap";
 import { useNavigate, useParams } from "react-router-dom";
-import { BellRing, ChevronRight } from "lucide-react";
+import { BellRing, ChevronRight, RotateCcw } from "lucide-react";
 import { AuthContext } from "../../context/AuthContext";
 import { useSocket } from "../../context/SocketContext";
 import { getTicketInbox, markTicketInboxSeen } from "../../api/tickets.api";
 import { toRolePath } from "../../utils/roleUrl";
+import { isReopened, inboxShownKey, reopenedLine, inboxTitle } from "../../utils/ticketAccess";
 
 /**
  * Components/Common/TicketInboxPopup.jsx
@@ -17,6 +18,9 @@ import { toRolePath } from "../../utils/roleUrl";
  * Shows after login, and again the moment a new ticket notification arrives.
  * "Later" only hides it for this login (it comes back next time); "Mark as
  * seen", "Open Support" or opening a ticket stops it listing those tickets.
+ *
+ * A ticket whose raiser did not accept the fix and reopened it comes back
+ * here, marked Reopened with their reason (server verifyTicket "Reject").
  */
 // Tickets already shown this login (sign-out clears sessionStorage).
 const SHOWN_KEY = "ticketInboxShown:";
@@ -52,8 +56,8 @@ export default function TicketInboxPopup() {
       const data = res?.data?.data || [];
       const shown = new Set(JSON.parse(sessionStorage.getItem(key) || "[]"));
       setInbox({ level: res?.data?.level, count: res?.data?.count || data.length, data });
-      if (data.some((t) => !shown.has(String(t._id)))) {
-        data.forEach((t) => shown.add(String(t._id)));
+      if (data.some((t) => !shown.has(inboxShownKey(t)))) {
+        data.forEach((t) => shown.add(inboxShownKey(t)));
         sessionStorage.setItem(key, JSON.stringify([...shown]));
         setOpen(true);
       } else if (!data.length) {
@@ -86,6 +90,7 @@ export default function TicketInboxPopup() {
 
   if (!inbox?.data?.length) return null;
   const high = inbox.data.filter((t) => t.priority === "High").length;
+  const reopened = inbox.data.filter(isReopened).length;
   const more = Math.max(0, inbox.count - inbox.data.length);
 
   return (
@@ -97,8 +102,11 @@ export default function TicketInboxPopup() {
             <BellRing size={17} />
           </span>
           <span style={{ fontWeight: 700, fontSize: "1.02rem" }} data-testid="ticket-inbox-title">
-            {inbox.count === 1 ? "1 new support ticket" : `${inbox.count} new support tickets`}
+            {inboxTitle(inbox.data, inbox.count)}
           </span>
+          {reopened > 0 && (
+            <span className="ticket-inbox__reopened-chip" data-testid="ticket-inbox-reopened">{reopened} reopened</span>
+          )}
           {high > 0 && (
             <span style={{ background: "#FEE2E2", color: "#991B1B", fontSize: "0.7rem", fontWeight: 700, padding: "3px 9px", borderRadius: 999 }}>
               {high} High priority
@@ -119,12 +127,22 @@ export default function TicketInboxPopup() {
                   <div className="d-flex align-items-center gap-2 flex-wrap">
                     <span style={{ fontWeight: 700, fontSize: "0.82rem" }}>{t.ticketId}</span>
                     <span style={{ background: p.bg, color: p.fg, fontSize: "0.66rem", fontWeight: 700, padding: "2px 8px", borderRadius: 999 }}>{t.priority}</span>
+                    {isReopened(t) && (
+                      <span className="ticket-inbox__reopened" data-testid="ticket-inbox-reopened-badge">
+                        <RotateCcw size={11} /> Reopened{t.reopenCount > 1 ? ` ×${t.reopenCount}` : ""}
+                      </span>
+                    )}
                     {t.status !== "Pending" && <span className="text-muted" style={{ fontSize: "0.7rem" }}>{t.status}</span>}
                   </div>
                   <div style={{ fontWeight: 600, fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.subject}</div>
                   <div className="text-muted" style={{ fontSize: "0.74rem" }}>
                     by {t.raisedByName}{t.forwardedByName ? ` · sent on by ${t.forwardedByName}` : ""} · {when(t.createdAt)}
                   </div>
+                  {isReopened(t) && (
+                    <div className="ticket-inbox__reopened-line" data-testid="ticket-inbox-reopened-line">
+                      {reopenedLine(t)} · reopened {when(t.reopenedAt)}
+                    </div>
+                  )}
                 </div>
                 <ChevronRight size={16} className="text-muted flex-shrink-0" />
               </button>

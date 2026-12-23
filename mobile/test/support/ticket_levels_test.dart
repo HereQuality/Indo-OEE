@@ -245,6 +245,75 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    Map<String, dynamic> reopened(String id, {String reason = 'Still jams on A3', int count = 1, String at = '2026-12-23T10:00:00.000Z'}) => {
+          ..._ticket(id, subject: 'Printer jammed again', status: 'In Progress', tier: 'admin'),
+          'reopenedAt': at,
+          'reopenedByName': 'Anil',
+          'reopenReason': reason,
+          'reopenCount': count,
+        };
+
+    testWidgets('a ticket the raiser reopened (did not accept the fix) pops up again, marked Reopened', (tester) async {
+      final api = FakeApi.install();
+      inbox(api, [reopened('r', count: 2)]);
+      await pumpScreen(tester, home, perms: _perms);
+
+      expect(find.byKey(const ValueKey('ticketInbox')), findsOneWidget);
+      expect(find.text('1 support ticket reopened'), findsOneWidget);
+      expect(find.text('1 reopened'), findsOneWidget);
+      expect(find.text('Reopened ×2'), findsOneWidget);
+      expect(find.textContaining('Anil did not accept the fix: "Still jams on A3" · reopened'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ticketInbox/later')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ticketInbox')), findsNothing);
+    });
+
+    testWidgets('new and reopened together: the title counts both, the chip says how many reopened', (tester) async {
+      final api = FakeApi.install();
+      inbox(api, [_ticket('n', subject: 'Password reset', tier: 'admin'), reopened('r', reason: '')]);
+      await pumpScreen(tester, home, perms: _perms);
+      expect(find.text('2 new support tickets'), findsOneWidget);
+      expect(find.text('1 reopened'), findsOneWidget);
+      expect(find.text('Reopened'), findsOneWidget);
+      expect(find.textContaining('Anil did not accept the fix · reopened'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ticketInbox/reopenedLine/n')), findsNothing);
+    });
+
+    test('reopened again counts as new for the pop-up; the title only says "reopened" when all are', () {
+      final first = Ticket.fromJson(reopened('r'));
+      final again = Ticket.fromJson(reopened('r', at: '2026-12-24T09:00:00.000Z'));
+      final fresh = Ticket.fromJson(_ticket('n'));
+      expect(fresh.isReopened, isFalse);
+      expect(fresh.inboxShownKey, 'n');
+      expect(fresh.reopenedLine, '');
+      expect(first.inboxShownKey, 'r@2026-12-23T10:00:00.000Z');
+      expect(again.inboxShownKey, isNot(first.inboxShownKey));
+      expect(first.reopenCount, 1);
+      expect(first.copyWith(messages: const []).reopenReason, 'Still jams on A3');
+      expect(ticketInboxTitle([first], 1), '1 support ticket reopened');
+      expect(ticketInboxTitle([first, again], 2), '2 support tickets reopened');
+      expect(ticketInboxTitle([first], 3), '3 new support tickets');
+      expect(ticketInboxTitle([fresh, first], 2), '2 new support tickets');
+    });
+
+    for (final (name, size, dark, scale) in [
+      ('phone', const Size(360, 640), false, 1.6),
+      ('phone dark', const Size(390, 844), true, 1.0),
+      ('tablet', const Size(1024, 768), false, 1.0),
+    ]) {
+      testWidgets('reopened tickets lay out on $name without overflow', (tester) async {
+        final api = FakeApi.install();
+        inbox(api, [
+          for (var i = 0; i < 4; i++)
+            reopened('r$i', reason: 'It is still not working after the last fix, the screen goes blank number $i', count: i + 1),
+        ]);
+        await pumpScreen(tester, home, perms: _perms, size: size, dark: dark, textScale: scale);
+        expect(find.byKey(const ValueKey('ticketInbox')), findsOneWidget);
+        expect(find.text('4 support tickets reopened'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     for (final (name, size, dark, scale) in [
       ('phone', const Size(360, 640), false, 1.6),
       ('phone dark', const Size(390, 844), true, 1.0),

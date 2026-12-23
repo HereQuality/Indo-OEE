@@ -8,6 +8,10 @@ import { ENDPOINTS } from "./endpoints";
 // { canReview, role } for whoever is logged in.
 export const getReviewAccess = async () => api.get(ENDPOINTS.OEE_REVIEW.ACCESS);
 
+// The "approval pending" reminders this person was sent for entries still waiting —
+// newest reminder of each (the full-screen pop-up at login).
+export const getMyReviewReminders = async () => api.get(ENDPOINTS.OEE_REVIEW.REMINDERS);
+
 // status: "pending" | "approved" | "rejected" | "all"
 export const getReviews = async ({ status = "pending", from, to } = {}) =>
     api.get(ENDPOINTS.OEE_REVIEW.BASE, { params: { status, ...(from ? { from } : {}), ...(to ? { to } : {}) } });

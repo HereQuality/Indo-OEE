@@ -2,7 +2,7 @@
 // allows (server/utils/supportLevel.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ticketAccess, sortTickets, ticketPlace } from "./ticketAccess.js";
+import { ticketAccess, sortTickets, ticketPlace, isReopened, inboxShownKey, reopenedLine, inboxTitle } from "./ticketAccess.js";
 
 const ME = "me", OTHER = "other";
 const t = (fields) => ({ tier: "agent", status: "Pending", raisedById: OTHER, priority: "Medium", ...fields });
@@ -52,4 +52,22 @@ test("tickets waiting on me come first, High priority on top", () => {
   assert.equal(ticketPlace(t()), "With approvers");
   assert.equal(ticketPlace(t({ tier: "admin" })), "With Super Admin");
   assert.equal(ticketPlace(t({ status: "Closed" })), "Closed");
+});
+
+test("the pop-up marks a ticket the raiser reopened, and shows it again when reopened", () => {
+  const fresh = { _id: "a", raisedByName: "Anil" };
+  const back = { _id: "b", raisedByName: "Anil", reopenedAt: "2026-12-23T10:00:00.000Z", reopenedByName: "Anil", reopenReason: "Still slow" };
+  assert.equal(isReopened(fresh), false);
+  assert.equal(isReopened(back), true);
+  assert.equal(reopenedLine(fresh), "");
+  assert.equal(reopenedLine(back), 'Anil did not accept the fix: "Still slow"');
+  assert.equal(reopenedLine({ ...back, reopenReason: "" }), "Anil did not accept the fix");
+  assert.equal(inboxShownKey(fresh), "a");
+  assert.equal(inboxShownKey(back), "b@2026-12-23T10:00:00.000Z");
+  assert.notEqual(inboxShownKey({ ...back, reopenedAt: "2026-12-24T09:00:00.000Z" }), inboxShownKey(back));
+  assert.equal(inboxTitle([back]), "1 support ticket reopened");
+  assert.equal(inboxTitle([back, { ...back, _id: "c" }]), "2 support tickets reopened");
+  assert.equal(inboxTitle([fresh, back]), "2 new support tickets");
+  assert.equal(inboxTitle([back], 3), "3 new support tickets"); // more not listed: can't say they're all reopened
+  assert.equal(inboxTitle([fresh]), "1 new support ticket");
 });

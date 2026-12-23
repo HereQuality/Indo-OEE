@@ -76,6 +76,8 @@ class Endpoints {
 
   // Admin review of entries over 100% (GET /access → { canReview }).
   static const oeeReviewAccess = '$v1/oee-review/access';
+  // The "approval pending" reminders this person was sent, still waiting (full-screen pop-up after sign-in).
+  static const oeeReviewReminders = '$v1/oee-review/reminders';
 
   // Audit Trail — who created / edited / deleted / unlocked / marked what, and when.
   static const auditTrail = '$v1/audit-trail';

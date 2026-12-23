@@ -20,6 +20,7 @@ const MfaEntry = require("../models/MfaEntry");
 const Machine = require("../models/Machine");
 const Process = require("../models/Process");
 const AuditLog = require("../models/AuditLog");
+const Notification = require("../models/Notification");
 const { REVIEW_STATUSES } = require("../models/entryCommon");
 const { actorOf } = require("../utils/adminAccess");
 const { reviewScopeOf, canReviewEntry, approverLogFilter } = require("../utils/reviewAccess");
@@ -80,6 +81,73 @@ exports.getAccess = async (req, res) => {
   try {
     const { isAdmin, role, canReview, processIds, processes } = await reviewScopeOf(req);
     res.status(200).json({ isOk: true, data: { canReview, isAdmin, role, processIds, processes } });
+  } catch (error) {
+    res.status(500).json({ isOk: false, message: error.message });
+  }
+};
+
+// How many "approval pending" reminders an entry gets (jobs/reviewReminders.js
+// REMINDER_GAPS_HOURS — not required here, as that job requires this file).
+const REMINDERS_TOTAL = 3;
+
+// GET /oee-review/reminders — the "approval pending" reminders this person was
+// sent (jobs/reviewReminders.js) for entries STILL waiting for OEE Review: the
+// newest reminder of each, for the full-screen pop-up shown at login on the
+// web and in the app (the user's rule, 2026-12-23: the reminders are seen in
+// full screen, not only on the bell). An entry approved, rejected or edited
+// since (a new flag starts its reminders over) drops out. Anyone logged in may
+// ask: someone never reminded simply gets an empty list.
+exports.myReminders = async (req, res) => {
+  try {
+    const who = { model: req.user.roleType === "SuperAdmin" ? "User" : "Operator", id: req.user._id };
+    const notes = await Notification.find({ recipientModel: who.model, recipientId: who.id, type: "oeeReview", "referenceId.reminder": { $gte: 1 } })
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .lean();
+    // The newest reminder of each entry.
+    const latest = new Map();
+    for (const n of notes) {
+      const ref = n.referenceId || {};
+      if (!Object.hasOwn(MODELS, ref.sheet) || !mongoose.isValidObjectId(ref.entry)) continue;
+      const key = `${ref.sheet}|${ref.entry}`;
+      if (!latest.has(key)) latest.set(key, n);
+    }
+    const idsBySheet = {};
+    for (const n of latest.values()) (idsBySheet[n.referenceId.sheet] ||= []).push(n.referenceId.entry);
+    const waiting = new Map();
+    await Promise.all(
+      Object.entries(idsBySheet).map(async ([sheet, ids]) => {
+        const rows = await MODELS[sheet].find({ _id: { $in: ids }, "review.status": "pending" }).select("review").lean();
+        for (const r of rows) waiting.set(`${sheet}|${r._id}`, r.review);
+      }),
+    );
+    const data = [...latest.entries()]
+      // Still pending, and reminded for the flag it carries now (not an earlier one).
+      .filter(([key, n]) => {
+        const review = waiting.get(key);
+        return review && (!review.flaggedAt || new Date(n.createdAt) >= new Date(review.flaggedAt));
+      })
+      .map(([key, n]) => {
+        const review = waiting.get(key);
+        const ref = n.referenceId;
+        return {
+          _id: String(n._id),
+          sheet: ref.sheet,
+          sheetLabel: SHEET_LABELS[ref.sheet] || ref.sheet,
+          entry: String(ref.entry),
+          reminder: Math.min(Number(ref.reminder) || 1, REMINDERS_TOTAL),
+          of: REMINDERS_TOTAL,
+          title: n.title,
+          message: n.message,
+          date: ref.date || "",
+          details: ref.details || null,
+          waitingSince: review.flaggedAt || null,
+          remindedAt: n.createdAt,
+        };
+      })
+      // The most-reminded first, then the longest waiting.
+      .sort((a, b) => b.reminder - a.reminder || new Date(a.waitingSince || 0) - new Date(b.waitingSince || 0));
+    res.status(200).json({ isOk: true, count: data.length, data });
   } catch (error) {
     res.status(500).json({ isOk: false, message: error.message });
   }
