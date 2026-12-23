@@ -138,6 +138,20 @@ class PickOption<T> {
   final List<String>? searchTerms;
 }
 
+/// A button at the foot of a picker's list (PRESS Setup No.'s "Add new" /
+/// "Remove existing"). Tapping it closes the picker with [PickResult.action]
+/// set to [id]; the caller does the rest.
+class PickAction {
+  const PickAction(this.id, this.label, this.icon, {this.destructive = false, this.enabled = true});
+  final String id;
+  final String label;
+  final IconData icon;
+
+  /// Shown in the error colour (a remove).
+  final bool destructive;
+  final bool enabled;
+}
+
 /// Searchable single-select bottom sheet. Returns the chosen option's value,
 /// or null when dismissed. [allowClear] adds a "None" row that returns
 /// [clearValue] (null by default — check [cleared] via the boolean wrapper if
@@ -150,6 +164,7 @@ Future<PickResult<T>?> showPicker<T>(
   bool allowClear = false,
   bool searchable = true,
   bool alwaysSearch = false,
+  List<PickAction> actions = const [],
 }) {
   return showModalBottomSheet<PickResult<T>>(
     context: context,
@@ -162,13 +177,17 @@ Future<PickResult<T>?> showPicker<T>(
       allowClear: allowClear,
       searchable: searchable,
       alwaysSearch: alwaysSearch,
+      actions: actions,
     ),
   );
 }
 
 class PickResult<T> {
-  const PickResult(this.value);
-  final T? value; // null = cleared
+  const PickResult(this.value, {this.action});
+  final T? value; // null = cleared (or an action was tapped)
+
+  /// The [PickAction.id] tapped at the foot of the list; null = an option or Clear.
+  final String? action;
 }
 
 class _PickerSheet<T> extends StatefulWidget {
@@ -179,8 +198,10 @@ class _PickerSheet<T> extends StatefulWidget {
     required this.allowClear,
     required this.searchable,
     this.alwaysSearch = false,
+    this.actions = const [],
   });
   final bool alwaysSearch;
+  final List<PickAction> actions;
   final String title;
   final List<PickOption<T>> options;
   final T? selected;
@@ -347,8 +368,40 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
                     ),
             ),
             SizedBox(height: widget.options.isEmpty ? 8 : (compact ? 0 : 4)),
+            // The foot buttons stay in view under a long list (outside its scroll).
+            if (widget.actions.isNotEmpty) ...[
+              Divider(height: 1, color: s.outlineVariant),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, compact ? 6 : 10, 16, compact ? 6 : 12),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < widget.actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(child: _actionButton(context, widget.actions[i])),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _actionButton(BuildContext context, PickAction a) {
+    final s = Theme.of(context).colorScheme;
+    final color = a.destructive ? s.error : s.primary;
+    return OutlinedButton.icon(
+      key: ValueKey('pickAction/${a.id}'),
+      onPressed: a.enabled ? () => Navigator.pop(context, PickResult<T>(null, action: a.id)) : null,
+      icon: Icon(a.icon, size: 18),
+      label: Text(a.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        side: BorderSide(color: a.enabled ? color.withValues(alpha: 0.6) : s.outlineVariant),
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
       ),
     );
   }

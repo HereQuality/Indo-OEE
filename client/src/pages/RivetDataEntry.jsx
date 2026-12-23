@@ -76,7 +76,7 @@ import { shiftSettingForMachine } from "../utils/plannedShift";
 
 const STOPPAGE_KEYS = STOPPAGE_FIELDS.map((f) => f.key);
 const RIVET_OP_KEYS = RIVET_OP_FIELDS.map((f) => f.key);
-const TEXT_FIELDS = ["operator", "processType", "itemName", "drawingNo", "remarks", "rejectOtherRemark", "otherMinRemark"];
+const TEXT_FIELDS = ["operator", "processType", "itemName", "drawingNo", "setupNo", "remarks", "rejectOtherRemark", "otherMinRemark"];
 const TIME_FIELDS = ["machineOnTime", "machineOffTime"];
 const NUMBER_FIELDS = [
   "noOfHoles",

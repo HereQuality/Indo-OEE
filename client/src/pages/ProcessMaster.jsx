@@ -22,6 +22,7 @@ import NumberInput from "../Components/Production/NumberInput";
 import { LOCKED_SHIFT_HOURS } from "../utils/plannedShift";
 import { guardEscape } from "../utils/modalEscape";
 import { MASTER_PER_PAGE, MasterPager, useLockedCard } from "../Components/Common/MasterTable";
+import useDragScroll from "../Components/Kpi/useDragScroll";
 
 // The fewest Operator Planned Shift hours the server accepts (models/Process.js).
 const MIN_SHIFT_HOURS = 0.25;
@@ -177,6 +178,8 @@ const ProcessMaster = () => {
   const [sortDirection, setsortDirection] = useState();
   const perPage = MASTER_PER_PAGE;
   const cardRef = useLockedCard();
+  // Hand cursor on the table: press and drag to move it left / right.
+  useDragScroll(".process-master-page");
 
   const closeModal = () => {
     setModalMode(null);
@@ -440,7 +443,7 @@ const ProcessMaster = () => {
 
   return (
     <React.Fragment>
-      <div className="page-content">
+      <div className="page-content process-master-page">
         <Container fluid>
           <Row>
             <Col lg={12}>

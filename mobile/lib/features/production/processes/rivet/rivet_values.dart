@@ -10,7 +10,7 @@ import 'rivet_validation.dart' show rivetDowntimeKeys;
 
 final List<String> _stoppageKeys = [for (final f in stoppageFields) f['key'] as String];
 
-const List<String> rivetTextFields = ['operator', 'processType', 'itemName', 'drawingNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark'];
+const List<String> rivetTextFields = ['operator', 'processType', 'itemName', 'drawingNo', 'setupNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark'];
 const List<String> rivetTimeFields = ['machineOnTime', 'machineOffTime'];
 
 /// Every field sent as a number (blank stays '' so the server unsets it).
@@ -139,6 +139,7 @@ const List<String> _dataKeys = [
   'machineStatus',
   'processType',
   'itemName',
+  'setupNo',
   'noOfHoles',
   'machineOnTime',
   'machineOffTime',

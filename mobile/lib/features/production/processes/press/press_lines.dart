@@ -15,6 +15,7 @@ import '../../entry_form/web_parity_lines.dart';
 import '../../shared/production_sheet_calc.dart';
 import '../cnc/cnc_lines.dart' show quantityLine, rejectLine;
 import 'press_calc.dart';
+import '../../shared/setup_numbers.dart';
 
 const List<String> _line2 = ['itemName', 'operation', 'setupNo', 'vendor'];
 const List<String> _line4 = ['machineOnTime', 'machineOffTime'];
@@ -131,7 +132,7 @@ Widget pressPartLine(EntryLineContext c) {
           EntryCell(
             label: 'Setup No.',
             error: c.err('setupNo'),
-            child: _choiceBox(c, 'setupNo', 'Setup No.', 'Select setup no.', pressSetupNumbers),
+            child: setupNoBox(c, sheet: 'press', processName: 'PRESS'),
           ),
           // Vendor Name: only when the machine's process has vendors (or the entry names one).
           ?vendorCell(c),

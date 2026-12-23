@@ -70,6 +70,7 @@ SheetColumns rivetColumns(Set<String> open) {
     // Only on a page that uses vendors (hidden through SheetCol.shownWhen).
     vendorColumn(),
     typed('drawingNo', 'Drawing No.', 124, (d) => d.row['drawingNo'], start: true),
+    typed('setupNo', 'Setup No.', 84, (d) => d.row['setupNo']),
     typed('processType', 'Process', 92, (d) => d.row['processType']),
     seconds('noOfHoles', 'No. of Holes in One Piece', 112),
     seconds('rivetLoadingSec', 'Loading (Sec)', 92),

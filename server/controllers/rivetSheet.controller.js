@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { setupNumberRoutes } = require("../utils/setupNumbers");
 const { strictNumber, isBlankNumber } = require("../utils/strictNumber");
 const RivetEntry = require("../models/RivetEntry");
 const { PROCESS_TYPES } = require("../models/RivetEntry");
@@ -32,7 +33,7 @@ const SLOT_NUMBERS = Array.from({ length: MAX_SLOTS }, (_, i) => i + 1);
 const PAGE_SIZE_DAYS = 10;
 const MAX_RANGE_DAYS = 366 * 5;
 
-const TEXT_KEYS = ["operator", "processType", "itemName", "drawingNo", "remarks", "otherMinRemark", "rejectReason", "rejectOtherRemark"];
+const TEXT_KEYS = ["operator", "processType", "itemName", "drawingNo", "setupNo", "remarks", "otherMinRemark", "rejectReason", "rejectOtherRemark"];
 const TIME_KEYS = ["machineOnTime", "machineOffTime"];
 const RIVET_OP_KEYS = ["rivetLoadingSec", "rivetProcessSec", "rivetUnloadingCleaningSec", "rivetOtherOperationsSec"];
 const NUMBER_KEYS = [
@@ -339,6 +340,15 @@ exports.getFilterOptions = async (req, res) => {
 
 // PUT /spm-sheet/row — upserts one (date, machine, slot) row; a row with every
 // field blank is deleted instead.
+// The form's Setup No. list ("+ Add new" / "Remove existing" at its foot) and
+// the save-time check that a Setup No. is on it — utils/setupNumbers.js.
+const setupNumbers = setupNumberRoutes(SHEET, "RIVET");
+const { setupNoError } = setupNumbers;
+exports.getSetupNumbers = setupNumbers.getSetupNumbers;
+exports.addSetupNumber = setupNumbers.addSetupNumber;
+exports.removeSetupNumber = setupNumbers.removeSetupNumber;
+exports.setupNoError = setupNoError;
+
 exports.saveRow = async (req, res) => {
   try {
     const { date, machine, slot, _id } = req.body;
@@ -374,6 +384,8 @@ exports.saveRow = async (req, res) => {
     await enforcePlannedShift(req.body, existing);
     const ruleError = entryRuleError(req.body, existing);
     if (ruleError) return res.status(400).json({ isOk: false, message: ruleError });
+    const setupError = await setupNoError(req.body.setupNo, existing);
+    if (setupError) return res.status(400).json({ isOk: false, message: setupError });
 
     // Only an edit of an already-saved row can be locked; catching up on a late
     // new entry is fine. Every save that finds a saved row is checked, whatever

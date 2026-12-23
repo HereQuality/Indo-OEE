@@ -274,7 +274,7 @@ write("stoppage_limit.json", limitCases);
 const SPM_OP_KEYS = OPS;
 const SPM_REFERENCE_KEYS = REFS;
 const STOPPAGE_KEYS = STOP_KEYS;
-const TEXT_FIELDS = ["operator", "itemName", "drawingNo", "remarks", "rejectOtherRemark", "otherMinRemark"];
+const TEXT_FIELDS = ["operator", "itemName", "drawingNo", "setupNo", "remarks", "rejectOtherRemark", "otherMinRemark"];
 const TIME_FIELDS = ["machineOnTime", "machineOffTime"];
 const NUMBER_FIELDS = [
   "noOfHoles",
@@ -371,7 +371,7 @@ const selectItem = (v, itemId, items) => {
 // The form's hasData (SpmEntryForm.jsx): LINES' fields minus date / machine / stoppageTotal.
 const LINE_FIELDS = [
   ["date", "machine", "operator", "machineStatus"],
-  ["itemName", "noOfHoles", "piecesPerCycle", "strokeRequired"],
+  ["itemName", "setupNo", "noOfHoles", "piecesPerCycle", "strokeRequired"],
   ["machineOnTime", "machineOffTime"],
   ["actualQty", "okQty"],
   ["rejectBreakdown", "rejectOtherRemark"],
@@ -415,6 +415,8 @@ for (let i = 0; i < 700 * SCALE; i += 1) {
   values.excludedOps = pick([[], ["processSec"], undefined, null]);
   values.remarks = pick(["  spaced  ", "", undefined, "r"]);
   values.otherMinRemark = pick(["  why  ", "", undefined]);
+  // Setup No. (by index — no extra random draws, so the other cases stay as they were).
+  values.setupNo = ["", "2", " 6A ", undefined, "10"][i % 5];
   payloadCases.push({ values: encIn(values), isEdit, payload: encIn(wire(toPayload(values, isEdit))) });
 }
 write("payload.json", payloadCases);
@@ -433,6 +435,7 @@ for (let i = 0; i < 300 * SCALE; i += 1) {
   row.vendorName = pick([undefined, "Acme"]);
   row.drawingNo = pick([undefined, null, "D-9"]);
   row.otherMinRemark = pick([undefined, "why"]);
+  row.setupNo = ["3", "", null, undefined][i % 4];
   formValueCases.push({ row: encIn(row), out: encIn(asText(wire(toFormValues(wire(row), DAY)))) });
 }
 write("form_values.json", { day: DAY, cases: formValueCases });

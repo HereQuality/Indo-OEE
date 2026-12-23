@@ -16,7 +16,7 @@ import 'spm_validation.dart';
 /// loaded from the server as numbers, the phone shows them as their text);
 /// `excludedOps` and `machineStatus` are lists.
 
-const List<String> spmTextFields = ['operator', 'itemName', 'drawingNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark'];
+const List<String> spmTextFields = ['operator', 'itemName', 'drawingNo', 'setupNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark'];
 const List<String> spmTimeFields = ['machineOnTime', 'machineOffTime'];
 
 /// Every field sent as a number (blank stays '' so the server unsets it).
@@ -150,6 +150,7 @@ final List<String> _dataKeys = [
   'operator',
   'machineStatus',
   'itemName',
+  'setupNo',
   'noOfHoles',
   'piecesPerCycle',
   'strokeRequired',

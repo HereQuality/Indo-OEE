@@ -48,8 +48,8 @@ void main() {
     final closed = rivetSpec.columns({});
     expect(closed.left.map((c) => c.key), ['date', 'machine']);
     final keys = closed.middle.map((c) => c.key).toList();
-    expect(keys.take(14), [
-      'operator', 'machineStatus', 'itemName', 'vendorName', 'drawingNo', 'processType', 'noOfHoles',
+    expect(keys.take(15), [
+      'operator', 'machineStatus', 'itemName', 'vendorName', 'drawingNo', 'setupNo', 'processType', 'noOfHoles',
       'rivetLoadingSec', 'rivetProcessSec', 'rivetUnloadingCleaningSec', 'rivetOtherOperationsSec', 'cycle', 'on', 'off',
     ]);
     expect(keys, containsAllInOrder(['idealQty', 'actualQty', 'okQty', 'rejectedQty', 'pctOk', 'plannedShift', 'unutilized', 'totalStoppage', 'effective', 'unreported', 'setupEff', 'availability', 'performance', 'quality', 'oeeLosses', 'oeeLunch', 'oeeLunchCot', 'review', 'remarks']));

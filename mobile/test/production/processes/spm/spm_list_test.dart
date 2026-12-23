@@ -65,7 +65,7 @@ void main() {
     expect(
       [for (final c in closed.middle) c.key],
       [
-        'operator', 'machineStatus', 'itemName', 'vendorName', 'drawingNo', 'noOfHoles', 'piecesPerCycle', 'strokeRequired', //
+        'operator', 'machineStatus', 'itemName', 'vendorName', 'drawingNo', 'setupNo', 'noOfHoles', 'piecesPerCycle', 'strokeRequired', //
         'loadingSec', 'processSec', 'unloadingCleaningSec', 'otherOperationsSec', 'cycle', 'on', 'off', 'shift',
         'idealQty', 'actualQty', 'okQty', 'rejectedQty', 'pctOk', 'plannedShift', 'unutilized', 'totalStoppage',
         'effective', 'unreported', 'setupEff', 'availability', 'performance', 'quality', 'oeeLosses', 'oeeLunch',

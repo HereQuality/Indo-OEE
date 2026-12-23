@@ -171,6 +171,7 @@ export const ENDPOINTS = {
         EXTENT: `${V1}/spm-sheet/extent`,
         FILTER_OPTIONS: `${V1}/spm-sheet/filter-options`,
         OCCUPIED: `${V1}/spm-sheet/occupied`,
+        SETUP_NUMBERS: `${V1}/spm-sheet/setup-numbers`,
     },
     RIVET_SHEET: {
         BASE: `${V1}/rivet-sheet`,
@@ -178,6 +179,7 @@ export const ENDPOINTS = {
         EXTENT: `${V1}/rivet-sheet/extent`,
         FILTER_OPTIONS: `${V1}/rivet-sheet/filter-options`,
         OCCUPIED: `${V1}/rivet-sheet/occupied`,
+        SETUP_NUMBERS: `${V1}/rivet-sheet/setup-numbers`,
     },
     PRESS_SHEET: {
         BASE: `${V1}/press-sheet`,
@@ -185,6 +187,7 @@ export const ENDPOINTS = {
         EXTENT: `${V1}/press-sheet/extent`,
         FILTER_OPTIONS: `${V1}/press-sheet/filter-options`,
         OCCUPIED: `${V1}/press-sheet/occupied`,
+        SETUP_NUMBERS: `${V1}/press-sheet/setup-numbers`,
     },
     // OEE review (entries over 100%) and the audit log — Admin / Super Admin
     OEE_REVIEW: {

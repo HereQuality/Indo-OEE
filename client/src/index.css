@@ -190,6 +190,52 @@
   color: #ef4444 !important;
 }
 
+/* Hand cursor where a box scrolls left/right; press and drag to move it
+   (Components/Kpi/useDragScroll.js — KPI, Company Level Objective, Processes). */
+.drag-scroll { cursor: grab; }
+.drag-scroll.is-dragging { cursor: grabbing; user-select: none; }
+.drag-scroll.is-dragging * { cursor: grabbing !important; }
+
+/* PRESS Setup No. box (SetupNoSelect.jsx): "+ Add new" / "Remove existing" at
+   the foot of the open list, and the Remove list's rows. */
+.setup-no-actions {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-top: 1px solid #e2e8f0;
+  background-color: #ffffff;
+  border-radius: 0 0 4px 4px;
+}
+.setup-no-actions .btn {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.setup-no-remove-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.setup-no-remove-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+}
+.dark .setup-no-actions {
+  background-color: #1f2937;
+  border-top-color: #374151;
+}
+.dark .setup-no-remove-row {
+  border-color: #374151;
+}
+
 /* React DatePicker Dark Mode Overrides */
 .react-datepicker-wrapper {
   width: 100%;

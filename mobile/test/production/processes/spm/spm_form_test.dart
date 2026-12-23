@@ -114,7 +114,7 @@ void main() {
     expect(find.text('Add SPM Entry'), findsOneWidget);
     for (final title in [
       'Date, Machine No., Operator',
-      'Part, Cycle Breakdown',
+      'Part, Setup No., Cycle Breakdown',
       'Machine ON–OFF Time, Machine Shift',
       'Production Master',
       'Rejection Master (Qty)',
@@ -255,6 +255,7 @@ void main() {
       'operator': 'Ravi',
       'itemName': 'Bracket',
       'drawingNo': 'D-100',
+      'setupNo': '',
       'remarks': '',
       'otherMinRemark': '',
       'machineOnTime': '08:00',
@@ -314,7 +315,7 @@ void main() {
     expect(form(tester).entries[0]['workingMode'], 'Non Working');
     expect(find.text('Production Master'), findsNothing);
     expect(find.text('Rejection Master (Qty)'), findsNothing);
-    expect(find.text('Part, Cycle Breakdown'), findsNothing);
+    expect(find.text('Part, Setup No., Cycle Breakdown'), findsNothing);
     expect(find.text('Remarks'), findsNWidgets(3), reason: 'the Remarks card title, its box label and the Status chip');
     await tester.tap(find.byKey(const ValueKey('entry0/machineStatus/No Planning')));
     await tester.pump();

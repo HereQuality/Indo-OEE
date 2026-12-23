@@ -14,6 +14,7 @@ import '../../entry_form/machine_status.dart';
 import '../../entry_form/web_parity_lines.dart';
 import '../../shared/production_sheet_calc.dart';
 import '../cnc/cnc_lines.dart' show quantityLine, rejectLine;
+import '../../shared/setup_numbers.dart';
 import 'spm_calc.dart';
 import 'spm_validation.dart';
 
@@ -30,7 +31,7 @@ const List<(String, String)> spmDowntimeBoxes = [
   ('otherMin', 'Others (min)'),
 ];
 
-final List<String> _linePart = ['itemName', 'vendor', ...spmReferenceKeys];
+final List<String> _linePart = ['itemName', 'setupNo', 'vendor', ...spmReferenceKeys];
 
 /// What the SPM form derives from a block's values: CNC's [EntryMetrics] over
 /// the SPM figures, with the web SPM form's own caps — the stoppage allowance is
@@ -91,7 +92,7 @@ Widget spmPartLine(EntryLineContext c) {
   final item = entryItemFor(c.values, c.items);
   final excluded = entryExcludedOps(c.values);
   return EntryLineCard(
-    title: 'Part, Cycle Breakdown',
+    title: 'Part, Setup No., Cycle Breakdown',
     icon: Icons.precision_manufacturing_outlined,
     hasError: c.lineHasError(_linePart),
     children: [
@@ -118,6 +119,12 @@ Widget spmPartLine(EntryLineContext c) {
                 onTap: c.pickItem,
               ),
             ),
+          ),
+          // Setup No.: SPM's own list, with "Add new" / "Remove existing" at its foot.
+          EntryCell(
+            label: 'Setup No.',
+            error: c.err('setupNo'),
+            child: setupNoBox(c, sheet: 'spm', processName: 'SPM'),
           ),
           // Vendor Name: only when the machine's process has vendors (or the entry names one).
           ?vendorCell(c),

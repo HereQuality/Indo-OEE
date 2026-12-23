@@ -14,6 +14,7 @@ import FormLine from "./FormLine";
 import { dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures } from "../../utils/productionSheet";
 import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
+import SetupNoSelect from "./SetupNoSelect";
 import { useAlert } from "../../context/AlertContext";
 import { stoppageNotice } from "../../utils/limitNotice";
 import { hasRejectData } from "../../utils/quantityRules";
@@ -83,8 +84,8 @@ const LINES = [
   { id: 1, title: "Date, Machine No., Operator", fields: ["date", "machine", "operator", "machineStatus"] },
   {
     id: 2,
-    title: "Process, Part, Total Cycle Time",
-    fields: ["processType", "itemName", "noOfHoles"],
+    title: "Process, Part, Setup No., Total Cycle Time",
+    fields: ["processType", "itemName", "setupNo", "noOfHoles"],
   },
   { id: 3, title: "Machine ON–OFF Time, Machine Shift", fields: ["machineOnTime", "machineOffTime"] },
   { id: 5, title: "Production Master", fields: ["actualQty", "okQty"] },
@@ -403,7 +404,7 @@ const EntryBlock = ({
 
         <Line id={2} errors={errors} isSubmit={isSubmit} values={values}>
           <Row className="g-1">
-            <Field label="Part Name" required error={err("itemName")} md={12} fieldKey="itemName">
+            <Field label="Part Name" required error={err("itemName")} md={8} fieldKey="itemName">
               <SearchablePartSelect
                 items={items}
                 value={values.item || ""}
@@ -412,6 +413,10 @@ const EntryBlock = ({
                 invalid={!!err("itemName")}
                 label={partCycleLabel}
               />
+            </Field>
+            <Field label="Setup No." error={err("setupNo")} md={4} fieldKey="setupNo">
+              {/* This process's own list, with "+ Add new" / "Remove existing" at its foot. */}
+              <SetupNoSelect sheet="rivet" processName="RIVET" value={values.setupNo || ""} onChange={(v) => onChange(index, "setupNo", v)} invalid={!!err("setupNo")} />
             </Field>
           </Row>
           {showVendor && (

@@ -127,6 +127,7 @@ DetailModel rivetDetail(Json row, Json calc, Json day) {
           DetailMetric(label: 'Part Name', value: textStr(v('itemName'))),
           ?vendorMetric(row),
           DetailMetric(label: 'Drawing No.', value: textStr(v('drawingNo'))),
+          DetailMetric(label: 'Setup No.', value: textStr(v('setupNo'))),
           DetailMetric(label: 'Process', value: textStr(v('processType'))),
           DetailMetric(label: 'No. of Holes in One Piece', value: minStr(v('noOfHoles'))),
           DetailMetric(

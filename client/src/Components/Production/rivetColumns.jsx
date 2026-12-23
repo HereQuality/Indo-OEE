@@ -58,6 +58,7 @@ export const RIVET_COLUMNS = [
   { key: "itemName", label: "Part Name", get: (r) => dash(r.itemName), headStyle: { minWidth: 160 } },
   VENDOR_COLUMN,
   { key: "drawingNo", label: "Drawing No.", get: (r) => dash(r.drawingNo), headStyle: { minWidth: 130 } },
+  { key: "setupNo", label: "Setup No.", get: (r) => dash(r.setupNo) },
   { key: "processType", label: "Process", get: (r) => dash(r.processType) },
   { key: "noOfHoles", label: "No. of Holes in One Piece", get: (r) => min(r.noOfHoles), align: "text-center" },
   { key: "rivetLoadingSec", label: "Loading (Sec)", get: (r) => min(r.rivetLoadingSec), align: "text-center" },

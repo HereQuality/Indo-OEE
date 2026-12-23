@@ -354,7 +354,7 @@ void errorLists;
 
 // ── page handlers (copied from pages/RivetDataEntry.jsx — keep in step) ──────
 const STOPPAGE_KEYS = STOPPAGE_FIELDS.map((f) => f.key);
-const TEXT_FIELDS = ["operator", "processType", "itemName", "drawingNo", "remarks", "rejectOtherRemark", "otherMinRemark"];
+const TEXT_FIELDS = ["operator", "processType", "itemName", "drawingNo", "setupNo", "remarks", "rejectOtherRemark", "otherMinRemark"];
 const TIME_FIELDS = ["machineOnTime", "machineOffTime"];
 const NUMBER_FIELDS = ["noOfHoles", ...OPS, "totalCycleSec", "actualQty", "okQty", "plannedOperatorShiftHours", ...STOPPAGE_KEYS];
 const hasAnyEntryData = (list) =>
@@ -417,7 +417,7 @@ const withPart = (v, it) => ({
   ...Object.fromEntries(OPS.map((k) => [k, it[k] ?? ""])),
   excludedOps: [],
 });
-const DATA_KEYS = ["operator", "machineStatus", "processType", "itemName", "noOfHoles", "machineOnTime", "machineOffTime", "actualQty", "okQty", "rejectOtherRemark", "plannedOperatorShiftHours", "lunchMin", ...RIVET_DOWNTIME_KEYS, "otherMinRemark", "remarks"];
+const DATA_KEYS = ["operator", "machineStatus", "processType", "itemName", "setupNo", "noOfHoles", "machineOnTime", "machineOffTime", "actualQty", "okQty", "rejectOtherRemark", "plannedOperatorShiftHours", "lunchMin", ...RIVET_DOWNTIME_KEYS, "otherMinRemark", "remarks"];
 const hasData = (v) =>
   v.workingMode === "Non Working" ||
   DATA_KEYS.some((k) => (Array.isArray(v[k]) ? v[k].length > 0 : v[k] !== "" && v[k] !== undefined && v[k] !== null)) ||
@@ -446,6 +446,8 @@ function typedBlock(i) {
   if (chance(0.5)) b.actualQty = pick(QTY);
   b.rejectBreakdown = pick([{}, {}, { [REJECT_REASONS[0]]: "5" }, { [REJECT_REASONS[1]]: "3", Other: "2" }, { [REJECT_REASONS[0]]: "", Other: "0" }, { [REJECT_REASONS[2]]: "abc", [REJECT_REASONS[0]]: "7" }, { [REJECT_REASONS[3]]: "7", [REJECT_REASONS[1]]: "7" }, undefined, null]);
   b.rejectOtherRemark = pick(["", " cracked ", undefined, null]);
+  // Setup No. (by index — no extra random draws, so the other cases stay as they were).
+  b.setupNo = ["", "1", " 5 ", undefined, null, "6A"][i % 6];
   return b;
 }
 const payloadCases = [];
@@ -491,6 +493,7 @@ for (let i = 0; i < 400 * SCALE; i += 1) {
     machineStatus: pick([[], ["No Planning"], undefined]),
     vendor: pick([null, "v1", undefined]),
     vendorName: pick(["", "Vend", undefined]),
+    setupNo: ["1", "", null, undefined, "12"][i % 5],
   };
   const isEdit = chance(0.7);
   roundCases.push({ row: encIn(row), isEdit, payload: wire(toPayload(toFormValues(row), isEdit)) });

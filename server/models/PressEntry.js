@@ -27,9 +27,8 @@ const minutes = { type: Number, min: [0, "Minutes cannot be negative"], max: [14
 // nothing else needs changing. Keep in step with OPERATIONS in
 // client/src/Components/Production/PressEntryForm.jsx.
 const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
-// The sheet's own Setup No. choices. Keep in step with SETUP_NUMBERS in
-// client/src/Components/Production/PressEntryForm.jsx.
-const SETUP_NUMBERS = ["1", "2", "3", "4", "5"];
+// The Setup No. choices are a list the form's users add to and remove from
+// (models/SetupNumbers.js, utils/setupNumbers.js), not fixed here.
 
 const PressEntrySchema = new mongoose.Schema(
   {
@@ -96,4 +95,3 @@ PressEntrySchema.index({ "review.status": 1 }, { sparse: true });
 
 module.exports = mongoose.model("PressEntry", PressEntrySchema);
 module.exports.OPERATIONS = OPERATIONS;
-module.exports.SETUP_NUMBERS = SETUP_NUMBERS;

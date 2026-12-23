@@ -320,10 +320,7 @@ html body .kpi-sheet__table > tbody > tr > td.kpi-sheet__avg { background-color:
   .kpi-hero--sticky { position: sticky; top: calc(-1 * var(--kpi-stick, 24px)); z-index: 20; box-shadow: 0 .5rem 1.25rem rgba(30, 42, 74, .10); }
 }
 
-/* Hand cursor where a box scrolls left/right; press and drag to move it (useDragScroll) */
-.drag-scroll { cursor: grab; }
-.drag-scroll.is-dragging { cursor: grabbing; user-select: none; }
-.drag-scroll.is-dragging * { cursor: grabbing !important; }
+/* The hand cursor itself (.drag-scroll / .is-dragging) is in src/index.css — the Processes page uses it too. */
 
 /* Yes/No objective: twelve month tiles instead of a graph */
 .kpi-graph__tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4rem; height: 170px; align-content: center; padding: .25rem 0; }

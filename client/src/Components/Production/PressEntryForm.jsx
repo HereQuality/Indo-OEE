@@ -14,6 +14,7 @@ import FormLine from "./FormLine";
 import { dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures } from "../../utils/productionSheet";
 import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
+import SetupNoSelect from "./SetupNoSelect";
 import { useAlert } from "../../context/AlertContext";
 import { stoppageNotice } from "../../utils/limitNotice";
 import { hasRejectData } from "../../utils/quantityRules";
@@ -35,7 +36,8 @@ import { hoursToHm, parseShiftHours } from "../../utils/shiftHours";
  * all downtime together within the Machine Shift — a popup explains either limit with its figures).
  *
  * What differs is the PRESS sheet's own fields: Operation and Setup No., both
- * dropdowns (neither tied to any formula); Standard Time Taken and the number
+ * dropdowns (neither tied to any formula; Setup No.'s list is added to and
+ * removed from at its own foot — SetupNoSelect.jsx); Standard Time Taken and the number
  * of pieces made in it, set once on the Part (required there, not typed
  * here) and shown as VMC-style tick boxes — ticking/unticking here is a
  * per-entry note only, same as VMC's (these two multiply together, so there's
@@ -51,9 +53,6 @@ const labelClass = "form-label small text-muted mb-1";
 // The sheet's own Operation choices. Keep in step with OPERATIONS in
 // server/models/PressEntry.js.
 const OPERATIONS = ["Bending", "Tapping", "Blank", "Punching", "Radius Bending", "C-Bending"];
-// The sheet's own Setup No. choices. Keep in step with SETUP_NUMBERS in
-// server/models/PressEntry.js.
-const SETUP_NUMBERS = ["1", "2", "3", "4", "5"];
 
 // A calculated box — greyed so nobody tries to type in it.
 const Calc = ({ label, value, md = 3, title }) => {
@@ -430,17 +429,8 @@ const EntryBlock = ({
               </Input>
             </Field>
             <Field label="Setup No." error={err("setupNo")} md={4} fieldKey="setupNo">
-              <Input type="select" bsSize="sm" name="setupNo" value={values.setupNo} onChange={handle} invalid={!!err("setupNo")}>
-                {/* A record saved before this box existed, or with a value since
-                    retired from the list, still shows what it has rather than an
-                    empty box. */}
-                <option value="">{values.setupNo && !SETUP_NUMBERS.includes(values.setupNo) ? values.setupNo : "Select setup no."}</option>
-                {SETUP_NUMBERS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </Input>
+              {/* The shared list, with "+ Add new" / "Remove existing" at its foot. */}
+              <SetupNoSelect sheet="press" processName="PRESS" value={values.setupNo || ""} onChange={(v) => onChange(index, "setupNo", v)} invalid={!!err("setupNo")} />
             </Field>
           </Row>
           {showVendor && (

@@ -80,6 +80,7 @@ DetailModel spmDetail(Json row, Json calc, Json day) {
           DetailMetric(label: 'Part Name', value: textStr(v('itemName'))),
           ?vendorMetric(row),
           DetailMetric(label: 'Drawing No.', value: textStr(v('drawingNo'))),
+          DetailMetric(label: 'Setup No.', value: textStr(v('setupNo'))),
           for (final f in spmReferenceFields) DetailMetric(label: f['label']!, value: minStr(v(f['key']!))),
           ...opRows,
           DetailMetric(label: 'Total Cycle Time (Sec)', value: nStr(calc['totalCycleSec']), tone: SheetTones.calc, formulaKey: 'cycle'),

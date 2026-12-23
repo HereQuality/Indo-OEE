@@ -74,6 +74,7 @@ SheetColumns spmColumns(Set<String> open) {
     SheetCol(key: 'itemName', label: 'Part Name', width: 164, start: true, text: (d) => textStr(d.row['itemName'])),
     vendorColumn(),
     SheetCol(key: 'drawingNo', label: 'Drawing No.', width: 124, start: true, text: (d) => textStr(d.row['drawingNo'])),
+    SheetCol(key: 'setupNo', label: 'Setup No.', width: 84, text: (d) => textStr(d.row['setupNo'])),
     for (final f in spmReferenceFields)
       SheetCol(key: f['key']!, label: f['label']!, width: 104, text: (d) => minStr(d.row[f['key']])),
     for (final f in spmOpFields)

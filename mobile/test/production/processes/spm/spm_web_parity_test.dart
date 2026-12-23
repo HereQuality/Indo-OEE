@@ -225,7 +225,7 @@ void main() {
     testWidgets('Non Working hides the production cards, shows Status chips and Save needs only Date + Machine', (tester) async {
       final api = await _openEditor(tester);
       await _pickMachine(tester, 'm2');
-      expect(find.text('Part, Cycle Breakdown'), findsOneWidget);
+      expect(find.text('Part, Setup No., Cycle Breakdown'), findsOneWidget);
       expect(_k('entry0/machineStatus/No Manpower'), findsNothing, reason: 'Status is for Non Working only');
 
       await tester.ensureVisible(_k('entry0/workingMode/Non Working'));
@@ -235,7 +235,7 @@ void main() {
       for (final st in ['Machine Breakdown', 'No Manpower', 'No Planning', 'Remarks']) {
         expect(_k('entry0/machineStatus/$st'), findsOneWidget, reason: st);
       }
-      expect(find.text('Part, Cycle Breakdown', skipOffstage: false), findsNothing);
+      expect(find.text('Part, Setup No., Cycle Breakdown', skipOffstage: false), findsNothing);
       expect(find.text('Production Master', skipOffstage: false), findsNothing);
       expect(find.text('Rejection Master (Qty)', skipOffstage: false), findsNothing);
       expect(find.textContaining('the machine did not run', skipOffstage: false), findsOneWidget);
@@ -451,7 +451,7 @@ void main() {
       expect(keys.indexOf('machineStatus'), keys.indexOf('operator') + 1);
       expect(keys.indexOf('vendorName'), keys.indexOf('itemName') + 1);
       expect(keys.indexOf('drawingNo'), keys.indexOf('vendorName') + 1);
-      expect(keys.sublist(keys.indexOf('drawingNo'), keys.indexOf('on')), ['drawingNo', 'noOfHoles', 'piecesPerCycle', 'strokeRequired', 'loadingSec', 'processSec', 'unloadingCleaningSec', 'otherOperationsSec', 'cycle']);
+      expect(keys.sublist(keys.indexOf('drawingNo'), keys.indexOf('on')), ['drawingNo', 'setupNo', 'noOfHoles', 'piecesPerCycle', 'strokeRequired', 'loadingSec', 'processSec', 'unloadingCleaningSec', 'otherOperationsSec', 'cycle']);
       // Actual Quantity is typed; Rejected is Actual − OK and opens into the Rejection Master reasons.
       expect(keys.sublist(keys.indexOf('actualQty'), keys.indexOf('pctOk')), ['actualQty', 'okQty', 'rejectedQty']);
       final opened = [for (final c in spmSpec.columns({'rejectedQty'}).middle) c.key];
@@ -580,8 +580,8 @@ void main() {
       ('Date, Machine No., Operator', ['Date *', 'Machine No. *', 'Operator *', 'Machine Working Status']),
       // The three reference figures and Total Cycle Time are grey boxes; the four operations are bare tick boxes.
       (
-        'Part, Cycle Breakdown',
-        ['Part Name *', 'No. of Holes in One Piece', 'No. of Piece in One Cycle', 'Stroke Required for One Piece', 'Total Cycle Time (Sec)'],
+        'Part, Setup No., Cycle Breakdown',
+        ['Part Name *', 'Setup No.', 'No. of Holes in One Piece', 'No. of Piece in One Cycle', 'Stroke Required for One Piece', 'Total Cycle Time (Sec)'],
       ),
       ('Machine ON–OFF Time, Machine Shift', ['Machine ON Time *', 'Machine OFF Time *']),
       // Actual, OK and the grey Rejected - no Ideal Quantity box, no % OK box.
@@ -623,9 +623,9 @@ void main() {
     testWidgets('Vendor Name (no star) follows Part Name when the process has vendors', (tester) async {
       await _openEditor(tester);
       await _pickMachine(tester, 'm2'); // process p3: Acme Castings
-      final part = openFormLines(tester).firstWhere((l) => l.$1 == 'Part, Cycle Breakdown');
+      final part = openFormLines(tester).firstWhere((l) => l.$1 == 'Part, Setup No., Cycle Breakdown');
       expect(part.$2, [
-        'Part Name *', 'Vendor Name', 'No. of Holes in One Piece', 'No. of Piece in One Cycle', 'Stroke Required for One Piece', 'Total Cycle Time (Sec)',
+        'Part Name *', 'Setup No.', 'Vendor Name', 'No. of Holes in One Piece', 'No. of Piece in One Cycle', 'Stroke Required for One Piece', 'Total Cycle Time (Sec)',
       ]);
     });
 

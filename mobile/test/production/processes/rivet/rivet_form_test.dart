@@ -131,7 +131,7 @@ void main() {
       expect(find.text('Add Rivet Entry'), findsOneWidget);
       for (final title in [
         'Date, Machine No., Operator',
-        'Process, Part, Total Cycle Time',
+        'Process, Part, Setup No., Total Cycle Time',
         'Machine ON–OFF Time, Machine Shift',
         'Production Master',
         'Rejection Master (Qty)',
@@ -282,7 +282,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('entry0/workingMode/Non Working')));
       await tester.pump();
       expect(form(tester).entries[0]['workingMode'], 'Non Working');
-      expect(find.text('Process, Part, Total Cycle Time', skipOffstage: false), findsNothing);
+      expect(find.text('Process, Part, Setup No., Total Cycle Time', skipOffstage: false), findsNothing);
       expect(find.text('Production Master', skipOffstage: false), findsNothing);
       expect(find.text('Rejection Master (Qty)', skipOffstage: false), findsNothing);
       expect(find.text('Remarks', skipOffstage: false), findsWidgets);
@@ -314,7 +314,7 @@ void main() {
       final b = h.body(0);
       expect(b.keys.toSet(), {
         'date', 'machine', 'machineStatus', 'workingMode', 'slot', 'item', 'vendor', 'excludedOps',
-        'operator', 'processType', 'itemName', 'drawingNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark',
+        'operator', 'processType', 'itemName', 'drawingNo', 'setupNo', 'remarks', 'rejectOtherRemark', 'otherMinRemark',
         'rejectBreakdown', 'rejectReason',
         'machineOnTime', 'machineOffTime',
         'noOfHoles', 'rivetLoadingSec', 'rivetProcessSec', 'rivetUnloadingCleaningSec', 'rivetOtherOperationsSec',

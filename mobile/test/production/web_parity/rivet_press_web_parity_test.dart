@@ -73,7 +73,7 @@ final _rivet = _P(
     },
   ],
   {'processType': 'Rivet', 'noOfHoles': '4'},
-  'Process, Part, Total Cycle Time',
+  'Process, Part, Setup No., Total Cycle Time',
   cycle: '45 sec',
   ideal: 640,
 );
@@ -676,7 +676,7 @@ const _webRemarks = ('Remarks', ['Remarks']);
 
 const _rivetWebLines = <FormLineLabels>[
   _webHead,
-  ('Process, Part, Total Cycle Time', ['Part Name *', 'Process *', 'No. of Holes in One Piece', 'Total Cycle Time (Sec)']),
+  ('Process, Part, Setup No., Total Cycle Time', ['Part Name *', 'Setup No.', 'Process *', 'No. of Holes in One Piece', 'Total Cycle Time (Sec)']),
   ('Machine ON–OFF Time, Machine Shift', ['Machine ON Time *', 'Machine OFF Time *']),
   _webProduction,
   _webRejection,
@@ -725,7 +725,7 @@ void _sameLinesAsTheWeb() {
         final part = lines.firstWhere((l) => l.$1 == partLine).$2;
         // Rivet: right after Part Name (its own row); Press: after Operation and Setup No.
         expect(part, p.spec.key == 'rivet'
-            ? ['Part Name *', 'Vendor Name', 'Process *', 'No. of Holes in One Piece', 'Total Cycle Time (Sec)']
+            ? ['Part Name *', 'Setup No.', 'Vendor Name', 'Process *', 'No. of Holes in One Piece', 'Total Cycle Time (Sec)']
             : ['Part Name *', 'Operation', 'Setup No.', 'Vendor Name']);
         expect([for (final l in lines) if (l.$1 != partLine) l.$1], [for (final l in webLines) if (l.$1 != partLine) l.$1]);
         expect(lines.where((l) => l.$1 != partLine).any((l) => l.$2.contains('Vendor Name')), isFalse);

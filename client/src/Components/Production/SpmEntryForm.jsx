@@ -14,6 +14,7 @@ import FormLine from "./FormLine";
 import { dayFiguresFor, metricsOver100, metricsAtOrUnder50, withDayFigures } from "../../utils/productionSheet";
 import SearchablePartSelect from "./SearchablePartSelect";
 import VendorSelect from "./VendorSelect";
+import SetupNoSelect from "./SetupNoSelect";
 import { useAlert } from "../../context/AlertContext";
 import { stoppageNotice } from "../../utils/limitNotice";
 import { ProductionMasterFields, RejectionMasterFields } from "./QuantityMaster";
@@ -82,8 +83,8 @@ const LINES = [
   { id: 1, title: "Date, Machine No., Operator", fields: ["date", "machine", "operator", "machineStatus"] },
   {
     id: 2,
-    title: "Part, Cycle Breakdown",
-    fields: ["itemName", "noOfHoles", "piecesPerCycle", "strokeRequired"],
+    title: "Part, Setup No., Cycle Breakdown",
+    fields: ["itemName", "setupNo", "noOfHoles", "piecesPerCycle", "strokeRequired"],
   },
   { id: 3, title: "Machine ON–OFF Time, Machine Shift", fields: ["machineOnTime", "machineOffTime"] },
   { id: 5, title: "Production Master", fields: ["actualQty", "okQty"] },
@@ -405,7 +406,7 @@ const EntryBlock = ({
 
         <Line id={2} errors={errors} isSubmit={isSubmit} values={values}>
           <Row className="g-1">
-            <Field label="Part Name" required error={err("itemName")} md={12} fieldKey="itemName">
+            <Field label="Part Name" required error={err("itemName")} md={8} fieldKey="itemName">
               <SearchablePartSelect
                 items={items}
                 value={values.item || ""}
@@ -414,6 +415,10 @@ const EntryBlock = ({
                 invalid={!!err("itemName")}
                 label={partCycleLabel}
               />
+            </Field>
+            <Field label="Setup No." error={err("setupNo")} md={4} fieldKey="setupNo">
+              {/* This process's own list, with "+ Add new" / "Remove existing" at its foot. */}
+              <SetupNoSelect sheet="spm" processName="SPM" value={values.setupNo || ""} onChange={(v) => onChange(index, "setupNo", v)} invalid={!!err("setupNo")} />
             </Field>
           </Row>
           {showVendor && (

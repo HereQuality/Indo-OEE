@@ -12,6 +12,7 @@ import '../../entry_form/machine_status.dart';
 import '../../entry_form/web_parity_lines.dart';
 import '../../shared/production_sheet_calc.dart';
 import '../cnc/cnc_lines.dart' show quantityLine, rejectLine;
+import '../../shared/setup_numbers.dart';
 import 'rivet_calc.dart';
 
 // The RIVET Data Entry form (port of RivetEntryForm.jsx): the shared lines with
@@ -19,7 +20,7 @@ import 'rivet_calc.dart';
 // Part / No. of Holes / the four tickable operations — and CNC's Production
 // Master (Actual within Ideal, OK within Actual) and Rejection Master cards.
 
-final List<String> _line2 = ['processType', 'itemName', 'vendor', 'noOfHoles', ...rivetOpKeys];
+final List<String> _line2 = ['processType', 'itemName', 'setupNo', 'vendor', 'noOfHoles', ...rivetOpKeys];
 
 /// The downtime boxes of the RIVET form, in order: key + label.
 const List<(String, String)> rivetDowntimeBoxes = [
@@ -113,7 +114,7 @@ Widget rivetPartLine(EntryLineContext c) {
   // A record saved with a value since retired from the list still shows it.
   final processOptions = [...rivetProcessTypes, if (process.isNotEmpty && !rivetProcessTypes.contains(process)) process];
   return EntryLineCard(
-    title: 'Process, Part, Total Cycle Time',
+    title: 'Process, Part, Setup No., Total Cycle Time',
     icon: Icons.precision_manufacturing_outlined,
     hasError: c.lineHasError(_line2),
     children: [
@@ -138,6 +139,12 @@ Widget rivetPartLine(EntryLineContext c) {
                 onTap: c.pickItem,
               ),
             ),
+          ),
+          // Setup No.: RIVET's own list, with "Add new" / "Remove existing" at its foot.
+          EntryCell(
+            label: 'Setup No.',
+            error: c.err('setupNo'),
+            child: setupNoBox(c, sheet: 'rivet', processName: 'RIVET'),
           ),
           // Vendor Name: only when the machine's process has vendors (or the entry names one).
           ?vendorCell(c),
